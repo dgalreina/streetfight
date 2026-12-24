@@ -10,6 +10,7 @@ const arrastres = new Map<number, { x: number; y: number }>();
 let giroX = 0;
 let giroY = 0;
 let zoom = 0;
+let salto = false;
 
 const pulsada = (...codigos: string[]) => (codigos.some((c) => teclas.has(c)) ? 1 : 0);
 
@@ -38,6 +39,10 @@ function moverArrastre(e: PointerEvent) {
 export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) salto = true;
+    }
     teclas.add(e.code);
   });
   window.addEventListener('keyup', (e) => teclas.delete(e.code));
@@ -48,11 +53,23 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   });
 
   lienzo.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  const boton = document.createElement('div');
+  boton.className = 'boton saltar';
+  boton.textContent = 'Saltar';
+  document.body.appendChild(boton);
+  boton.addEventListener('contextmenu', (e) => e.preventDefault());
+  boton.addEventListener('pointerdown', (e) => {
+    boton.setPointerCapture(e.pointerId);
+    boton.classList.add('activo');
+    salto = true;
+  });
+  boton.addEventListener('lostpointercapture', () => boton.classList.remove('activo'));
+
   lienzo.addEventListener('pointerdown', (e) => {
     lienzo.setPointerCapture(e.pointerId);
-    const mitadIzquierda = e.clientX < window.innerWidth / 2;
-    // Si ya hay un dedo en la cámara, el segundo sirve para pellizcar.
-    if (e.pointerType === 'touch' && mitadIzquierda && joystick.libre && arrastres.size === 0) {
+    // Solo se anda desde el círculo; en el resto de la pantalla, los dedos mueven la cámara.
+    if (e.pointerType === 'touch' && joystick.libre && joystick.alcanza(e.clientX, e.clientY)) {
       joystick.empezar(e.pointerId, e.clientX, e.clientY);
     } else {
       arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -84,6 +101,13 @@ export function leerMovimiento() {
     frente: pulsada('KeyW', 'ArrowUp') - pulsada('KeyS', 'ArrowDown') + joystick.frente,
     deprisa: pulsada('ShiftLeft', 'ShiftRight') === 1 || joystick.aTope,
   };
+}
+
+/** Si se ha pedido saltar desde la última lectura. */
+export function leerSalto() {
+  const pedido = salto;
+  salto = false;
+  return pedido;
 }
 
 /** Giro y zoom acumulados desde la última lectura. */

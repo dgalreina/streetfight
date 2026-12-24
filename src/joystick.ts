@@ -1,8 +1,10 @@
-const RADIO = 55;
+const RADIO = 60;
+/** Hasta dónde se puede apoyar el pulgar, en proporción al radio. */
+const ALCANCE = 1.35;
 /** Zona central sin efecto, en proporción al radio. */
 const ZONA_MUERTA = 0.12;
 
-/** Joystick táctil: aparece donde se apoya el pulgar. */
+/** Joystick táctil, fijo en la esquina inferior izquierda. */
 export class Joystick {
   /** Desplazamiento de -1 a 1; `frente` positivo es hacia arriba. */
   lado = 0;
@@ -29,13 +31,19 @@ export class Joystick {
     return this.dedo === id;
   }
 
+  /** Si ese punto de la pantalla cae en el joystick. */
+  alcanza(x: number, y: number) {
+    const caja = this.base.getBoundingClientRect();
+    return Math.hypot(x - caja.x - caja.width / 2, y - caja.y - caja.height / 2) <= RADIO * ALCANCE;
+  }
+
   empezar(id: number, x: number, y: number) {
+    const caja = this.base.getBoundingClientRect();
     this.dedo = id;
-    this.centroX = x;
-    this.centroY = y;
-    this.base.style.left = `${x}px`;
-    this.base.style.top = `${y}px`;
+    this.centroX = caja.x + caja.width / 2;
+    this.centroY = caja.y + caja.height / 2;
     this.base.classList.add('activo');
+    this.mover(x, y);
   }
 
   mover(x: number, y: number) {
@@ -55,7 +63,6 @@ export class Joystick {
     this.lado = this.frente = 0;
     this.aTope = false;
     this.mando.style.transform = '';
-    this.base.style.left = this.base.style.top = '';
     this.base.classList.remove('activo');
   }
 }
