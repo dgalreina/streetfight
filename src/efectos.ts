@@ -1,0 +1,194 @@
+import * as THREE from 'three/webgpu';
+import type { Enemigo } from './enemigo';
+
+/** Cuánto dura la estela, en segundos, y con cuántos trozos se dibuja. */
+const ESTELA = 0.13;
+const TRAMOS = 72;
+const CHISPAS = 72;
+
+interface Muestra {
+  base: THREE.Vector3;
+  punta: THREE.Vector3;
+  edad: number;
+}
+
+/** Cinta de luz que deja la hoja al cortar. */
+export class Estela {
+  readonly malla: THREE.Mesh;
+  private muestras: Muestra[] = [];
+  private readonly sitios = new THREE.BufferAttribute(new Float32Array((TRAMOS + 1) * 6), 3);
+  private readonly colores = new THREE.BufferAttribute(new Float32Array((TRAMOS + 1) * 6), 3);
+  private readonly punto = new THREE.Vector3();
+
+  constructor() {
+    const forma = new THREE.BufferGeometry();
+    for (const datos of [this.sitios, this.colores]) datos.setUsage(THREE.DynamicDrawUsage);
+    forma.setAttribute('position', this.sitios);
+    forma.setAttribute('color', this.colores);
+    const caras: number[] = [];
+    for (let i = 0; i < TRAMOS; i++) caras.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    forma.setIndex(caras);
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.malla = new THREE.Mesh(forma, material);
+    this.malla.frustumCulled = false;
+  }
+
+  actualizar(corta: boolean, base: THREE.Vector3, punta: THREE.Vector3, dt: number) {
+    if (dt > 0) {
+      for (const m of this.muestras) m.edad += dt;
+      this.muestras = this.muestras.filter((m) => m.edad < ESTELA);
+      if (corta) this.muestras.push({ base: base.clone().lerp(punta, 0.3), punta: punta.clone(), edad: 0 });
+    }
+    const n = this.muestras.length;
+    // Se queda un punto sin tamaño cuando no hay estela, en vez de ocultarla: así no hay tirón la primera vez.
+    for (let i = 0; i <= TRAMOS; i++) {
+      const u = n > 1 ? (i / TRAMOS) * (n - 1) : 0;
+      const k = Math.min(Math.floor(u), Math.max(0, n - 2));
+      const brillo = n > 1 ? (1 - THREE.MathUtils.lerp(this.muestras[k].edad, this.muestras[k + 1].edad, u - k) / ESTELA) ** 1.5 : 0;
+      this.colocar(i * 2, 'base', k, u - k, n);
+      this.colocar(i * 2 + 1, 'punta', k, u - k, n);
+      this.colores.setXYZ(i * 2, 0, 0.02 * brillo, 0.08 * brillo);
+      this.colores.setXYZ(i * 2 + 1, 0.55 * brillo, 0.8 * brillo, 1.1 * brillo);
+    }
+    this.sitios.needsUpdate = this.colores.needsUpdate = true;
+  }
+
+  /** Curva por las muestras, para que el arco salga redondo. */
+  private colocar(indice: number, lado: 'base' | 'punta', k: number, s: number, n: number) {
+    if (n < 2) return this.sitios.setXYZ(indice, 0, -5, 0);
+    const m = (i: number) => this.muestras[THREE.MathUtils.clamp(i, 0, n - 1)][lado];
+    const [a, b, c, d] = [m(k - 1), m(k), m(k + 1), m(k + 2)];
+    const eje = (x: 'x' | 'y' | 'z') =>
+      0.5 * (2 * b[x] + (c[x] - a[x]) * s + (2 * a[x] - 5 * b[x] + 4 * c[x] - d[x]) * s * s + (3 * b[x] - a[x] - 3 * c[x] + d[x]) * s ** 3);
+    this.punto.set(eje('x'), eje('y'), eje('z'));
+    this.sitios.setXYZ(indice, this.punto.x, this.punto.y, this.punto.z);
+  }
+}
+
+/** Barra de vida que flota sobre la cabeza. */
+class Barra {
+  private readonly caja = document.createElement('div');
+  private readonly sitio = new THREE.Vector3();
+  private alto = 2.05;
+
+  constructor(private readonly enemigo: Enemigo) {
+    this.caja.className = 'vida';
+    this.caja.innerHTML = '<i></i><b></b>';
+    document.body.appendChild(this.caja);
+  }
+
+  actualizar(camara: THREE.Camera, dt: number) {
+    const { vida, vidaMaxima, estado, grupo } = this.enemigo;
+    this.sitio.copy(grupo.position);
+    this.alto = THREE.MathUtils.damp(this.alto, estado === 'pie' || estado === 'levanta' ? 2.05 : 0.75, 5, dt);
+    this.sitio.y += this.alto;
+    this.sitio.project(camara);
+    const seVe = vida > 0 && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
+    this.caja.style.opacity = seVe ? '1' : '0';
+    if (seVe) this.caja.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
+    this.caja.style.setProperty('--vida', String(vida / vidaMaxima));
+  }
+}
+
+/** Todo lo que adorna un golpe: estela, chispas, fogonazo, temblor de cámara y barras de vida. */
+export class Efectos {
+  readonly estela = new Estela();
+  private readonly chispas: THREE.InstancedMesh;
+  private readonly vuelos = Array.from({ length: CHISPAS }, () => ({ sitio: new THREE.Vector3(), velocidad: new THREE.Vector3(), vida: 0, dura: 1 }));
+  private siguiente = 0;
+  private readonly fogonazo: THREE.Sprite;
+  private readonly barras: Barra[];
+  private brillo = 0;
+  private temblor = 0;
+  private readonly pieza = new THREE.Object3D();
+  private readonly mira = new THREE.Vector3();
+
+  constructor(escena: THREE.Scene, enemigos: readonly Enemigo[]) {
+    this.chispas = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.014, 0.014, 1),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.2, 0.8), fog: false }),
+      CHISPAS,
+    );
+    this.chispas.frustumCulled = false;
+    this.fogonazo = new THREE.Sprite(new THREE.SpriteMaterial({ map: resplandor(), blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+    this.fogonazo.scale.setScalar(0.0001);
+    escena.add(this.estela.malla, this.chispas, this.fogonazo);
+    this.barras = enemigos.map((e) => new Barra(e));
+  }
+
+  impacto(sitio: THREE.Vector3, direccion: THREE.Vector3, fuerte: boolean) {
+    for (let i = 0; i < (fuerte ? 34 : 18); i++) {
+      const v = this.vuelos[this.siguiente++ % CHISPAS];
+      v.sitio.copy(sitio);
+      v.velocidad.randomDirection().multiplyScalar(0.75).add(direccion).multiplyScalar(2 + Math.random() * (fuerte ? 7 : 5));
+      v.velocidad.y += 1.5;
+      v.vida = v.dura = 0.16 + Math.random() * 0.28;
+    }
+    this.fogonazo.position.copy(sitio);
+    this.fogonazo.material.rotation = Math.random() * Math.PI;
+    this.brillo = fuerte ? 1.5 : 1;
+  }
+
+  temblar(fuerza: number) {
+    this.temblor = Math.max(this.temblor, fuerza);
+  }
+
+  /** Con el tiempo real: las chispas siguen volando durante la pausa del impacto. */
+  actualizar(camara: THREE.Camera, dt: number) {
+    this.vuelos.forEach((v, i) => {
+      v.vida = Math.max(0, v.vida - dt);
+      v.velocidad.y -= 14 * dt;
+      v.sitio.addScaledVector(v.velocidad, dt);
+      if (v.sitio.y < 0.02 && v.velocidad.y < 0) v.velocidad.y *= -0.4;
+      const queda = v.vida / v.dura;
+      this.pieza.position.copy(v.sitio);
+      this.pieza.lookAt(this.mira.copy(v.sitio).add(v.velocidad));
+      if (queda > 0) this.pieza.scale.set(queda, queda, 0.03 + v.velocidad.length() * 0.022);
+      else this.pieza.scale.setScalar(0);
+      this.pieza.updateMatrix();
+      this.chispas.setMatrixAt(i, this.pieza.matrix);
+    });
+    this.chispas.instanceMatrix.needsUpdate = true;
+
+    this.brillo = Math.max(0, this.brillo - dt / 0.11);
+    this.fogonazo.scale.setScalar(0.0001 + 1.1 * Math.sqrt(this.brillo));
+
+    if (this.temblor > 0.001) {
+      camara.position.x += (Math.random() - 0.5) * 2 * this.temblor;
+      camara.position.y += (Math.random() - 0.5) * 2 * this.temblor;
+      camara.position.z += (Math.random() - 0.5) * 2 * this.temblor;
+      this.temblor *= Math.exp(-11 * dt);
+    }
+    camara.updateMatrixWorld();
+    for (const barra of this.barras) barra.actualizar(camara, dt);
+  }
+}
+
+/** Destello en estrella, dibujado una vez. */
+function resplandor() {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = lienzo.height = 128;
+  const c = lienzo.getContext('2d')!;
+  c.translate(64, 64);
+  const bola = c.createRadialGradient(0, 0, 0, 0, 0, 40);
+  bola.addColorStop(0, 'rgba(255,250,235,1)');
+  bola.addColorStop(0.35, 'rgba(255,200,110,0.55)');
+  bola.addColorStop(1, 'rgba(255,140,40,0)');
+  c.fillStyle = bola;
+  c.fillRect(-64, -64, 128, 128);
+  c.globalCompositeOperation = 'lighter';
+  c.fillStyle = 'rgba(255,235,200,0.9)';
+  for (let i = 0; i < 6; i++) {
+    c.rotate(Math.PI / 6 + 0.2);
+    const largo = i % 2 ? 36 : 62;
+    c.beginPath();
+    c.moveTo(-largo, 0);
+    c.lineTo(0, 2.6);
+    c.lineTo(largo, 0);
+    c.lineTo(0, -2.6);
+    c.fill();
+  }
+  const textura = new THREE.CanvasTexture(lienzo);
+  textura.colorSpace = THREE.SRGBColorSpace;
+  return textura;
+}

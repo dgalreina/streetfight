@@ -1,0 +1,74 @@
+/** Sonidos hechos por código, sin archivos. El navegador no deja sonar nada hasta el primer toque. */
+let audio: AudioContext | undefined;
+let salida: AudioNode;
+let ruido: AudioBuffer;
+
+function despertar() {
+  if (!audio) {
+    audio = new AudioContext();
+    const tope = audio.createDynamicsCompressor();
+    const volumen = audio.createGain();
+    volumen.gain.value = 0.55;
+    volumen.connect(tope).connect(audio.destination);
+    salida = volumen;
+    ruido = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const datos = ruido.getChannelData(0);
+    for (let i = 0; i < datos.length; i++) datos[i] = Math.random() * 2 - 1;
+  }
+  if (audio.state !== 'running') void audio.resume().catch(() => {});
+}
+for (const gesto of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.addEventListener(gesto, despertar, { capture: true });
+
+/** Volumen que sube en `sube` segundos y se apaga en `dura`. */
+function golpe(ctx: AudioContext, fuerza: number, sube: number, dura: number) {
+  const g = ctx.createGain();
+  const t = ctx.currentTime;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(fuerza, t + sube);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
+  g.connect(salida);
+  return g;
+}
+
+function soplo(tipo: BiquadFilterType, de: number, a: number, q: number, fuerza: number, sube: number, dura: number) {
+  if (audio?.state !== 'running') return;
+  const t = audio.currentTime;
+  const fuente = audio.createBufferSource();
+  const filtro = audio.createBiquadFilter();
+  fuente.buffer = ruido;
+  filtro.type = tipo;
+  filtro.Q.value = q;
+  filtro.frequency.setValueAtTime(de, t);
+  filtro.frequency.exponentialRampToValueAtTime(a, t + dura);
+  fuente.connect(filtro).connect(golpe(audio, fuerza, sube, dura));
+  fuente.start(t, Math.random() * 0.5, dura + 0.05);
+}
+
+function nota(forma: OscillatorType, de: number, a: number, fuerza: number, dura: number) {
+  if (audio?.state !== 'running') return;
+  const t = audio.currentTime;
+  const tono = audio.createOscillator();
+  tono.type = forma;
+  tono.frequency.setValueAtTime(de, t);
+  tono.frequency.exponentialRampToValueAtTime(a, t + dura);
+  tono.connect(golpe(audio, fuerza, 0.002, dura));
+  tono.start(t);
+  tono.stop(t + dura + 0.05);
+}
+
+export function tajo(fuerte: boolean) {
+  soplo('bandpass', fuerte ? 350 : 600, fuerte ? 1900 : 2800, 1.4, fuerte ? 0.6 : 0.4, fuerte ? 0.2 : 0.11, fuerte ? 0.4 : 0.26);
+}
+
+export function impacto(fuerte: boolean) {
+  const v = 0.94 + Math.random() * 0.12;
+  soplo('lowpass', 5200, 300, 0.7, fuerte ? 1 : 0.75, 0.002, fuerte ? 0.24 : 0.15);
+  nota('sine', 170 * v, 42, fuerte ? 1 : 0.7, fuerte ? 0.34 : 0.18);
+  for (const f of [2150, 3270, 4720]) nota('triangle', f * v, f * v * 0.985, 0.07, fuerte ? 0.5 : 0.28);
+}
+
+export function caida(fuerza: number) {
+  const f = Math.min(1, fuerza / 6);
+  soplo('lowpass', 700, 90, 0.7, 0.8 * f, 0.004, 0.22);
+  nota('sine', 95, 36, 0.8 * f, 0.24);
+}

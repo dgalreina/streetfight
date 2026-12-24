@@ -5,18 +5,23 @@ de «Primaveras y Otoños» (../palacio-zhou), en el que se trabaja en paralelo.
 
 ## Estado
 Funciona una escena de prueba: un ruedo, un muñeco articulado con espada que anda, corre y
-salta, cámara, colisiones y otro muñeco quieto de enemigo. No hay combate. En pantalla
+salta, y un combo de tres tajos contra otro muñeco, que recibe los golpes, retrocede, cae, se
+levanta y reaparece al morir. El enemigo aún no ataca. En pantalla
 táctil solo se anda desde el círculo de abajo a la izquierda; el resto gira la cámara.
-Las posturas se calculan por código en src/muneco.ts (los pies se apoyan sin patinar). El repositorio de GitHub (dgalreina/streetfight) es público.
+Las posturas se calculan por código en src/muneco.ts (los pies se apoyan sin patinar).
+Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; combate.ts sigue la
+hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
+estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
+Aprobado para después: que el enemigo persiga y ataque, la vida del jugador y la esquiva; más
+adelante, golpes en el aire, lanzarlo hacia arriba y fijar la cámara en un enemigo. El repositorio de GitHub (dgalreina/streetfight) es público.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
-Siguiente paso, aprobado, en el navegador y con los muñecos: una prueba pequeña con un personaje, un enemigo
-y un combo de tres golpes, y según salga, seguir en el navegador o pasar a un motor.
+Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa a un motor.
 
 ## Stack y carpetas
 TypeScript, Vite y Three.js (WebGPURenderer), como en ../palacio-zhou. Es provisional
 mientras no se decida entre navegador y motor.
 - src: el juego. main.ts arranca; jugador.ts, el protagonista; muneco.ts, los muñecos
-  provisionales; escena.ts, el ruedo y sus bloques; entrada.ts y joystick.ts, los
+  provisionales; tajos.ts, combate.ts, enemigo.ts, efectos.ts y sonido.ts, el combate; escena.ts, el ruedo y sus bloques; entrada.ts y joystick.ts, los
   controles; camara.ts y colisiones.ts; vivo.ts, piel y pelo (aún sin usar).
 - blender: los scripts para hacer personajes (ver blender/LEEME.md).
 - public/modelos: los GLB exportados. personajes: un JSON por luchador.

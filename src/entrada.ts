@@ -6,11 +6,14 @@ const PIXELES_POR_PASO_DE_ZOOM = 30;
 const teclas = new Set<string>();
 const joystick = new Joystick();
 /** Punteros que están moviendo la cámara (ratón o dedos), con su última posición. */
-const arrastres = new Map<number, { x: number; y: number }>();
+const arrastres = new Map<number, { x: number; y: number; recorrido: number; clic: boolean }>();
+/** Lo que se puede mover el ratón, en píxeles, para que siga siendo un clic y no un giro de cámara. */
+const TEMBLEQUE = 6;
 let giroX = 0;
 let giroY = 0;
 let zoom = 0;
 let salto = false;
+let ataque = false;
 
 const pulsada = (...codigos: string[]) => (codigos.some((c) => teclas.has(c)) ? 1 : 0);
 
@@ -26,6 +29,7 @@ function moverArrastre(e: PointerEvent) {
   const antes = pellizco ? separacionDedos() : 0;
   const dx = e.clientX - punto.x;
   const dy = e.clientY - punto.y;
+  punto.recorrido += Math.abs(dx) + Math.abs(dy);
   punto.x = e.clientX;
   punto.y = e.clientY;
   if (pellizco) {
@@ -36,6 +40,21 @@ function moverArrastre(e: PointerEvent) {
   }
 }
 
+/** Botón redondo para pantallas táctiles; actúa al tocarlo, sin esperar a que se suelte. */
+function ponerBoton(clase: string, texto: string, pulsar: () => void) {
+  const boton = document.createElement('div');
+  boton.className = `boton ${clase}`;
+  boton.textContent = texto;
+  document.body.appendChild(boton);
+  boton.addEventListener('contextmenu', (e) => e.preventDefault());
+  boton.addEventListener('pointerdown', (e) => {
+    boton.setPointerCapture(e.pointerId);
+    boton.classList.add('activo');
+    pulsar();
+  });
+  boton.addEventListener('lostpointercapture', () => boton.classList.remove('activo'));
+}
+
 export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -43,6 +62,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
       e.preventDefault();
       if (!e.repeat) salto = true;
     }
+    if (e.code === 'KeyJ' && !e.repeat) ataque = true;
     teclas.add(e.code);
   });
   window.addEventListener('keyup', (e) => teclas.delete(e.code));
@@ -54,17 +74,8 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
 
   lienzo.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  const boton = document.createElement('div');
-  boton.className = 'boton saltar';
-  boton.textContent = 'Saltar';
-  document.body.appendChild(boton);
-  boton.addEventListener('contextmenu', (e) => e.preventDefault());
-  boton.addEventListener('pointerdown', (e) => {
-    boton.setPointerCapture(e.pointerId);
-    boton.classList.add('activo');
-    salto = true;
-  });
-  boton.addEventListener('lostpointercapture', () => boton.classList.remove('activo'));
+  ponerBoton('saltar', 'Saltar', () => (salto = true));
+  ponerBoton('atacar', 'Atacar', () => (ataque = true));
 
   lienzo.addEventListener('pointerdown', (e) => {
     lienzo.setPointerCapture(e.pointerId);
@@ -72,12 +83,16 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
     if (e.pointerType === 'touch' && joystick.libre && joystick.alcanza(e.clientX, e.clientY)) {
       joystick.empezar(e.pointerId, e.clientX, e.clientY);
     } else {
-      arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY, recorrido: 0, clic: e.pointerType === 'mouse' && e.button === 0 });
     }
   });
   lienzo.addEventListener('pointermove', (e) => {
     if (joystick.esDedo(e.pointerId)) joystick.mover(e.clientX, e.clientY);
     else moverArrastre(e);
+  });
+  lienzo.addEventListener('pointerup', (e) => {
+    const punto = arrastres.get(e.pointerId);
+    if (punto?.clic && punto.recorrido < TEMBLEQUE) ataque = true;
   });
   // Se dispara al soltar y también si el sistema cancela el gesto.
   lienzo.addEventListener('lostpointercapture', (e) => {
@@ -107,6 +122,13 @@ export function leerMovimiento() {
 export function leerSalto() {
   const pedido = salto;
   salto = false;
+  return pedido;
+}
+
+/** Si se ha pedido atacar desde la última lectura. */
+export function leerAtaque() {
+  const pedido = ataque;
+  ataque = false;
   return pedido;
 }
 

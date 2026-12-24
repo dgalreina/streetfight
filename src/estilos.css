@@ -68,6 +68,46 @@ canvas {
   bottom: calc(50px + env(safe-area-inset-bottom));
 }
 
+.atacar {
+  right: calc(136px + env(safe-area-inset-right));
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  width: 100px;
+  height: 100px;
+  background: rgb(150 30 20 / 0.35);
+}
+
+/* Barra de vida del enemigo: la franja clara tarda en bajar, para que se vea lo que ha quitado el golpe. */
+.vida {
+  --vida: 1;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 84px;
+  height: 7px;
+  border: 1px solid rgb(0 0 0 / 0.7);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.55);
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.vida > * {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(var(--vida));
+}
+
+.vida > i {
+  background: #ffe2b0;
+  transition: transform 0.35s 0.25s ease-out;
+}
+
+.vida > b {
+  background: #d8402c;
+}
+
 @media (any-pointer: coarse) {
   .boton {
     display: flex;
