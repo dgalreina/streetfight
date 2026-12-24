@@ -55,7 +55,18 @@ function ponerBoton(clase: string, texto: string, pulsar: () => void) {
   boton.addEventListener('lostpointercapture', () => boton.classList.remove('activo'));
 }
 
+/**
+ * El iPhone amplía la página con dos toques seguidos o al pellizcar, aunque se le pida que no en la
+ * cabecera y en los estilos. Se anulan esos gestos; los del juego siguen llegando como punteros.
+ */
+function impedirAmpliar() {
+  for (const gesto of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'dblclick']) {
+    document.addEventListener(gesto, (e) => e.cancelable && e.preventDefault(), { passive: false });
+  }
+}
+
 export function iniciarEntrada(lienzo: HTMLCanvasElement) {
+  impedirAmpliar();
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Space') {
