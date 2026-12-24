@@ -10,6 +10,12 @@ const MARGEN = 0.2;
 /** Con menos distancia que esta, ella tapa la pantalla o desaparece. */
 const HOLGURA = 1.9;
 const ALZAS = [0, 0.2, 0.4];
+/** Con un enemigo fijado: se ladea un poco para que el jugador no lo tape, y mira hacia un punto entre los dos. */
+const LADEO = 0.3;
+const INCLINACION_FIJADA = 0.24;
+const HACIA_ENEMIGO = 1.6;
+/** Arrastre lateral, en píxeles, para pasar a otro enemigo. */
+const CAMBIO = 60;
 const DISTANCIA = { min: 2.5, max: 10 };
 
 /** Cámara en tercera persona que orbita alrededor de un objetivo. */
@@ -26,6 +32,10 @@ export class CamaraOrbital {
   private iniciada = false;
   /** Lo que se levanta de más por falta de sitio. */
   private alza = 0;
+
+  /** Se pide pasar al enemigo de ese lado. */
+  alCambiar?: (lado: number) => void;
+  private arrastre = 0;
 
   constructor(private readonly bloques: readonly Bloque[]) {}
 
@@ -46,10 +56,25 @@ export class CamaraOrbital {
     this.camara.updateProjectionMatrix();
   }
 
-  actualizar(objetivo: THREE.Vector3, dt: number) {
+  actualizar(objetivo: THREE.Vector3, dt: number, fijado?: THREE.Vector3) {
     const gesto = leerCamara();
     const { clamp, damp } = THREE.MathUtils;
-    this.giro -= gesto.giroX * SENSIBILIDAD;
+    if (fijado) {
+      this.arrastre = damp(this.arrastre + gesto.giroX, 0, 3, dt);
+      if (Math.abs(this.arrastre) > CAMBIO) {
+        this.alCambiar?.(Math.sign(this.arrastre));
+        this.arrastre = 0;
+      }
+      const [dx, dz] = [objetivo.x - fijado.x, objetivo.z - fijado.z];
+      if (Math.hypot(dx, dz) > 0.9) {
+        const falta = Math.atan2(dx, dz) + LADEO - this.giro;
+        this.giro += Math.atan2(Math.sin(falta), Math.cos(falta)) * (1 - Math.exp(-5 * dt));
+      }
+      this.inclinacion = damp(this.inclinacion, Math.max(this.inclinacion, INCLINACION_FIJADA), 4, dt);
+    } else {
+      this.arrastre = 0;
+      this.giro -= gesto.giroX * SENSIBILIDAD;
+    }
     this.inclinacion = clamp(
       this.inclinacion + gesto.giroY * SENSIBILIDAD,
       INCLINACION.min,
@@ -62,6 +87,10 @@ export class CamaraOrbital {
     );
 
     this.destino.copy(objetivo);
+    if (fijado) {
+      this.direccion.copy(fijado).sub(objetivo).multiplyScalar(0.4).clampLength(0, HACIA_ENEMIGO);
+      this.destino.add(this.direccion);
+    }
     this.destino.y += ALTURA_MIRADA;
     if (this.iniciada) this.mirada.lerp(this.destino, 1 - Math.exp(-12 * dt));
     else this.mirada.copy(this.destino);

@@ -83,6 +83,19 @@ canvas {
   background: rgb(150 30 20 / 0.35);
 }
 
+/* Marca sobre el enemigo fijado. */
+.mira {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #ffe9b8;
+  box-shadow: 0 0 6px rgb(0 0 0 / 0.8);
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Barra de vida del enemigo: la franja clara tarda en bajar, para que se vea lo que ha quitado el golpe. */
 .vida {
   --vida: 1;

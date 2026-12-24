@@ -20,6 +20,10 @@ export interface Tajo {
   dano: number;
   empuje: number;
   derriba: boolean;
+  /** Velocidad vertical que da a quien ya está en el aire: hacia arriba lo sostiene, hacia abajo lo estampa. */
+  vertical?: number;
+  /** Levanta también a quien está en pie. */
+  lanza?: boolean;
   /** Pausa al impactar, en segundos, y temblor de cámara, en metros. */
   pausa: number;
   temblor: number;
@@ -68,6 +72,28 @@ export const TAJOS: readonly Tajo[] = [
     filo: 0, activo: [0.21, 0.38], impacto: 0.28, encadena: 0.56, fin: 0.68,
     dano: 26, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11,
   },
+];
+
+/** De abajo arriba: manda al enemigo por los aires. */
+export const LANZAR: Tajo = {
+  claves: [
+    [0, -0.36, -0.25, 0.05, 0.4, -1.7, -0.5, 0.2, 0.12, 0],
+    [0.11, -0.34, -0.36, -0.14, 0.42, -2.3, -0.8, 0.42, 0.24, 0.2],
+    [0.18, 0, -0.33, 0.42, 0.2, -0.4, -0.1, 0.32, 0.2, 1],
+    [0.23, 0.14, 0.04, 0.5, -0.45, 0.2, 0.25, 0.12, 0.08, 1],
+    [0.29, 0.14, 0.38, 0.26, -1.3, 0.2, 0.3, -0.08, 0, 1],
+    [0.35, -0.04, 0.48, 0.06, -1.85, 0, 0.2, -0.16, 0, 1],
+    [0.52, -0.05, 0.46, 0.04, -1.9, 0, 0.18, -0.12, 0, 1],
+  ],
+  filo: 0.3, activo: [0.13, 0.33], impacto: 0.2, encadena: 0.42, fin: 0.58,
+  dano: 12, empuje: 0.7, derriba: true, pausa: 0.09, temblor: 0.06, vertical: 7.6, lanza: true,
+};
+
+/** En el aire: dos tajos que lo sostienen arriba y uno que lo estampa contra el suelo. */
+export const AEREOS: readonly Tajo[] = [
+  { ...TAJOS[0], empuje: 1.1, dano: 9, vertical: 2.9 },
+  { ...TAJOS[1], empuje: 1.1, dano: 9, vertical: 2.9 },
+  { ...TAJOS[2], empuje: 2.5, dano: 20, vertical: -14 },
 ];
 
 /** Los del enemigo: iguales de rápidos al cortar, pero con mucha preparación para verlos venir. */

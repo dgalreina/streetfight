@@ -31,6 +31,18 @@ export interface Estado {
   volando?: boolean;
   /** Voltereta: de 0, al empezar, a 1, al acabar. */
   voltereta?: number;
+  /** Hacia dónde van las piernas respecto a donde mira, en radianes: para andar de lado. */
+  desvio?: number;
+}
+
+/** Reparte una velocidad en pasos: hacia delante o hacia atrás, con las piernas giradas lo que haga falta. */
+export function pasos(vx: number, vz: number, giro: number) {
+  const rapidez = Math.hypot(vx, vz);
+  if (rapidez < 0.15) return { rapidez, desvio: 0 };
+  const rumbo = Math.atan2(vx, vz) - giro;
+  const angulo = Math.atan2(Math.sin(rumbo), Math.cos(rumbo));
+  if (Math.abs(angulo) <= Math.PI / 2 + 0.15) return { rapidez, desvio: angulo };
+  return { rapidez: -rapidez, desvio: angulo - Math.sign(angulo) * Math.PI };
 }
 
 /** Grosor del cuerpo tendido: a qué altura queda la cadera. */
@@ -101,6 +113,7 @@ export class Muneco {
   private aire = 0;
   private agachado = 0;
   private ladeo = 0;
+  private lateral = 0;
   private volaba = false;
   private subidaPrevia = 0;
   /** Cuánto manda el tajo sobre la postura normal, y su última postura. */
@@ -178,7 +191,7 @@ export class Muneco {
     }
   }
 
-  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0 }: Estado = QUIETO) {
+  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0, desvio = 0 }: Estado = QUIETO) {
     this.tiempo += dt;
     const rapidez = Math.abs(avance);
     this.amortiguar(dt);
@@ -237,9 +250,12 @@ export class Muneco {
     const inclinaBase = lerp(lerp(0.03, lerp(0.05, 0.27, c), marcha), lerp(0.18, 0.08, cae), this.aire) + this.agachado * 1.6;
     const inclina = lerp(lerp(inclinaBase, vence, corta) * (1 - caido), 1.1, ovillo);
     const pecho = tronco * corta;
-    this.pelvis.rotation.set(inclina * 0.3 + dobla * 0.25, -torsion * 0.6 + pecho * 0.25 + gira * 0.2, tuerce * 0.2);
-    this.cintura.rotation.set(inclina * 0.35 + dobla * 0.45, torsion + pecho * 0.35 + gira * 0.35, tuerce * 0.45);
-    this.pecho.rotation.set(inclina * 0.35 + 0.012 * respira + dobla * 0.35, torsion * 0.7 + pecho * 0.4 + gira * 0.4, tuerce * 0.35);
+    // De lado, las piernas miran hacia donde anda y el tronco deshace el giro poco a poco.
+    this.lateral = damp(this.lateral, desvio * (1 - corta) * (1 - caido) * (1 - this.aire), 10, dt);
+    this.cadera.rotation.y = this.lateral;
+    this.pelvis.rotation.set(inclina * 0.3 + dobla * 0.25, -this.lateral * 0.55 - torsion * 0.6 + pecho * 0.25 + gira * 0.2, tuerce * 0.2);
+    this.cintura.rotation.set(inclina * 0.35 + dobla * 0.45, -this.lateral * 0.25 + torsion + pecho * 0.35 + gira * 0.35, tuerce * 0.45);
+    this.pecho.rotation.set(inclina * 0.35 + 0.012 * respira + dobla * 0.35, -this.lateral * 0.2 + torsion * 0.7 + pecho * 0.4 + gira * 0.4, tuerce * 0.35);
     // La cabeza llega tarde al golpe: da el latigazo.
     this.cuello.rotation.set(-inclina * lerp(0.75, -0.6, ovillo) - clamp(this.impulso[0] * 0.035, -0.5, 0.5), -torsion * 1.1 - pecho * 0.85 + gira * 0.4, -clamp(this.impulso[1] * 0.035, -0.4, 0.4));
 
@@ -302,7 +318,7 @@ export class Muneco {
   /** Dobla el brazo para poner la muñeca en (`x`, `y`, `z`) desde el hombro, en los ejes del muñeco. */
   private llevarMano({ raiz, medio }: Miembro, x: number, y: number, z: number, peso: number) {
     const [u0, v0, w0, u1, v1, w1] = this.ejes;
-    this.giroPecho.copy(this.pelvis.quaternion).multiply(this.cintura.quaternion).multiply(this.pecho.quaternion).invert();
+    this.giroPecho.copy(this.cadera.quaternion).multiply(this.pelvis.quaternion).multiply(this.cintura.quaternion).multiply(this.pecho.quaternion).invert();
     u1.set(x, y, z).applyQuaternion(this.giroPecho);
     const largo = clamp(u1.length(), 0.15, BRAZO + ANTEBRAZO - 0.01);
     u1.normalize();

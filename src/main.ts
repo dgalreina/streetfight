@@ -2,8 +2,9 @@ import * as THREE from 'three/webgpu';
 import { CamaraOrbital } from './camara';
 import { Combate } from './combate';
 import { Efectos } from './efectos';
-import { Enemigo } from './enemigo';
-import { iniciarEntrada } from './entrada';
+import { Cuadrilla } from './cuadrilla';
+import { Fijado } from './fijar';
+import { iniciarEntrada, leerFijar, leerToque } from './entrada';
 import { bloques, crearEscena, limites } from './escena';
 import { Jugador } from './jugador';
 import { Marcador } from './marcador';
@@ -18,21 +19,23 @@ await renderer.init();
 
 const escena = crearEscena();
 const fijos = [...bloques, ...limites];
-const INICIO_ENEMIGO = -6;
-const enemigo = new Enemigo(fijos, 0, INICIO_ENEMIGO);
-escena.add(enemigo.grupo);
+const cuadrilla = new Cuadrilla(fijos);
+const { enemigos } = cuadrilla;
+for (const { grupo } of enemigos) escena.add(grupo);
 
-const solidos = [...fijos, enemigo.cuerpo];
-const jugador = new Jugador(solidos, [enemigo]);
+const solidos = [...fijos, ...enemigos.map((e) => e.cuerpo)];
+const jugador = new Jugador(solidos, enemigos);
 jugador.grupo.rotation.y = Math.PI;
 escena.add(jugador.grupo);
 const camara = new CamaraOrbital(solidos);
-const efectos = new Efectos(escena, [enemigo]);
+const efectos = new Efectos(escena, enemigos);
 const marcador = new Marcador(jugador, () => {
   jugador.reiniciar();
-  enemigo.reiniciar(0, INICIO_ENEMIGO);
+  cuadrilla.reiniciar();
 });
-const combate = new Combate(jugador, [enemigo], efectos);
+const combate = new Combate(jugador, enemigos, efectos);
+const fijado = new Fijado(jugador.grupo, enemigos);
+camara.alCambiar = (lado) => fijado.cambiar(lado, camara.giro);
 
 function ajustarTamano() {
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -42,7 +45,7 @@ window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, enemigo, combate, efectos, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, escena } });
 
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
@@ -52,13 +55,19 @@ renderer.setAnimationLoop(() => {
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
   const paso = Math.max(0, dt - combate.pausa);
   combate.pausa = Math.max(0, combate.pausa - dt);
+  if (leerFijar()) fijado.alternar(camara.giro);
+  const toque = leerToque();
+  if (toque) fijado.tocar(toque, camara.camara);
+  fijado.actualizar();
+  jugador.fijado = fijado.objetivo;
   jugador.actualizar(camara.giro, paso);
-  enemigo.actualizar(jugador.grupo.position, jugador.vida > 0, paso);
+  cuadrilla.actualizar(jugador.grupo.position, jugador.vida > 0, paso);
   jugador.vibrar(dt);
-  enemigo.vibrar(dt);
+  cuadrilla.vibrar(dt);
   combate.actualizar(paso);
-  camara.actualizar(jugador.grupo.position, dt);
+  camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position);
   efectos.actualizar(camara.camara, dt);
+  fijado.dibujar(camara.camara);
   marcador.actualizar();
   renderer.render(escena, camara.camara);
 });

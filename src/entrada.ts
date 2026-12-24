@@ -6,7 +6,7 @@ const PIXELES_POR_PASO_DE_ZOOM = 30;
 const teclas = new Set<string>();
 const joystick = new Joystick();
 /** Punteros que están moviendo la cámara (ratón o dedos), con su última posición. */
-const arrastres = new Map<number, { x: number; y: number; recorrido: number; boton: number }>();
+const arrastres = new Map<number, { x: number; y: number; recorrido: number; boton: number; desde: number }>();
 /** Lo que se puede mover el ratón, en píxeles, para que siga siendo un clic y no un giro de cámara. */
 const TEMBLEQUE = 6;
 let giroX = 0;
@@ -15,6 +15,19 @@ let zoom = 0;
 let salto = false;
 let ataque = false;
 let esquiva = false;
+let fijar = false;
+/** Toque corto en la pantalla, sin arrastrar: sirve para señalar a un enemigo. */
+let toque: { x: number; y: number } | undefined;
+const TOQUE = { recorrido: 12, dura: 300 };
+/** Cuándo se empezó a mantener pulsado atacar, y cuánto hay que aguantar para lanzar, en milisegundos. */
+let mantiene: number | undefined;
+const AGUANTE = 230;
+let lanzado = false;
+const mantener = () => {
+  mantiene = performance.now();
+  lanzado = false;
+};
+const dejar = () => (mantiene = undefined);
 
 const pulsada = (...codigos: string[]) => (codigos.some((c) => teclas.has(c)) ? 1 : 0);
 
@@ -31,6 +44,7 @@ function moverArrastre(e: PointerEvent) {
   const dx = e.clientX - punto.x;
   const dy = e.clientY - punto.y;
   punto.recorrido += Math.abs(dx) + Math.abs(dy);
+  if (punto.boton === 0 && punto.recorrido >= TEMBLEQUE) dejar();
   punto.x = e.clientX;
   punto.y = e.clientY;
   if (pellizco) {
@@ -42,7 +56,7 @@ function moverArrastre(e: PointerEvent) {
 }
 
 /** Botón redondo para pantallas táctiles; actúa al tocarlo, sin esperar a que se suelte. */
-function ponerBoton(clase: string, texto: string, pulsar: () => void) {
+function ponerBoton(clase: string, texto: string, pulsar: () => void, soltar?: () => void) {
   const boton = document.createElement('div');
   boton.className = `boton ${clase}`;
   boton.textContent = texto;
@@ -53,7 +67,10 @@ function ponerBoton(clase: string, texto: string, pulsar: () => void) {
     boton.classList.add('activo');
     pulsar();
   });
-  boton.addEventListener('lostpointercapture', () => boton.classList.remove('activo'));
+  boton.addEventListener('lostpointercapture', () => {
+    boton.classList.remove('activo');
+    soltar?.();
+  });
 }
 
 /**
@@ -74,13 +91,21 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
       e.preventDefault();
       if (!e.repeat) salto = true;
     }
-    if (e.code === 'KeyJ' && !e.repeat) ataque = true;
+    if (e.code === 'KeyJ' && !e.repeat) {
+      ataque = true;
+      mantener();
+    }
+    if (e.code === 'KeyQ' && !e.repeat) fijar = true;
     if (e.code === 'KeyK' && !e.repeat) esquiva = true;
     teclas.add(e.code);
   });
-  window.addEventListener('keyup', (e) => teclas.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    teclas.delete(e.code);
+    if (e.code === 'KeyJ') dejar();
+  });
   window.addEventListener('blur', () => {
     teclas.clear();
+    dejar();
     arrastres.clear();
     joystick.soltar();
   });
@@ -88,16 +113,21 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   lienzo.addEventListener('contextmenu', (e) => e.preventDefault());
 
   ponerBoton('saltar', 'Saltar', () => (salto = true));
-  ponerBoton('atacar', 'Atacar', () => (ataque = true));
+  const atacar = () => {
+    ataque = true;
+    mantener();
+  };
+  ponerBoton('atacar', 'Atacar', atacar, dejar);
   ponerBoton('esquivar', 'Esquivar', () => (esquiva = true));
 
   lienzo.addEventListener('pointerdown', (e) => {
     lienzo.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse' && e.button === 0) mantener();
     // Solo se anda desde el círculo; en el resto de la pantalla, los dedos mueven la cámara.
     if (e.pointerType === 'touch' && joystick.libre && joystick.alcanza(e.clientX, e.clientY)) {
       joystick.empezar(e.pointerId, e.clientX, e.clientY);
     } else {
-      arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY, recorrido: 0, boton: e.pointerType === 'mouse' ? e.button : -1 });
+      arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY, recorrido: 0, boton: e.pointerType === 'mouse' ? e.button : -1, desde: performance.now() });
     }
   });
   lienzo.addEventListener('pointermove', (e) => {
@@ -106,8 +136,12 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   });
   lienzo.addEventListener('pointerup', (e) => {
     const punto = arrastres.get(e.pointerId);
+    if (punto?.boton === 0) dejar();
+    if (punto?.boton === -1 && arrastres.size === 1 && punto.recorrido < TOQUE.recorrido && performance.now() - punto.desde < TOQUE.dura) {
+      toque = { x: e.clientX, y: e.clientY };
+    }
     if (!punto || punto.recorrido >= TEMBLEQUE) return;
-    if (punto.boton === 0) ataque = true;
+    if (punto.boton === 0 && !lanzado) ataque = true;
     if (punto.boton === 2) esquiva = true;
   });
   // Se dispara al soltar y también si el sistema cancela el gesto.
@@ -145,6 +179,28 @@ export function leerSalto() {
 export function leerAtaque() {
   const pedido = ataque;
   ataque = false;
+  return pedido;
+}
+
+/** Si se ha mantenido pulsado atacar lo bastante; solo lo dice una vez. */
+export function leerLanzar() {
+  if (mantiene === undefined || performance.now() - mantiene < AGUANTE) return false;
+  dejar();
+  lanzado = true;
+  return true;
+}
+
+/** Dónde se ha tocado la pantalla desde la última lectura, si se ha tocado. */
+export function leerToque() {
+  const sitio = toque;
+  toque = undefined;
+  return sitio;
+}
+
+/** Si se ha pedido fijar o soltar a un enemigo. */
+export function leerFijar() {
+  const pedido = fijar;
+  fijar = false;
   return pedido;
 }
 

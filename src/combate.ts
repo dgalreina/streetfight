@@ -13,6 +13,8 @@ export interface Golpe {
   empuje: number;
   dano: number;
   derriba: boolean;
+  vertical?: number;
+  lanza?: boolean;
 }
 
 /** Lo que tienen en común el jugador y los enemigos. */
@@ -21,6 +23,8 @@ export interface Luchador {
   readonly vida: number;
   /** Se le puede dar ahora mismo. */
   readonly golpeable: boolean;
+  /** Va por los aires, medio tumbado: ocupa menos de alto y más de ancho. */
+  readonly enElAire?: boolean;
   /** El tajo que está dando, y si la hoja hace daño en este momento. */
   readonly tajo?: Tajo;
   readonly cortando: boolean;
@@ -31,11 +35,12 @@ export interface Luchador {
 }
 
 /** El cuerpo, para los golpes: una cápsula de pie. */
-const CUERPO = { bajo: 0.3, alto: 1.62, radio: 0.21 };
+const DE_PIE = { bajo: 0.3, alto: 1.62, radio: 0.21 };
+const EN_EL_AIRE = { bajo: 0.35, alto: 1.3, radio: 0.4 };
 /** Trozos en que se reparte el recorrido de la hoja entre dos imágenes. */
 const TROZOS = 10;
 /** Vida que recupera el jugador al vencer a un enemigo. */
-const PREMIO = 25;
+const PREMIO = 15;
 
 const { clamp } = THREE.MathUtils;
 
@@ -85,7 +90,7 @@ class Filo {
     if (!corta || dt === 0) return;
     for (const rival of this.rivales) {
       if (!rival.golpeable || this.tocados.has(rival)) continue;
-      const punto = this.tocar(rival.grupo.position);
+      const punto = this.tocar(rival.grupo.position, rival.enElAire ? EN_EL_AIRE : DE_PIE);
       if (!punto) continue;
       this.tocados.add(rival);
       alTocar(rival, punto);
@@ -93,14 +98,14 @@ class Filo {
   }
 
   /** Recorre el camino de la hoja desde la imagen anterior: así no se salta a nadie aunque vaya muy rápida. */
-  private tocar({ x, y, z }: THREE.Vector3) {
-    const abajo = new THREE.Vector3(x, y + CUERPO.bajo, z);
-    const arriba = new THREE.Vector3(x, y + CUERPO.alto, z);
+  private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE) {
+    const abajo = new THREE.Vector3(x, y + cuerpo.bajo, z);
+    const arriba = new THREE.Vector3(x, y + cuerpo.alto, z);
     const [p, q, punto] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 1; i <= TROZOS; i++) {
       p.lerpVectors(this.basePrevia, this.base, i / TROZOS);
       q.lerpVectors(this.puntaPrevia, this.punta, i / TROZOS);
-      if (separacion(p, q, abajo, arriba, punto) <= CUERPO.radio) return punto;
+      if (separacion(p, q, abajo, arriba, punto) <= cuerpo.radio) return punto;
     }
     return undefined;
   }
@@ -158,7 +163,7 @@ export class Combate {
     const direccion = rival.grupo.position.clone().sub(dueno.grupo.position).setY(0);
     if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
     direccion.normalize().addScaledVector(corte, 0.25).normalize();
-    rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: tajo.dano, derriba: tajo.derriba });
+    rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: tajo.dano, derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza });
 
     const mortal = rival.vida === 0;
     const fuerte = tajo.derriba || mortal;

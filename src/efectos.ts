@@ -19,6 +19,8 @@ export class Estela {
   private readonly sitios = new THREE.BufferAttribute(new Float32Array((TRAMOS + 1) * 6), 3);
   private readonly colores = new THREE.BufferAttribute(new Float32Array((TRAMOS + 1) * 6), 3);
   private readonly punto = new THREE.Vector3();
+  /** Ya se ha dibujado sin nada: no hay que tocarla. */
+  private vacia = false;
 
   constructor(private readonly tono: THREE.Color) {
     const forma = new THREE.BufferGeometry();
@@ -34,6 +36,8 @@ export class Estela {
   }
 
   actualizar(corta: boolean, base: THREE.Vector3, punta: THREE.Vector3, dt: number) {
+    if (!corta && this.muestras.length === 0 && this.vacia) return;
+    this.vacia = !corta && this.muestras.length === 0;
     if (dt > 0) {
       for (const m of this.muestras) m.edad += dt;
       this.muestras = this.muestras.filter((m) => m.edad < ESTELA);
