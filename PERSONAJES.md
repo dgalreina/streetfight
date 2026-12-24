@@ -1,0 +1,90 @@
+# Cómo se generan los personajes
+
+Lo aprendido al hacer los dos personajes de «Primaveras y Otoños». Los scripts de Blender
+ya están copiados en `blender/`; lo que mueve y pinta a los personajes en el juego sigue en
+`../palacio-zhou/src` (salvo `vivo.ts`, ya copiado) y se trae cuando haga falta. Las medidas
+y colores de los scripts son de aquellos dos personajes.
+
+## Resumen
+Todo sale de scripts de Python que ejecuta Blender sin ventana: no se retoca nada a
+mano, así que cualquier cambio se repite con una orden. El orden es: cuerpo → ropa →
+cara → pelo → animaciones → exportar a GLB.
+
+    blender -b --python blender/protagonista.py -- --capturas CARPETA --solo-cara
+    blender -b --python blender/protagonista.py -- --glb SALIDA.glb
+
+En este PC: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`, con el
+complemento MPFB y sus paquetes de recursos ya instalados.
+
+| Parte | Archivo |
+|---|---|
+| Orden general, cámara de fotos y exportación | `blender/protagonista.py` (mujer), `blender/cortesano.py` (hombre) |
+| Herramientas comunes: telas, cintas, pesos, zapatos, recortar el cuerpo | `blender/vestuario.py` |
+| Cara: forma | `blender/facciones.py` (ella), `blender/rostro.py` (él, y lo común) |
+| Cara: piel, cejas, maquillaje, barba | `blender/rostro.py`, `maquillaje.py`, `barba.py` |
+| Pelo | `blender/mechones.py` (textura y material), `peinado.py` (peinado de ella) |
+| Ropa simulada, pliegues y su textura | `blender/ropa.py` (ella), `telas.py` (él) |
+| Dibujos de las telas | `blender/sedas.py`, `bordado.py` |
+| Postura y animaciones | `blender/animacion.py` |
+| Cómo se ven en el juego | `../palacio-zhou/src/figura.ts`, `src/vivo.ts` (piel y pelo) |
+| Pelo y mangas con inercia | `../palacio-zhou/src/melena.ts` |
+
+## Cuerpo
+- MPFB crea un cuerpo humano con esqueleto a partir de unos valores (`FENOTIPO` y
+  `RASGOS`). La edad no va en años: 0,5 son 25 años y 1,0 son 90.
+- Los personajes son siempre claramente adultos.
+- La piel que tapa la ropa se borra: ahorra polígonos y evita que asome.
+- Convenio en Blender: metros, Z arriba, el personaje mira hacia -Y.
+
+## Cara
+- Los deslizadores de MPFB dan caras genéricas y parecidas entre sí. Lo que funcionó
+  fue partir de una cabeza neutra y llevar cada rasgo a unas proporciones medidas en la
+  foto de referencia (silueta, ojos, nariz por su perfil en milímetros, labios).
+- Hay que subdividir la malla antes de esculpir.
+- Los ojos de serie se cambian por otros más anchos y se reforma el párpado.
+- La piel se pinta por capas y se guarda en tres texturas: color, relieve y brillo.
+- Comparar siempre con la foto en el mismo giro y con la cámara lejos. De frente todo
+  parece bien; los fallos de nariz y frente salen de perfil y a tres cuartos.
+
+## Pelo
+- Por mechones: tiras con una textura pintada pelo a pelo, sobre un casco opaco que
+  tapa los huecos. Un casco solo parece plástico, y mechones gordos parecen cuerdas.
+- En el juego se dibuja dos veces: el núcleo opaco y encima las puntas finas.
+- El brillo del pelo va en banda, atravesado a la hebra (`MaterialPelo`).
+- Para que se mueva, cuelga de cadenas de huesos que el juego mueve con inercia.
+
+## Ropa
+- Lo que más tiempo cuesta. Se corta un patrón, se simula su caída sobre el cuerpo y
+  se guarda ya caída; no hay simulación de tela en el juego.
+- Las arrugas de ruido o muy marcadas quedan irreales. Las que gustaron son suaves,
+  calcadas del dibujo de referencia, nacen donde la tela se recoge y se desvanecen.
+- La ropa se cose en una postura, y al alejarse mucho de ella se deforma. En el palacio
+  da igual porque solo se anda. **En un juego de lucha es el mayor riesgo**: con
+  patadas y volteretas, faldas y mangas anchas se atraviesan. Mejor ropa ceñida o corta,
+  y si hay faldones o abrigo, que cuelguen de cadenas de huesos como el pelo.
+- Conviene probar pronto la ropa en las posturas más extremas, antes de pulir telas.
+
+## Animaciones
+- Ella tiene Reposo, Andar y Correr; él, solo Reposo. Se calculan por código, y sirven
+  para movimientos sencillos. Para golpes creíbles no es buen camino.
+- El esqueleto usa los nombres de huesos de Mixamo (`mixamorig:…`), que tiene golpes,
+  patadas, esquivas y caídas gratuitas. **Sin probar todavía**: los nombres coinciden,
+  pero la postura de reposo y el giro de los huesos pueden no hacerlo, y habría que
+  adaptarlas. Es lo primero que habría que comprobar. Las animaciones se descargan con
+  una cuenta de Adobe, que pone el usuario; revisar antes sus condiciones de uso.
+
+## Exportar y rendimiento
+- GLB con texturas WebP de hasta 2048 y malla comprimida (Draco).
+- Referencia: ella tiene 332.000 triángulos, 184 huesos (casi todos de pelo, mangas y
+  falda) y 3,3 MB; él, 435.000 triángulos, 52 huesos y 3,7 MB. Está bien para dos
+  personajes tranquilos. Con varios enemigos a la vez habría que hacerlos mucho más
+  ligeros, o tener versiones sencillas para cuando están lejos.
+- Lo que usa `src/vivo.ts` y `src/figura.ts` es de Three.js (WebGPURenderer): en Unity
+  o Unreal sirven los GLB y sus texturas, pero la piel, el pelo y las telas se rehacen allí.
+
+## Cómo trabajar con el usuario
+- Pedir una imagen de referencia por personaje y copiarla con fidelidad. Si la cara y
+  el pelo salen de fotos distintas, dejar claro cuál manda en cada parte.
+- Ir por partes y enseñar capturas de cada una, al lado de la referencia: cuerpo, cara,
+  pelo, ropa y movimiento. No esperar a tenerlo todo.
+- Le importa el realismo: no recortar calidad ni polígonos sin decírselo.

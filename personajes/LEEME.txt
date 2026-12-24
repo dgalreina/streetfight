@@ -1,0 +1,1 @@
+Un JSON por personaje jugable o enemigo: vida, velocidad, golpes y lo que haga falta.

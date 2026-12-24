@@ -1,0 +1,52 @@
+# streetfight
+
+Juego 3D de acción y combate al estilo de Devil May Cry. Es un proyecto aparte
+de «Primaveras y Otoños» (../palacio-zhou), en el que se trabaja en paralelo.
+
+## Estado
+Está la estructura y una escena vacía que funciona: un ruedo de prueba, un muñeco que anda
+y corre con teclado o pantalla táctil, cámara, colisiones y otro muñeco quieto de enemigo.
+No hay combate. El repositorio de GitHub (dgalreina/streetfight) es privado y no publica web.
+Siguiente paso, aprobado, en el navegador y con los muñecos: una prueba pequeña con un personaje, un enemigo
+y un combo de tres golpes, y según salga, seguir en el navegador o pasar a un motor.
+
+## Stack y carpetas
+TypeScript, Vite y Three.js (WebGPURenderer), como en ../palacio-zhou. Es provisional
+mientras no se decida entre navegador y motor.
+- src: el juego. main.ts arranca; jugador.ts, el protagonista; muneco.ts, los muñecos
+  provisionales; escena.ts, el ruedo y sus bloques; entrada.ts y joystick.ts, los
+  controles; camara.ts y colisiones.ts; vivo.ts, piel y pelo (aún sin usar).
+- blender: los scripts para hacer personajes (ver blender/LEEME.md).
+- public/modelos: los GLB exportados. personajes: un JSON por luchador.
+- referencias: imágenes que pone el usuario.
+- La pantalla de carga con tanto por ciento y errores no se ha copiado: está en
+  ../palacio-zhou/src/carga.ts y hará falta cuando haya modelos que descargar.
+
+Para probarlo: npm run dev (http://localhost:5287). Para verlo también en el móvil, con la
+misma wifi: npm run movil, y abrir en el móvil la dirección «Network» que sale.
+
+## Por decidir con el usuario
+- Título del juego, época y ambientación, y quién es el protagonista.
+- Si se queda en el navegador, como el otro, o pasa a un motor como Unity o Unreal.
+- Si va a ser para móvil, para PC o para los dos.
+- Qué se aprovecha de ../palacio-zhou (personajes, carga, luz, controles).
+
+## Forma de trabajar
+- Responder en español, claro y sin tecnicismos.
+- Proponer el plan antes de programar y no pasar de fase sin visto bueno.
+- No hacer commit ni push sin permiso claro del usuario. Cada permiso vale solo
+  para esa subida, no para las siguientes.
+- Tras cada cambio visual, hacer una captura y corregir lo que más desentone.
+
+## Personajes
+Antes de crear o cambiar un personaje, leer PERSONAJES.md: cómo se generan con Blender,
+qué funcionó en ../palacio-zhou y qué cambia en un juego de lucha.
+
+## Trabajo en paralelo con ../palacio-zhou
+- Desde este proyecto, ../palacio-zhou solo se lee: no se cambia nada allí. Lo que
+  sirva se copia aquí.
+- Blender puede estar abierto en los dos a la vez, pero cada proyecto lanza uno solo
+  cada vez: la gráfica tiene 8 GB, y los cálculos de luz grandes van mejor de uno en uno.
+- Cerrar solo los procesos que haya abierto uno mismo, por su número: los demás
+  Blender, navegadores y servidores pueden ser del otro proyecto.
+- El puerto 5187 y el 5194 los usa el otro proyecto; aquí, 5287 y 5294.

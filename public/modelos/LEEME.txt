@@ -1,0 +1,1 @@
+Aquí van los GLB que exporta Blender (blender -b --python blender/... -- --glb public/modelos/...glb).
