@@ -1,53 +1,98 @@
 import * as THREE from 'three/webgpu';
+import type { Golpe, Luchador } from './combate';
 import { alturaSuelo, desplazar, type Bloque } from './colisiones';
 import { Muneco } from './muneco';
+import { ATAQUES_ENEMIGO, type Tajo } from './tajos';
 
 const RADIO = 0.3;
 const GRAVEDAD = 20;
 const VIDA = 100;
-/** Hasta dónde sigue al jugador con la mirada. */
-const VISTA = 9;
+const ANDAR = 2.4;
+const CORRER = 4.6;
+/** Con más distancia que esta, corre; y la que guarda mientras espera su momento. */
+const LEJOS = 5.5;
+const GUARDIA = 1.8;
+/** Desde dónde se atreve a atacar, y lo que avanza como mucho al hacerlo. */
+const ALCANCE = 2.5;
+const PASO_MAXIMO = 1.5;
+/** Espera entre un ataque y otro, en segundos: entre la primera y la suma de las dos. */
+const ESPERA = [0.5, 0.9];
+/** Tras un golpe se queda sin reaccionar este tiempo. */
+const ATURDIDO = 0.5;
+/** Cuánto antes del corte brilla la espada, y cuánto antes deja de seguirte: ahí se le puede esquivar. */
+const AVISO = 0.24;
+const SE_LANZA = 0.12;
 const EN_SUELO = 0.8;
 const LEVANTARSE = 0.75;
 const REAPARECER = 2.6;
 
-export interface Golpe {
-  /** Hacia dónde sale empujado; horizontal y de largo 1. */
-  direccion: THREE.Vector3;
-  /** Hacia dónde iba la hoja; horizontal, de largo 1 como mucho. */
-  corte: THREE.Vector3;
-  empuje: number;
-  dano: number;
-  derriba: boolean;
-}
-
-/** Enemigo de prueba: recibe golpes, retrocede, cae y se levanta. Todavía no ataca. */
-export class Enemigo {
+/** Enemigo de prueba: persigue, avisa y ataca; recibe golpes, retrocede, cae y se levanta. */
+export class Enemigo implements Luchador {
   readonly grupo = new THREE.Group();
   /** Lo que ocupa; se mueve con él y desaparece cuando está en el suelo. */
   readonly cuerpo: Bloque = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, dejaVer: true };
   readonly vidaMaxima = VIDA;
   vida = VIDA;
-  estado: 'pie' | 'vuelo' | 'suelo' | 'levanta' = 'pie';
+  estado: 'pie' | 'ataca' | 'vuelo' | 'suelo' | 'levanta' = 'pie';
+  ataques = 0;
   /** Avisa de que ha dado contra el suelo, con la velocidad a la que caía. */
   alCaer?: (fuerza: number) => void;
-  private readonly muneco = new Muneco(0x3f5f8a);
+  /** Está a punto de cortar. */
+  alAvisar?: () => void;
+  /** Suelta el tajo; dice si es de los fuertes. */
+  alCortar?: (fuerte: boolean) => void;
+  private readonly muneco = new Muneco(0x3f5f8a, true);
   private readonly velocidad = new THREE.Vector3();
   private readonly local = new THREE.Vector3();
   private readonly corte = new THREE.Vector3();
+  private elegido: Tajo = ATAQUES_ENEMIGO[0];
   private tiempo = 0;
   private tumbado = 0;
   private boca: 1 | -1 = -1;
   private temblor = 0;
+  private aturdido = 0;
+  private espera = 1.5;
+  private impulso = 0;
+  /** Rodeo para salvar un obstáculo: hacia qué lado y cuánto le queda. */
+  private rodeo = 0;
+  private lado = 1;
 
   constructor(private readonly bloques: readonly Bloque[], x: number, z: number) {
     this.grupo.add(this.muneco.grupo);
-    this.grupo.position.set(x, 0, z);
-    this.ocupar();
+    this.reiniciar(x, z);
   }
 
   get golpeable() {
-    return this.estado === 'pie' && this.vida > 0;
+    return this.enPie && this.vida > 0;
+  }
+
+  get tajo() {
+    return this.estado === 'ataca' ? this.elegido : undefined;
+  }
+
+  get cortando() {
+    return this.estado === 'ataca' && this.tiempo >= this.elegido.activo[0] && this.tiempo <= this.elegido.activo[1];
+  }
+
+  private get enPie() {
+    return this.estado === 'pie' || this.estado === 'ataca';
+  }
+
+  hoja(base: THREE.Vector3, punta: THREE.Vector3) {
+    this.muneco.hoja(base, punta);
+  }
+
+  /** Vuelve entero, en ese sitio. */
+  reiniciar(x: number, z: number) {
+    this.grupo.position.set(x, 0, z);
+    this.vida = VIDA;
+    this.tumbado = 0;
+    this.aturdido = 0;
+    this.velocidad.set(0, 0, 0);
+    this.pasar('pie');
+    this.esperar();
+    this.espera += 0.8;
+    this.ocupar();
   }
 
   golpear({ direccion, corte, empuje, dano, derriba }: Golpe) {
@@ -55,6 +100,9 @@ export class Enemigo {
     const cae = derriba || this.vida === 0;
     this.velocidad.copy(direccion).multiplyScalar(cae ? Math.max(empuje, 5) : empuje);
     this.temblor = 1;
+    this.aturdido = ATURDIDO;
+    this.pasar('pie'); // Si estaba atacando, se le corta el ataque.
+    this.esperar();
 
     const alReves = this.grupo.quaternion.clone().invert();
     this.local.copy(direccion).applyQuaternion(alReves);
@@ -63,14 +111,17 @@ export class Enemigo {
     if (!cae) return;
     this.boca = this.local.z <= 0 ? -1 : 1;
     this.velocidad.y = 4;
-    this.estado = 'vuelo';
+    this.pasar('vuelo');
   }
 
-  actualizar(jugador: THREE.Vector3, dt: number) {
+  /** `pelea` es falso si el jugador ha caído: entonces no lo persigue. */
+  actualizar(jugador: THREE.Vector3, pelea: boolean, dt: number) {
     const posicion = this.grupo.position;
+    const antes = this.tiempo;
     this.tiempo += dt;
-    const x = posicion.x;
-    const z = posicion.z;
+    const { x, z } = posicion;
+    if (this.estado === 'pie') this.acechar(jugador, pelea, dt);
+    else if (this.estado === 'ataca') this.atacar(jugador, antes, dt);
     desplazar(this.bloques, posicion, this.velocidad.x * dt, this.velocidad.z * dt, RADIO);
     const suelo = alturaSuelo(this.bloques, posicion);
     let agachar = 0;
@@ -89,9 +140,9 @@ export class Enemigo {
       }
     } else {
       posicion.y = THREE.MathUtils.damp(posicion.y, suelo, 20, dt);
-      this.velocidad.multiplyScalar(Math.exp((this.estado === 'suelo' ? -7 : -5.5) * dt));
       this.velocidad.y = 0;
       if (this.estado === 'suelo') {
+        this.frenar(7, dt);
         this.tumbado = Math.min(1, this.tumbado + dt / 0.2);
         if (this.vida > 0 && this.tiempo > EN_SUELO) this.pasar('levanta');
         // Vencido: se hunde en el suelo y vuelve entero en otro sitio.
@@ -100,21 +151,35 @@ export class Enemigo {
           if (this.tiempo > REAPARECER) this.reaparecer(jugador);
         }
       } else if (this.estado === 'levanta') {
+        this.frenar(7, dt);
         const s = Math.min(1, this.tiempo / LEVANTARSE);
         this.tumbado = 1 - THREE.MathUtils.smoothstep(s, 0, 0.8);
         agachar = 0.4 * Math.sin(Math.PI * s);
         if (s === 1) this.pasar('pie');
-      } else {
-        const lejos = Math.hypot(jugador.x - posicion.x, jugador.z - posicion.z);
-        if (lejos < VISTA && lejos > 0.1) this.encarar(Math.atan2(jugador.x - posicion.x, jugador.z - posicion.z), 5, dt);
       }
     }
 
-    // Con el empujón da pasos hacia atrás (o hacia delante, si le dan por la espalda).
     const giro = this.grupo.rotation.y;
-    const avance = dt > 0 ? ((posicion.x - x) * Math.sin(giro) + (posicion.z - z) * Math.cos(giro)) / dt : 0;
-    const enPie = this.estado === 'pie' || this.estado === 'levanta';
-    this.muneco.animar(dt, { rapidez: enPie ? avance : 0, enSuelo: true, subida: 0, giro: 0, tumbado: this.tumbado, boca: this.boca, agachar, volando: this.estado === 'vuelo' });
+    const [vx, vz] = dt > 0 ? [(posicion.x - x) / dt, (posicion.z - z) / dt] : [0, 0];
+    // Si algo le corta el paso, prueba a rodearlo.
+    const queria = Math.hypot(this.velocidad.x, this.velocidad.z);
+    if (this.estado === 'pie' && this.aturdido <= 0 && dt > 0 && queria > 1 && Math.hypot(vx, vz) < queria * 0.5 && this.rodeo <= 0) {
+      this.rodeo = 0.9;
+      this.lado = Math.random() < 0.5 ? -1 : 1;
+    }
+    // Con el empujón da pasos hacia atrás (o hacia delante, si le dan por la espalda).
+    const avance = vx * Math.sin(giro) + vz * Math.cos(giro);
+    this.muneco.animar(dt, {
+      rapidez: this.enPie || this.estado === 'levanta' ? avance : 0,
+      enSuelo: true,
+      subida: 0,
+      giro: 0,
+      tajo: this.tajo && { cual: this.elegido, tiempo: this.tiempo },
+      tumbado: this.tumbado,
+      boca: this.boca,
+      agachar,
+      volando: this.estado === 'vuelo',
+    });
     this.ocupar();
   }
 
@@ -122,7 +187,64 @@ export class Enemigo {
   vibrar(dt: number) {
     this.temblor = Math.max(0, this.temblor - dt / 0.14);
     this.muneco.grupo.position.x = this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0;
-    this.muneco.destellar(this.temblor ** 2);
+    // Se va encendiendo de rojo mientras prepara el tajo.
+    const carga = this.estado === 'ataca' ? THREE.MathUtils.clamp(this.tiempo / this.elegido.activo[0], 0, 1) * (this.tiempo > this.elegido.activo[1] ? 0 : 1) : 0;
+    this.muneco.destellar(this.temblor ** 2, carga ** 2);
+  }
+
+  /** Se acerca, guarda la distancia y elige el momento de atacar. */
+  private acechar(jugador: THREE.Vector3, pelea: boolean, dt: number) {
+    const [dx, dz] = [jugador.x - this.grupo.position.x, jugador.z - this.grupo.position.z];
+    const lejos = Math.hypot(dx, dz);
+    this.aturdido -= dt;
+    if (this.aturdido > 0) return this.frenar(5.5, dt);
+    if (lejos > 0.1) this.encarar(Math.atan2(dx, dz), 6, dt);
+    if (!pelea) return this.frenar(6, dt);
+
+    this.rodeo -= dt;
+    let rumbo = Math.atan2(dx, dz);
+    if (this.rodeo > 0) rumbo += this.lado * 1.35;
+    const quiere = THREE.MathUtils.clamp((lejos - GUARDIA) * 3, -1.3, lejos > LEJOS ? CORRER : ANDAR);
+    const suave = 1 - Math.exp(-7 * dt);
+    this.velocidad.x += (Math.sin(rumbo) * quiere - this.velocidad.x) * suave;
+    this.velocidad.z += (Math.cos(rumbo) * quiere - this.velocidad.z) * suave;
+
+    if (lejos < ALCANCE + 0.5) this.espera -= dt;
+    if (this.espera > 0 || lejos > ALCANCE || Math.abs(jugador.y - this.grupo.position.y) > 0.9) return;
+    this.elegido = ATAQUES_ENEMIGO[Math.random() < 0.62 ? 0 : 1];
+    this.ataques++;
+    this.pasar('ataca');
+  }
+
+  private atacar(jugador: THREE.Vector3, antes: number, dt: number) {
+    const { activo, impacto, fin, derriba } = this.elegido;
+    const cruza = (momento: number) => antes < momento && this.tiempo >= momento;
+    const seLanza = activo[0] - SE_LANZA;
+    const [dx, dz] = [jugador.x - this.grupo.position.x, jugador.z - this.grupo.position.z];
+    if (this.tiempo < seLanza) {
+      this.encarar(Math.atan2(dx, dz), 9, dt);
+      this.frenar(9, dt);
+    }
+    if (cruza(activo[0] - AVISO)) this.alAvisar?.();
+    if (cruza(activo[0])) this.alCortar?.(derriba);
+    if (cruza(seLanza)) this.impulso = THREE.MathUtils.clamp(Math.hypot(dx, dz) - 1.15, 0, PASO_MAXIMO) / (impacto - seLanza);
+    if (this.tiempo >= seLanza) {
+      const v = this.tiempo < impacto ? this.impulso : 0;
+      this.velocidad.set(Math.sin(this.grupo.rotation.y) * v, 0, Math.cos(this.grupo.rotation.y) * v);
+    }
+    if (this.tiempo < fin) return;
+    this.pasar('pie');
+    this.esperar();
+  }
+
+  private esperar() {
+    this.espera = ESPERA[0] + Math.random() * ESPERA[1];
+  }
+
+  private frenar(fuerza: number, dt: number) {
+    const queda = Math.exp(-fuerza * dt);
+    this.velocidad.x *= queda;
+    this.velocidad.z *= queda;
   }
 
   private pasar(estado: Enemigo['estado']) {
@@ -137,24 +259,20 @@ export class Enemigo {
 
   private ocupar() {
     const { x, y, z } = this.grupo.position;
-    const alto = this.estado === 'pie' || this.estado === 'levanta' ? y + 1.8 : -1;
+    const alto = this.enPie || this.estado === 'levanta' ? y + 1.8 : -1;
     Object.assign(this.cuerpo, { x0: x - RADIO, x1: x + RADIO, z0: z - RADIO, z1: z + RADIO, y0: alto > 0 ? y : -2, y1: alto });
   }
 
   private reaparecer(jugador: THREE.Vector3) {
-    const posicion = this.grupo.position;
+    let [x, z] = [0, 0];
     for (let i = 0; i < 60; i++) {
       const giro = Math.random() * Math.PI * 2;
-      const lejos = 5 + Math.random() * 3;
-      posicion.set(jugador.x + Math.sin(giro) * lejos, 0, jugador.z + Math.cos(giro) * lejos);
-      const { x, z } = posicion;
+      const lejos = 6 + Math.random() * 3;
+      [x, z] = [jugador.x + Math.sin(giro) * lejos, jugador.z + Math.cos(giro) * lejos];
       const dentro = Math.max(Math.abs(x), Math.abs(z)) < 18;
       if (dentro && !this.bloques.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1)) break;
     }
-    this.vida = VIDA;
-    this.tumbado = 0;
-    this.velocidad.set(0, 0, 0);
-    this.grupo.rotation.y = Math.atan2(jugador.x - posicion.x, jugador.z - posicion.z);
-    this.pasar('pie');
+    this.reiniciar(x, z);
+    this.grupo.rotation.y = Math.atan2(jugador.x - x, jugador.z - z);
   }
 }

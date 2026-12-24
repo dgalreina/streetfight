@@ -29,10 +29,14 @@ export interface Estado {
   agachar?: number;
   /** Sale despedido por un golpe. */
   volando?: boolean;
+  /** Voltereta: de 0, al empezar, a 1, al acabar. */
+  voltereta?: number;
 }
 
 /** Grosor del cuerpo tendido: a qué altura queda la cadera. */
 const TENDIDO = 0.14;
+/** A qué altura va la cadera, hecho un ovillo. */
+const OVILLO = 0.42;
 /** Hacia dónde apunta el codo derecho al dar un tajo. */
 const CODO = new THREE.Vector3(-0.7, -0.6, -0.1);
 
@@ -152,9 +156,9 @@ export class Muneco {
     this.impulso[2] += lado * 11 * fuerza;
   }
 
-  /** Lo enciende de blanco: 0, nada; 1, del todo. */
-  destellar(cuanto: number) {
-    for (const material of [this.piel, this.junta]) material.emissive.setScalar(cuanto * 0.5);
+  /** Lo enciende de blanco y de rojo: 0, nada; 1, del todo. */
+  destellar(blanco: number, rojo = 0) {
+    for (const material of [this.piel, this.junta]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5, blanco * 0.5);
   }
 
   /** Dónde están la guarda y la punta de la espada. */
@@ -174,7 +178,7 @@ export class Muneco {
     }
   }
 
-  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false }: Estado = QUIETO) {
+  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0 }: Estado = QUIETO) {
     this.tiempo += dt;
     const rapidez = Math.abs(avance);
     this.amortiguar(dt);
@@ -210,6 +214,7 @@ export class Muneco {
     // Piernas: en el suelo mandan los pies; en el aire, la postura de salto.
     const cae = smoothstep(-subida, -3, 5);
     const caido = smoothstep(tumbado, 0, 0.6);
+    const ovillo = smoothstep(voltereta, 0, 0.22) * (1 - smoothstep(voltereta, 0.72, 1));
     this.piernas.forEach((p, i) => {
       // En un tajo, un pie va delante y el otro detrás con el talón levantado; el que cambia de sitio se alza.
       const delante = (i === 0 ? -1 : 1) * pies;
@@ -220,7 +225,7 @@ export class Muneco {
       const suelo = pierna(alto, pie[0], pie[1], pie[2]);
       const salto = i === 0 ? mezclar([-1.35, 1.6, 0.35], [-0.65, 0.75, 0.1], cae) : mezclar([0.35, 0.75, 0.6], [-0.05, 0.6, 0.3], cae);
       const flojo = boca < 0 ? (volando ? [-0.75 - 0.2 * i, 0.7, 0.5] : [-0.3 - 0.12 * i, 0.5 + 0.2 * i, 0.4]) : [0.05, 0.15 + 0.2 * i, 0.9];
-      const [muslo, rodilla, tobillo] = mezclar(mezclar(suelo, salto, this.aire), flojo, caido);
+      const [muslo, rodilla, tobillo] = mezclar(mezclar(mezclar(suelo, salto, this.aire), flojo, caido), [-2.1, 2.2, 0.3], ovillo);
       p.raiz.rotation.set(muslo, 0, (i === 0 ? 1 : -1) * lerp(0.07 * (1 - marcha), 0.05, this.aire));
       p.medio.rotation.x = rodilla;
       p.punta.rotation.x = tobillo;
@@ -230,19 +235,26 @@ export class Muneco {
     // Tronco: los hombros giran al revés que la cadera, y la cabeza sigue mirando al frente.
     const torsion = lerp(0.1, 0.2, c) * marcha * (1 - this.aire) * vaiven;
     const inclinaBase = lerp(lerp(0.03, lerp(0.05, 0.27, c), marcha), lerp(0.18, 0.08, cae), this.aire) + this.agachado * 1.6;
-    const inclina = lerp(inclinaBase, vence, corta) * (1 - caido);
+    const inclina = lerp(lerp(inclinaBase, vence, corta) * (1 - caido), 1.1, ovillo);
     const pecho = tronco * corta;
     this.pelvis.rotation.set(inclina * 0.3 + dobla * 0.25, -torsion * 0.6 + pecho * 0.25 + gira * 0.2, tuerce * 0.2);
     this.cintura.rotation.set(inclina * 0.35 + dobla * 0.45, torsion + pecho * 0.35 + gira * 0.35, tuerce * 0.45);
     this.pecho.rotation.set(inclina * 0.35 + 0.012 * respira + dobla * 0.35, torsion * 0.7 + pecho * 0.4 + gira * 0.4, tuerce * 0.35);
     // La cabeza llega tarde al golpe: da el latigazo.
-    this.cuello.rotation.set(-inclina * 0.75 - clamp(this.impulso[0] * 0.035, -0.5, 0.5), -torsion * 1.1 - pecho * 0.85 + gira * 0.4, -clamp(this.impulso[1] * 0.035, -0.4, 0.4));
+    this.cuello.rotation.set(-inclina * lerp(0.75, -0.6, ovillo) - clamp(this.impulso[0] * 0.035, -0.5, 0.5), -torsion * 1.1 - pecho * 0.85 + gira * 0.4, -clamp(this.impulso[1] * 0.035, -0.4, 0.4));
 
     // Tendido, gira en torno a la cadera, que baja hasta el suelo.
     const vuelco = (Math.PI / 2) * tumbado;
-    this.grupo.rotation.set(vuelco * boca, 0, this.ladeo * (1 - this.aire) * (1 - corta));
-    this.grupo.position.y = TENDIDO * (1 - Math.cos(vuelco));
-    this.grupo.position.z = -alto * Math.sin(vuelco) * boca;
+    if (voltereta > 0) {
+      const vuelta = 2 * Math.PI * smoothstep(voltereta, 0.02, 0.92);
+      this.grupo.rotation.set(vuelta, 0, 0);
+      this.grupo.position.y = lerp(alto, OVILLO, ovillo) - alto * Math.cos(vuelta);
+      this.grupo.position.z = -alto * Math.sin(vuelta);
+    } else this.grupo.rotation.set(vuelco * boca, 0, this.ladeo * (1 - this.aire) * (1 - corta));
+    if (voltereta === 0) {
+      this.grupo.position.y = TENDIDO * (1 - Math.cos(vuelco));
+      this.grupo.position.z = -alto * Math.sin(vuelco) * boca;
+    }
 
     const { conEspada } = this;
     // Brazos: el izquierdo bracea con la pierna contraria; el derecho lleva la espada atrás al correr.
@@ -254,10 +266,10 @@ export class Muneco {
     const [ix, iz, ie] = mezclar(sumar(suelto, [-0.9 * sacudida, 1.0 * sacudida, -0.6 * sacudida]), flojo, caido);
     const normal = mezclar(conEspada ? armado : reflejar(libre, vaiven, c, marcha), mezclar([0.6, -0.55, -0.5], [0.2, -1.0, -0.6], cae), this.aire);
     const [dx, dz, de] = mezclar(sumar(normal, [-0.9 * sacudida, -1.0 * sacudida, -0.6 * sacudida]), [flojo[0], -flojo[1], flojo[2]], caido);
-    izquierdo.raiz.rotation.set(ix, 0, iz + 0.015 * respira);
-    izquierdo.medio.rotation.x = ie;
-    derecho.raiz.rotation.set(dx, 0, dz - 0.015 * respira);
-    derecho.medio.rotation.x = de;
+    izquierdo.raiz.rotation.set(lerp(ix, -1.1, ovillo), 0, lerp(iz + 0.015 * respira, 0.2, ovillo));
+    izquierdo.medio.rotation.x = lerp(ie, -1.5, ovillo);
+    derecho.raiz.rotation.set(lerp(dx, -0.6, ovillo), 0, lerp(dz - 0.015 * respira, -0.7, ovillo));
+    derecho.medio.rotation.x = lerp(de, -0.9, ovillo);
     if (!conEspada) {
       derecho.punta.rotation.set(0, 0, 0);
       return;
@@ -266,15 +278,18 @@ export class Muneco {
 
     // La hoja apunta a donde se le dice, sin que la arrastre el vaivén del brazo.
     const [baja, abre] = mezclar(mezclar([0.62, -0.3], [0.5, -0.45], marcha), mezclar([0.2, -2.45], [0.15, -2.1], this.aire), Math.max(c, this.aire));
-    this.orientarMano(derecho, lerp(baja - this.agachado * 1.6, hojaBaja, corta), lerp(abre, hojaAbre, corta), this.filo * corta);
+    // Tendido, la hoja descansa a lo largo del cuerpo; en la voltereta va de lado y no gira con él.
+    const [bajaYa, abreYa] = mezclar(mezclar([lerp(baja - this.agachado * 1.6, hojaBaja, corta), lerp(abre, hojaAbre, corta)], [1.5, -0.3], caido), [0.05, -1.6], ovillo);
+    this.orientarMano(derecho, bajaYa, abreYa, this.filo * corta, voltereta > 0);
   }
 
   private readonly giroMano = new THREE.Quaternion();
   private readonly postura = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  private orientarMano({ medio, punta }: Miembro, baja: number, abre: number, filo: number) {
+  private orientarMano({ medio, punta }: Miembro, baja: number, abre: number, filo: number, sinVuelta: boolean) {
     punta.quaternion.identity();
     for (let o: THREE.Object3D | null = medio; o && o !== this.grupo; o = o.parent) punta.quaternion.premultiply(o.quaternion);
+    if (sinVuelta) punta.quaternion.premultiply(this.grupo.quaternion);
     punta.quaternion.invert().multiply(this.giroMano.setFromEuler(this.postura.set(baja, abre, filo, 'YXZ')));
   }
 

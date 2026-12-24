@@ -20,7 +20,7 @@ export class Estela {
   private readonly colores = new THREE.BufferAttribute(new Float32Array((TRAMOS + 1) * 6), 3);
   private readonly punto = new THREE.Vector3();
 
-  constructor() {
+  constructor(private readonly tono: THREE.Color) {
     const forma = new THREE.BufferGeometry();
     for (const datos of [this.sitios, this.colores]) datos.setUsage(THREE.DynamicDrawUsage);
     forma.setAttribute('position', this.sitios);
@@ -47,8 +47,8 @@ export class Estela {
       const brillo = n > 1 ? (1 - THREE.MathUtils.lerp(this.muestras[k].edad, this.muestras[k + 1].edad, u - k) / ESTELA) ** 1.5 : 0;
       this.colocar(i * 2, 'base', k, u - k, n);
       this.colocar(i * 2 + 1, 'punta', k, u - k, n);
-      this.colores.setXYZ(i * 2, 0, 0.02 * brillo, 0.08 * brillo);
-      this.colores.setXYZ(i * 2 + 1, 0.55 * brillo, 0.8 * brillo, 1.1 * brillo);
+      this.colores.setXYZ(i * 2, this.tono.r * 0.05 * brillo, this.tono.g * 0.05 * brillo, this.tono.b * 0.05 * brillo);
+      this.colores.setXYZ(i * 2 + 1, this.tono.r * brillo, this.tono.g * brillo, this.tono.b * brillo);
     }
     this.sitios.needsUpdate = this.colores.needsUpdate = true;
   }
@@ -80,7 +80,7 @@ class Barra {
   actualizar(camara: THREE.Camera, dt: number) {
     const { vida, vidaMaxima, estado, grupo } = this.enemigo;
     this.sitio.copy(grupo.position);
-    this.alto = THREE.MathUtils.damp(this.alto, estado === 'pie' || estado === 'levanta' ? 2.05 : 0.75, 5, dt);
+    this.alto = THREE.MathUtils.damp(this.alto, estado !== 'vuelo' && estado !== 'suelo' ? 2.05 : 0.75, 5, dt);
     this.sitio.y += this.alto;
     this.sitio.project(camara);
     const seVe = vida > 0 && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
@@ -92,18 +92,20 @@ class Barra {
 
 /** Todo lo que adorna un golpe: estela, chispas, fogonazo, temblor de cámara y barras de vida. */
 export class Efectos {
-  readonly estela = new Estela();
   private readonly chispas: THREE.InstancedMesh;
   private readonly vuelos = Array.from({ length: CHISPAS }, () => ({ sitio: new THREE.Vector3(), velocidad: new THREE.Vector3(), vida: 0, dura: 1 }));
   private siguiente = 0;
   private readonly fogonazo: THREE.Sprite;
+  private readonly aviso: THREE.Sprite;
+  private destello = 0;
+  private readonly rojo = document.createElement('div');
   private readonly barras: Barra[];
   private brillo = 0;
   private temblor = 0;
   private readonly pieza = new THREE.Object3D();
   private readonly mira = new THREE.Vector3();
 
-  constructor(escena: THREE.Scene, enemigos: readonly Enemigo[]) {
+  constructor(private readonly escena: THREE.Scene, enemigos: readonly Enemigo[]) {
     this.chispas = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.014, 0.014, 1),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.2, 0.8), fog: false }),
@@ -112,7 +114,12 @@ export class Efectos {
     this.chispas.frustumCulled = false;
     this.fogonazo = new THREE.Sprite(new THREE.SpriteMaterial({ map: resplandor(), blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, fog: false }));
     this.fogonazo.scale.setScalar(0.0001);
-    escena.add(this.estela.malla, this.chispas, this.fogonazo);
+    this.aviso = this.fogonazo.clone();
+    this.aviso.material = this.fogonazo.material.clone();
+    this.aviso.material.color.set(1, 0.45, 0.35);
+    this.rojo.className = 'herida';
+    document.body.appendChild(this.rojo);
+    escena.add(this.chispas, this.fogonazo, this.aviso);
     this.barras = enemigos.map((e) => new Barra(e));
   }
 
@@ -127,6 +134,24 @@ export class Efectos {
     this.fogonazo.position.copy(sitio);
     this.fogonazo.material.rotation = Math.random() * Math.PI;
     this.brillo = fuerte ? 1.5 : 1;
+  }
+
+  nuevaEstela(r: number, g: number, b: number) {
+    const estela = new Estela(new THREE.Color(r, g, b));
+    this.escena.add(estela.malla);
+    return estela;
+  }
+
+  /** Brillo en la punta de la espada: el enemigo va a cortar. */
+  avisar(sitio: THREE.Vector3) {
+    this.aviso.position.copy(sitio);
+    this.destello = 1;
+  }
+
+  /** Borde rojo en la pantalla: le han dado al jugador. */
+  herir() {
+    this.rojo.getAnimations().forEach((a) => a.cancel());
+    this.rojo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
   }
 
   temblar(fuerza: number) {
@@ -152,6 +177,10 @@ export class Efectos {
 
     this.brillo = Math.max(0, this.brillo - dt / 0.11);
     this.fogonazo.scale.setScalar(0.0001 + 1.1 * Math.sqrt(this.brillo));
+
+    this.destello = Math.max(0, this.destello - dt / 0.3);
+    this.aviso.scale.setScalar(0.0001 + 1.3 * Math.sin(Math.PI * this.destello));
+    this.aviso.material.rotation = this.destello * 1.6;
 
     if (this.temblor > 0.001) {
       camara.position.x += (Math.random() - 0.5) * 2 * this.temblor;

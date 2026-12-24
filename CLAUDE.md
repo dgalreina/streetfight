@@ -6,14 +6,14 @@ de «Primaveras y Otoños» (../palacio-zhou), en el que se trabaja en paralelo.
 ## Estado
 Funciona una escena de prueba: un ruedo, un muñeco articulado con espada que anda, corre y
 salta, y un combo de tres tajos contra otro muñeco, que recibe los golpes, retrocede, cae, se
-levanta y reaparece al morir. El enemigo aún no ataca. En pantalla
+levanta y reaparece al morir. El enemigo persigue, avisa (se pone rojo y le brilla la espada)
+y ataca; el jugador tiene vida, voltereta para esquivar y vuelve a empezar si cae. En pantalla
 táctil solo se anda desde el círculo de abajo a la izquierda; el resto gira la cámara.
 Las posturas se calculan por código en src/muneco.ts (los pies se apoyan sin patinar).
 Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; combate.ts sigue la
 hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
-Aprobado para después: que el enemigo persiga y ataque, la vida del jugador y la esquiva; más
-adelante, golpes en el aire, lanzarlo hacia arriba y fijar la cámara en un enemigo. El repositorio de GitHub (dgalreina/streetfight) es público.
+marcador.ts lleva la vida del jugador y el final. Ideas para más adelante: golpes en el aire, lanzarlo hacia arriba y fijar la cámara en un enemigo. El repositorio de GitHub (dgalreina/streetfight) es público.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
 Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa a un motor.
 

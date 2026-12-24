@@ -1,13 +1,41 @@
 import * as THREE from 'three/webgpu';
-import type { Efectos } from './efectos';
+import type { Efectos, Estela } from './efectos';
 import type { Enemigo } from './enemigo';
 import type { Jugador } from './jugador';
 import * as sonido from './sonido';
+import type { Tajo } from './tajos';
 
-/** El cuerpo del enemigo, para los golpes: una cápsula de pie. */
+export interface Golpe {
+  /** Hacia dónde sale empujado; horizontal y de largo 1. */
+  direccion: THREE.Vector3;
+  /** Hacia dónde iba la hoja; horizontal, de largo 1 como mucho. */
+  corte: THREE.Vector3;
+  empuje: number;
+  dano: number;
+  derriba: boolean;
+}
+
+/** Lo que tienen en común el jugador y los enemigos. */
+export interface Luchador {
+  readonly grupo: THREE.Group;
+  readonly vida: number;
+  /** Se le puede dar ahora mismo. */
+  readonly golpeable: boolean;
+  /** El tajo que está dando, y si la hoja hace daño en este momento. */
+  readonly tajo?: Tajo;
+  readonly cortando: boolean;
+  /** Cuántos tajos ha empezado. */
+  readonly ataques: number;
+  hoja(base: THREE.Vector3, punta: THREE.Vector3): void;
+  golpear(golpe: Golpe): void;
+}
+
+/** El cuerpo, para los golpes: una cápsula de pie. */
 const CUERPO = { bajo: 0.3, alto: 1.62, radio: 0.21 };
 /** Trozos en que se reparte el recorrido de la hoja entre dos imágenes. */
 const TROZOS = 10;
+/** Vida que recupera el jugador al vencer a un enemigo. */
+const PREMIO = 25;
 
 const { clamp } = THREE.MathUtils;
 
@@ -25,74 +53,118 @@ function separacion(p: THREE.Vector3, q: THREE.Vector3, a: THREE.Vector3, b: THR
   return punto.distanceTo(d2.multiplyScalar(t).add(a));
 }
 
-/** Sigue la hoja de la espada y reparte los golpes. */
-export class Combate {
-  /** Segundos que le quedan al juego congelado por el último impacto. */
-  pausa = 0;
-  private readonly base = new THREE.Vector3();
-  private readonly punta = new THREE.Vector3();
+/** La espada de un luchador: sigue la hoja y dice a quién toca. */
+class Filo {
+  readonly base = new THREE.Vector3();
+  readonly punta = new THREE.Vector3();
+  readonly puntaPrevia = new THREE.Vector3();
   private readonly basePrevia = new THREE.Vector3();
-  private readonly puntaPrevia = new THREE.Vector3();
-  private readonly tocados = new Set<Enemigo>();
+  private readonly tocados = new Set<Luchador>();
   private ataque = 0;
 
   constructor(
-    private readonly jugador: Jugador,
-    private readonly enemigos: readonly Enemigo[],
-    private readonly efectos: Efectos,
+    readonly dueno: Luchador,
+    private readonly rivales: readonly Luchador[],
+    private readonly estela: Estela,
   ) {
-    jugador.hoja(this.base, this.punta);
-    for (const enemigo of enemigos) enemigo.alCaer = (fuerza) => sonido.caida(fuerza);
+    dueno.hoja(this.base, this.punta);
   }
 
-  actualizar(dt: number) {
+  /** Llama a `alTocar` una sola vez por rival y tajo. */
+  actualizar(dt: number, alEmpezar: () => void, alTocar: (rival: Luchador, punto: THREE.Vector3) => void) {
     this.basePrevia.copy(this.base);
     this.puntaPrevia.copy(this.punta);
-    this.jugador.hoja(this.base, this.punta);
-    if (this.jugador.ataques !== this.ataque) {
-      this.ataque = this.jugador.ataques;
+    this.dueno.hoja(this.base, this.punta);
+    if (this.dueno.ataques !== this.ataque) {
+      this.ataque = this.dueno.ataques;
       this.tocados.clear();
-      sonido.tajo(this.jugador.tajo?.derriba ?? false);
+      alEmpezar();
     }
-    const corta = this.jugador.cortando;
-    this.efectos.estela.actualizar(corta, this.base, this.punta, dt);
+    const corta = this.dueno.cortando;
+    this.estela.actualizar(corta, this.base, this.punta, dt);
     if (!corta || dt === 0) return;
-    for (const enemigo of this.enemigos) if (enemigo.golpeable && !this.tocados.has(enemigo)) this.probar(enemigo);
+    for (const rival of this.rivales) {
+      if (!rival.golpeable || this.tocados.has(rival)) continue;
+      const punto = this.tocar(rival.grupo.position);
+      if (!punto) continue;
+      this.tocados.add(rival);
+      alTocar(rival, punto);
+    }
   }
 
   /** Recorre el camino de la hoja desde la imagen anterior: así no se salta a nadie aunque vaya muy rápida. */
-  private probar(enemigo: Enemigo) {
-    const pies = enemigo.grupo.position;
-    const abajo = new THREE.Vector3(pies.x, pies.y + CUERPO.bajo, pies.z);
-    const arriba = new THREE.Vector3(pies.x, pies.y + CUERPO.alto, pies.z);
+  private tocar({ x, y, z }: THREE.Vector3) {
+    const abajo = new THREE.Vector3(x, y + CUERPO.bajo, z);
+    const arriba = new THREE.Vector3(x, y + CUERPO.alto, z);
     const [p, q, punto] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 1; i <= TROZOS; i++) {
       p.lerpVectors(this.basePrevia, this.base, i / TROZOS);
       q.lerpVectors(this.puntaPrevia, this.punta, i / TROZOS);
-      if (separacion(p, q, abajo, arriba, punto) > CUERPO.radio) continue;
-      this.impactar(enemigo, punto);
-      return;
+      if (separacion(p, q, abajo, arriba, punto) <= CUERPO.radio) return punto;
+    }
+    return undefined;
+  }
+}
+
+/** Sigue todas las espadas y reparte los golpes. */
+export class Combate {
+  /** Segundos que le quedan al juego congelado por el último impacto. */
+  pausa = 0;
+  private readonly delJugador: Filo;
+  private readonly deEnemigos: Filo[];
+
+  constructor(
+    private readonly jugador: Jugador,
+    enemigos: readonly Enemigo[],
+    private readonly efectos: Efectos,
+  ) {
+    this.delJugador = new Filo(jugador, enemigos, efectos.nuevaEstela(0.55, 0.8, 1.1));
+    this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], efectos.nuevaEstela(1.2, 0.35, 0.2)));
+    enemigos.forEach((enemigo, i) => {
+      enemigo.alCaer = sonido.caida;
+      enemigo.alAvisar = () => {
+        efectos.avisar(this.deEnemigos[i].punta);
+        sonido.aviso();
+      };
+      enemigo.alCortar = sonido.tajo;
+    });
+    jugador.alCaer = sonido.caida;
+    jugador.alEsquivar = sonido.esquiva;
+  }
+
+  actualizar(dt: number) {
+    const mio = this.delJugador;
+    mio.actualizar(dt, () => sonido.tajo(this.jugador.tajo?.derriba ?? false), (rival, punto) => {
+      const fuerte = this.impactar(mio, rival, punto);
+      sonido.impacto(fuerte);
+      if (rival.vida === 0) this.jugador.curar(PREMIO);
+    });
+    for (const filo of this.deEnemigos) {
+      filo.actualizar(dt, () => {}, (rival, punto) => {
+        sonido.herida(this.impactar(filo, rival, punto));
+        this.efectos.herir();
+      });
     }
   }
 
-  private impactar(enemigo: Enemigo, punto: THREE.Vector3) {
-    const tajo = this.jugador.tajo;
-    if (!tajo) return;
-    this.tocados.add(enemigo);
-    const corte = this.punta.clone().sub(this.puntaPrevia);
+  /** Da el golpe, con su pausa, sus chispas y su temblor. Dice si ha sido de los fuertes. */
+  private impactar({ dueno, punta, puntaPrevia }: Filo, rival: Luchador, punto: THREE.Vector3) {
+    const tajo = dueno.tajo!;
+    const corte = punta.clone().sub(puntaPrevia);
     const chispas = corte.clone().normalize();
     corte.y = 0;
     if (corte.length() > 1e-4) corte.normalize();
     if (tajo.derriba) corte.multiplyScalar(0.2); // De arriba abajo: apenas hay lado.
-    const direccion = enemigo.grupo.position.clone().sub(this.jugador.grupo.position).setY(0);
+    const direccion = rival.grupo.position.clone().sub(dueno.grupo.position).setY(0);
     if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
     direccion.normalize().addScaledVector(corte, 0.25).normalize();
-    enemigo.golpear({ direccion, corte, empuje: tajo.empuje, dano: tajo.dano, derriba: tajo.derriba });
+    rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: tajo.dano, derriba: tajo.derriba });
 
-    const mortal = enemigo.vida === 0;
+    const mortal = rival.vida === 0;
+    const fuerte = tajo.derriba || mortal;
     this.pausa = mortal ? 0.16 : tajo.pausa;
-    this.efectos.impacto(punto, chispas, tajo.derriba || mortal);
+    this.efectos.impacto(punto, chispas, fuerte);
     this.efectos.temblar(mortal ? 0.13 : tajo.temblor);
-    sonido.impacto(tajo.derriba || mortal);
+    return fuerte;
   }
 }

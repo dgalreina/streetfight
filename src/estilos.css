@@ -49,15 +49,15 @@ canvas {
   position: fixed;
   /* Centrados a la altura del joystick. */
   bottom: calc(100px + env(safe-area-inset-bottom));
-  width: 64px;
-  height: 64px;
+  width: 58px;
+  height: 58px;
   transform: translateY(50%);
   border-radius: 50%;
   background: rgb(0 0 0 / 0.25);
   border: 2px solid rgb(255 255 255 / 0.45);
   box-sizing: border-box;
   color: rgb(255 255 255 / 0.9);
-  font: 600 13px system-ui, sans-serif;
+  font: 600 12px system-ui, sans-serif;
   align-items: center;
   justify-content: center;
   touch-action: none;
@@ -68,13 +68,18 @@ canvas {
 }
 
 .saltar {
-  right: calc(22px + env(safe-area-inset-right));
+  right: calc(14px + env(safe-area-inset-right));
+}
+
+.esquivar {
+  right: calc(80px + env(safe-area-inset-right));
+  background: rgb(30 70 130 / 0.35);
 }
 
 .atacar {
-  right: calc(98px + env(safe-area-inset-right));
-  width: 72px;
-  height: 72px;
+  right: calc(146px + env(safe-area-inset-right));
+  width: 66px;
+  height: 66px;
   background: rgb(150 30 20 / 0.35);
 }
 
@@ -108,6 +113,58 @@ canvas {
 
 .vida > b {
   background: #d8402c;
+}
+
+/* La del jugador: la misma barra, fija arriba y más grande. */
+.vida.jugador {
+  left: calc(18px + env(safe-area-inset-left));
+  top: calc(18px + env(safe-area-inset-top));
+  width: min(230px, 50vw);
+  height: 13px;
+  border-radius: 7px;
+}
+
+.vida.jugador > b {
+  background: #4fae5c;
+}
+
+.vida.jugador.poca > b {
+  background: #d8402c;
+}
+
+/* Borde rojo al recibir un golpe. */
+.herida {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 90px 20px rgb(200 20 10 / 0.75);
+}
+
+.final {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font: 600 15px system-ui, sans-serif;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.final > strong {
+  font-size: 34px;
+}
+
+.final.visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 @media (any-pointer: coarse) {

@@ -6,7 +6,7 @@ const PIXELES_POR_PASO_DE_ZOOM = 30;
 const teclas = new Set<string>();
 const joystick = new Joystick();
 /** Punteros que están moviendo la cámara (ratón o dedos), con su última posición. */
-const arrastres = new Map<number, { x: number; y: number; recorrido: number; clic: boolean }>();
+const arrastres = new Map<number, { x: number; y: number; recorrido: number; boton: number }>();
 /** Lo que se puede mover el ratón, en píxeles, para que siga siendo un clic y no un giro de cámara. */
 const TEMBLEQUE = 6;
 let giroX = 0;
@@ -14,6 +14,7 @@ let giroY = 0;
 let zoom = 0;
 let salto = false;
 let ataque = false;
+let esquiva = false;
 
 const pulsada = (...codigos: string[]) => (codigos.some((c) => teclas.has(c)) ? 1 : 0);
 
@@ -74,6 +75,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
       if (!e.repeat) salto = true;
     }
     if (e.code === 'KeyJ' && !e.repeat) ataque = true;
+    if (e.code === 'KeyK' && !e.repeat) esquiva = true;
     teclas.add(e.code);
   });
   window.addEventListener('keyup', (e) => teclas.delete(e.code));
@@ -87,6 +89,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
 
   ponerBoton('saltar', 'Saltar', () => (salto = true));
   ponerBoton('atacar', 'Atacar', () => (ataque = true));
+  ponerBoton('esquivar', 'Esquivar', () => (esquiva = true));
 
   lienzo.addEventListener('pointerdown', (e) => {
     lienzo.setPointerCapture(e.pointerId);
@@ -94,7 +97,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
     if (e.pointerType === 'touch' && joystick.libre && joystick.alcanza(e.clientX, e.clientY)) {
       joystick.empezar(e.pointerId, e.clientX, e.clientY);
     } else {
-      arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY, recorrido: 0, clic: e.pointerType === 'mouse' && e.button === 0 });
+      arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY, recorrido: 0, boton: e.pointerType === 'mouse' ? e.button : -1 });
     }
   });
   lienzo.addEventListener('pointermove', (e) => {
@@ -103,7 +106,9 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   });
   lienzo.addEventListener('pointerup', (e) => {
     const punto = arrastres.get(e.pointerId);
-    if (punto?.clic && punto.recorrido < TEMBLEQUE) ataque = true;
+    if (!punto || punto.recorrido >= TEMBLEQUE) return;
+    if (punto.boton === 0) ataque = true;
+    if (punto.boton === 2) esquiva = true;
   });
   // Se dispara al soltar y también si el sistema cancela el gesto.
   lienzo.addEventListener('lostpointercapture', (e) => {
@@ -140,6 +145,13 @@ export function leerSalto() {
 export function leerAtaque() {
   const pedido = ataque;
   ataque = false;
+  return pedido;
+}
+
+/** Si se ha pedido esquivar desde la última lectura. */
+export function leerEsquiva() {
+  const pedido = esquiva;
+  esquiva = false;
   return pedido;
 }
 

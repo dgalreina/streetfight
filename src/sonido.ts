@@ -67,6 +67,23 @@ export function impacto(fuerte: boolean) {
   for (const f of [2150, 3270, 4720]) nota('triangle', f * v, f * v * 0.985, 0.07, fuerte ? 0.5 : 0.28);
 }
 
+/** El jugador recibe: más sordo que cuando da. */
+export function herida(fuerte: boolean) {
+  soplo('lowpass', 1500, 160, 0.8, fuerte ? 1 : 0.8, 0.002, fuerte ? 0.3 : 0.2);
+  nota('sine', 120, 34, 1, fuerte ? 0.42 : 0.26);
+  nota('sawtooth', 210, 70, 0.16, 0.16);
+}
+
+/** La espada del enemigo brilla: va a cortar. */
+export function aviso() {
+  nota('sine', 1760, 1720, 0.2, 0.3);
+  nota('sine', 2640, 2600, 0.12, 0.22);
+}
+
+export function esquiva() {
+  soplo('bandpass', 1500, 420, 0.9, 0.35, 0.05, 0.3);
+}
+
 export function caida(fuerza: number) {
   const f = Math.min(1, fuerza / 6);
   soplo('lowpass', 700, 90, 0.7, 0.8 * f, 0.004, 0.22);

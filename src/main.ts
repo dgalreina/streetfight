@@ -6,6 +6,7 @@ import { Enemigo } from './enemigo';
 import { iniciarEntrada } from './entrada';
 import { bloques, crearEscena, limites } from './escena';
 import { Jugador } from './jugador';
+import { Marcador } from './marcador';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -17,7 +18,8 @@ await renderer.init();
 
 const escena = crearEscena();
 const fijos = [...bloques, ...limites];
-const enemigo = new Enemigo(fijos, 0, -5);
+const INICIO_ENEMIGO = -6;
+const enemigo = new Enemigo(fijos, 0, INICIO_ENEMIGO);
 escena.add(enemigo.grupo);
 
 const solidos = [...fijos, enemigo.cuerpo];
@@ -26,6 +28,10 @@ jugador.grupo.rotation.y = Math.PI;
 escena.add(jugador.grupo);
 const camara = new CamaraOrbital(solidos);
 const efectos = new Efectos(escena, [enemigo]);
+const marcador = new Marcador(jugador, () => {
+  jugador.reiniciar();
+  enemigo.reiniciar(0, INICIO_ENEMIGO);
+});
 const combate = new Combate(jugador, [enemigo], efectos);
 
 function ajustarTamano() {
@@ -47,10 +53,12 @@ renderer.setAnimationLoop(() => {
   const paso = Math.max(0, dt - combate.pausa);
   combate.pausa = Math.max(0, combate.pausa - dt);
   jugador.actualizar(camara.giro, paso);
-  enemigo.actualizar(jugador.grupo.position, paso);
+  enemigo.actualizar(jugador.grupo.position, jugador.vida > 0, paso);
+  jugador.vibrar(dt);
   enemigo.vibrar(dt);
   combate.actualizar(paso);
   camara.actualizar(jugador.grupo.position, dt);
   efectos.actualizar(camara.camara, dt);
+  marcador.actualizar();
   renderer.render(escena, camara.camara);
 });
