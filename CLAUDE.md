@@ -6,7 +6,8 @@ de «Primaveras y Otoños» (../palacio-zhou), en el que se trabaja en paralelo.
 ## Estado
 Está la estructura y una escena vacía que funciona: un ruedo de prueba, un muñeco que anda
 y corre con teclado o pantalla táctil, cámara, colisiones y otro muñeco quieto de enemigo.
-No hay combate. El repositorio de GitHub (dgalreina/streetfight) es privado y no publica web.
+No hay combate. El repositorio de GitHub (dgalreina/streetfight) es público.
+Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
 Siguiente paso, aprobado, en el navegador y con los muñecos: una prueba pequeña con un personaje, un enemigo
 y un combo de tres golpes, y según salga, seguir en el navegador o pasar a un motor.
 
