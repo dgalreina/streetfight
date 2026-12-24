@@ -83,8 +83,32 @@ function impedirAmpliar() {
   }
 }
 
+/**
+ * El joystick no se fía de los avisos de «dedo levantado», que en el iPhone a veces se pierden y lo dejaban
+ * pillado: cada evento táctil trae la lista de dedos que hay de verdad en la pantalla, y manda esa lista.
+ */
+function seguirDedos(lienzo: HTMLCanvasElement) {
+  const revisar = (e: TouchEvent) => {
+    const dedos = [...e.touches];
+    if (e.type === 'touchstart') {
+      const pulgar = [...e.changedTouches].find((d) => d.target === lienzo && joystick.alcanza(d.clientX, d.clientY));
+      if (pulgar) joystick.empezar(pulgar.identifier, pulgar.clientX, pulgar.clientY);
+    }
+    const pulgar = dedos.find((d) => joystick.esDedo(d.identifier));
+    if (pulgar) joystick.mover(pulgar.clientX, pulgar.clientY);
+    else joystick.soltar();
+    // Sin dedos en la pantalla, tampoco puede quedar ninguno moviendo la cámara ni manteniendo atacar.
+    if (dedos.length > 0) return;
+    for (const [id, { boton }] of arrastres) if (boton === -1) arrastres.delete(id);
+    dejar();
+  };
+  for (const tipo of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) window.addEventListener(tipo, revisar, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => document.hidden && joystick.soltar());
+}
+
 export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   impedirAmpliar();
+  seguirDedos(lienzo);
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Space') {
@@ -124,15 +148,12 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
     lienzo.setPointerCapture(e.pointerId);
     if (e.pointerType === 'mouse' && e.button === 0) mantener();
     // Solo se anda desde el círculo; en el resto de la pantalla, los dedos mueven la cámara.
-    if (e.pointerType === 'touch' && joystick.libre && joystick.alcanza(e.clientX, e.clientY)) {
-      joystick.empezar(e.pointerId, e.clientX, e.clientY);
-    } else {
+    if (e.pointerType !== 'touch' || !joystick.alcanza(e.clientX, e.clientY)) {
       arrastres.set(e.pointerId, { x: e.clientX, y: e.clientY, recorrido: 0, boton: e.pointerType === 'mouse' ? e.button : -1, desde: performance.now() });
     }
   });
   lienzo.addEventListener('pointermove', (e) => {
-    if (joystick.esDedo(e.pointerId)) joystick.mover(e.clientX, e.clientY);
-    else moverArrastre(e);
+    moverArrastre(e);
   });
   lienzo.addEventListener('pointerup', (e) => {
     const punto = arrastres.get(e.pointerId);
@@ -146,7 +167,6 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   });
   // Se dispara al soltar y también si el sistema cancela el gesto.
   lienzo.addEventListener('lostpointercapture', (e) => {
-    if (joystick.esDedo(e.pointerId)) joystick.soltar();
     arrastres.delete(e.pointerId);
   });
   lienzo.addEventListener(

@@ -23,10 +23,6 @@ export class Joystick {
     document.body.appendChild(this.base);
   }
 
-  get libre() {
-    return this.dedo === null;
-  }
-
   esDedo(id: number) {
     return this.dedo === id;
   }
@@ -34,7 +30,10 @@ export class Joystick {
   /** Si ese punto de la pantalla cae en el joystick. */
   alcanza(x: number, y: number) {
     const caja = this.base.getBoundingClientRect();
-    return Math.hypot(x - caja.x - caja.width / 2, y - caja.y - caja.height / 2) <= RADIO * ALCANCE;
+    const dx = x - caja.x - caja.width / 2;
+    const dy = y - caja.y - caja.height / 2;
+    // Hacia la esquina de la pantalla no hay nada más: ahí se admite más lejos.
+    return Math.hypot(dx < 0 ? dx / 2 : dx, dy > 0 ? dy / 2 : dy) <= RADIO * ALCANCE;
   }
 
   empezar(id: number, x: number, y: number) {
