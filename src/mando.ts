@@ -61,6 +61,8 @@ const OJOS = 1.5;
 const AGACHADO = 0.9;
 /** Sin cabecilla andan perdidos estos segundos, hasta que otro toma el mando. */
 const DESORDEN = 5;
+/** A qué altura cuenta como salto, a cuántos metros lo avisan y cada cuántos segundos como mucho. */
+const SALTO = { alto: 0.9, cerca: 7, cada: 14 };
 /** Lo que corren para apartarse del fuego, y cada cuánto se avisa. */
 const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
 /** Cuánto antes de tener que dar la orden se le pregunta a Haiku, y cuántas se le recuerdan. */
@@ -251,7 +253,7 @@ export class Mando {
     this.sinAvisar -= dt;
     this.desconcierto -= dt;
     this.sinAmparo -= dt;
-    this.fijarse(jugador);
+    this.fijarse(jugador, dt);
     const { vivos } = this;
     if (!pelea) {
       if (!this.celebrado && vivos.length) this.voces.decir(this.voces.alguno(vivos, 'victoria'), 'victoria', 0.9, true);
@@ -321,6 +323,8 @@ export class Mando {
     this.voces.decir(this.voces.alguno(vivos, 'magia'), 'magia', 0.25);
   }
 
+  private sinSalto = 0;
+
   /** El jugador no para de esquivar. */
   alEsquivarMucho?: () => void;
 
@@ -331,7 +335,14 @@ export class Mando {
     this.hechos[hecho] = (this.hechos[hecho] ?? 0) + 1;
   }
 
-  private fijarse(jugador: Vector3) {
+  /** Salta encima de ellos: uno que lo tenga cerca avisa a los demás. */
+  private avisarSalto(jugador: Vector3) {
+    this.sinSalto = SALTO.cada;
+    const cerca = this.vivos.filter((e) => e.sabe && !e.orden?.calla && !e.orden?.agacha && e.grupo.position.distanceTo(jugador) < SALTO.cerca && this.voces.tiene(e, 'salta'));
+    if (this.vivos.length > 1 && cerca.length && this.voces.interrumpible) this.voces.decir(this.voces.alguno(cerca, 'salta'), 'salta', 0, true);
+  }
+
+  private fijarse(jugador: Vector3, dt: number) {
     const esquiva = this.rival?.estado === 'esquiva';
     if (esquiva && !this.esquivaba) {
       this.anotar('esquiva');
@@ -340,6 +351,8 @@ export class Mando {
       if (this.volteretas.length >= 3) this.alEsquivarMucho?.();
     }
     this.esquivaba = esquiva;
+    this.sinSalto -= dt;
+    if (!esquiva && jugador.y - alturaSuelo(this.bloques, jugador) > SALTO.alto && this.sinSalto <= 0) this.avisarSalto(jugador);
     // Con el pie en algo alto, no en mitad de un salto.
     const subido = jugador.y > 0.9 && jugador.y - alturaSuelo(this.bloques, jugador) < 0.05;
     if (subido && !this.subido) this.anotar('sube');

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import personalidades from '../voces/personalidades.json' with { type: 'json' };
 import { GOLPES, type Aprendido } from '../src/aprender.ts';
-import { DE_GRUPO, MOMENTOS, type Encargo, type Momento, type Ocurrencia } from '../src/guion.ts';
+import { CON_REPLICA, DE_GRUPO, MOMENTOS, type Encargo, type Momento, type Ocurrencia } from '../src/guion.ts';
 import { PeticionMala } from './mando.ts';
 import { hablar, sitio, type Claves, type Papel } from './voz.ts';
 
@@ -45,7 +45,14 @@ const GIROS = [
   'como si narrara el combate', 'con dos palabras y ya', 'con una apuesta', 'con una verdad incómoda',
 ];
 /** A los que les pega un giro: los demás tienen que entenderse o son un grito. */
-const CON_GIRO: readonly Momento[] = ['empieza', 'pulla', 'falla', 'fallafuego', 'acierta', 'compi', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'victoria'];
+const CON_GIRO: readonly Momento[] = ['empieza', 'pulla', 'fallafuego', 'solo', 'victoria'];
+/** Aquí cabe la gracia. Lo demás es una pelea: van en serio. */
+const CON_GRACIA: readonly Momento[] = ['empieza', 'pulla', 'fallafuego', 'victoria', 'finge', 'disimula', 'distrae', 'pillado'];
+/** De qué puede ir una consigna: sin esto, todas piden lo mismo. */
+const CONSIGNAS = [
+  'que no se junten, para que no les dé a dos de un golpe', 'que le cierren la salida', 'que esperen a que falle y entren entonces', 'que uno lo entretenga y otro le entre por detrás', 'que no lo dejen respirar', 'que no lo pierdan de vista',
+  'que lo arrinconen contra un muro', 'que entren por turnos, no a la vez', 'que cuiden las distancias, que su espada llega lejos', 'que no se precipiten', 'que uno se ponga a su espalda', 'algo que ha notado en cómo pelea el guerrero y cómo aprovecharlo',
+];
 
 const CUANDO: Record<Momento, string> = {
   visto: 'acaba de DESCUBRIR al guerrero y avisa a gritos a los suyos de que está ahí y hay que ir a por él (de 2 a 6 palabras, que valga igual si es la primera vez que lo ve o si lo había perdido)',
@@ -57,23 +64,26 @@ const CUANDO: Record<Momento, string> = {
   ahora: 'es el cabecilla y da la SEÑAL de atacar todos a la vez ya mismo (de 1 a 4 palabras)',
   fuego: 'es el cabecilla y AVISA de que el guerrero va a lanzar una bola de fuego: que se aparten (de 2 a 5 palabras)',
   voy: 'le acaban de dar una orden y responde que va, con más o menos ganas (de 1 a 5 palabras)',
-  duele: 'el guerrero acaba de darle un golpe a este personaje, que se queja (de 1 a 6 palabras)',
+  duele: 'el guerrero acaba de darle un golpe a este personaje: rabia, dolor o aviso a los suyos (de 1 a 5 palabras)',
   caido: 'acaba de caer su cabecilla',
   relevo: 'toma el mando porque ha caído el cabecilla',
   solo: 'han caído todos los demás y se queda solo contra el guerrero',
   magia: 'el guerrero acaba de desaparecer y salir por otro lado con magia',
   victoria: 'acaban de derrotar al guerrero',
-  falla: 'el guerrero ha dado un espadazo al aire',
+  falla: 'el guerrero ha dado un espadazo al aire y está descubierto: avisa a los suyos de que es el momento de entrarle (de 1 a 6 palabras)',
   fallafuego: 'el guerrero ha fallado una bola de fuego',
-  acierta: 'este personaje acaba de darle un buen golpe al guerrero y se crece',
-  repite: 'el guerrero repite siempre el mismo golpe',
-  combo: 'el guerrero acaba de hacer un combo espectacular',
-  esquiva: 'el guerrero no para de esquivar dando volteretas',
-  compi: 'el guerrero acaba de tumbar a un compañero',
-  pierden: 'van perdiendo, casi todos malheridos',
-  animado: 'al guerrero le queda muy poca vida',
+  acierta: 'este personaje acaba de darle un buen golpe al guerrero: anima a los suyos a rematar la faena (de 2 a 6 palabras)',
+  repite: 'el guerrero repite siempre el mismo golpe: avisa a los suyos de que se le ve venir y de que lo aprovechen',
+  combo: 'el guerrero acaba de encadenar muchos golpes: avisa a los suyos de que se aparten o de que no lo dejen seguir',
+  esquiva: 'el guerrero no para de esquivar dando volteretas: dice a los suyos cómo pillarlo cuando acabe de rodar',
+  compi: 'el guerrero acaba de tumbar a un compañero: rabia o alarma, y a cerrar el hueco. Sin bromas sobre el caído ni decir quién es',
+  pierden: 'van perdiendo, casi todos malheridos: pide a los suyos aguantar, juntarse o pelear con más cabeza',
+  animado: 'al guerrero le queda muy poca vida: empuja a los suyos a acabar ya, sin confiarse',
+  consigna: 'en plena pelea le grita a un COMPAÑERO, o a todos, algo ÚTIL para ganar al guerrero',
+  salta: 'el guerrero acaba de SALTAR y les va a caer encima: avisa a los suyos (de 1 a 5 palabras)',
+  socorro: 'está malherido y PIDE AYUDA a los suyos: que lo cubran o que se lo quiten de encima (de 1 a 5 palabras)',
   charla: 'CHARLA de camino, tranquilos, sin haber visto aún al guerrero',
-  busca: 'han PERDIDO de vista al guerrero, que se ha escondido, y lo buscan entre muros y cajas: habla mientras mira, a sus compañeros o al escondido para que salga. No sabe dónde está',
+  busca: 'han PERDIDO de vista al guerrero, que se ha escondido, y lo buscan entre muros y cajas, TENSOS y alerta, porque puede saltar de cualquier sitio: habla mientras mira, a sus compañeros (dónde mirar, que se cubran, que ha oído algo) o al escondido para que salga. No sabe dónde está',
   finge: 'busca al guerrero, que está escondido, y hace TEATRO: anuncia en voz alta que se rinde y se marcha, para que se confíe y salga. Es mentira, y se le nota lo buen actor que se cree',
   disimula: 'acaba de VER al guerrero escondido, le da miedo y se hace el loco: dice en voz alta a los suyos que por ahí no hay nadie, con una excusa concreta y rebuscada, distinta cada vez (un ruido, un animal, un cálculo, algo que le duele, algo que se ha dejado), y se le nota demasiado. No dice que lo ha visto, ni «nadie, nadie». Si alguien le contesta, como mucho sospecha: no sabe nada',
   distrae: 'DISTRAE al guerrero, cara a cara: le habla a él para que lo mire y no se fije en nada más (un reto, una pregunta, un farol, un cumplido envenenado). Es una trampa: no se le escapa, no menciona a ningún compañero ni a nadie más, y no describe cómo va vestido',
@@ -82,7 +92,7 @@ const CUANDO: Record<Momento, string> = {
   falta: 'se da cuenta de que FALTA un compañero, que iba con ellos hace un momento: lo llama por su nombre, no contesta, y se empieza a asustar. No sabe qué le ha pasado',
   miedo: 'están MUERTOS DE MIEDO: van desapareciendo compañeros sin un ruido y no ven a nadie. Habla en voz baja, cada uno a su manera de tener miedo: el que bromea, el que reza, el que echa cuentas, el que se hace el valiente. Sin llamar a los que faltan ni decir cuántos quedan',
   cubrir: 'es el cabecilla, está MALHERIDO y se aparta a recuperarse: ORDENA a los suyos que lo cubran y no dejen pasar al guerrero, sin perder el orgullo',
-  pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado',
+  pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado. Con puntería',
 };
 
 const INSTRUCCIONES = `Eres guionista de un videojuego de peleas con espadas, para mayores de edad, y escribes lo que dicen los enemigos. Son «la banda»: cinco hombres con pasado que se han juntado por dinero. Les paga alguien a quien nunca han visto para que un guerrero, el jugador, no cruce esta calle, y no saben por qué. Son gente lista e ingeniosa, venida a menos, que se conoce demasiado bien.
@@ -95,19 +105,20 @@ ${personalidades.map((p, i) => `${i}. El ${p.nombre}. ${p.como}\n   Su historia:
 Las historias son para que sepas quién habla: se notan en cómo miran las cosas y asoman a veces en un detalle. No las cuentan enteras ni las repiten a cada frase.
 
 Cómo escribes:
-- Cada frase la dice alguien en plena pelea: cortísima, de 2 a 8 palabras y nunca más de 50 letras. Ingeniosa y fiel a su personaje: que se sepa quién habla sin ver el nombre. Mejor una idea que dos. Primero que se entienda y tenga sentido en ese momento (quién ha dado y quién ha recibido); luego, la gracia.
+- Cada frase la dice alguien en plena pelea: cortísima, de 2 a 8 palabras y nunca más de 50 letras. Fiel a su personaje: que se sepa quién habla sin ver el nombre. Mejor una idea que dos. Primero, que se entienda y tenga sentido en ese momento (quién ha dado y quién ha recibido).
+- PELEANDO VAN EN SERIO. Se juegan la vida: hablan de cómo ganar, avisan, piden y mandan. Los encargos marcados «EN SERIO» no llevan chiste, ironía, comparación ni frase ingeniosa: son gritos claros, como los de un equipo en apuros. El carácter se nota en el tono y en las palabras (el Mecha, militar; el Bocas, de ring; el Primo, asustado y educado; el Risas, sin función: directo; el Mudo, seco), no en la broma. La gracia queda para los demás encargos y para las charlas.
 - Entre ellos se llaman por el nombre de vez en cuando (Risas, Bocas, Mudo, Mecha, Primo), sobre todo para mandar, picarse o contestarse, y tiran de lo que hay entre ellos. Nadie se llama a sí mismo por su nombre: el Risas nunca dice «Risas», ni el Primo «Primo». Solo nombran a los presentes. Las pullas van dirigidas al guerrero. El guerrero no sabe cómo se llaman, así que no se presentan.
 - Inventa: no copies los ejemplos. Lo ya dicho está gastado, lo dijera quien lo dijera: ni las mismas palabras ni la misma broma, tampoco en las órdenes. Evita los chistes manidos.
 - Saben muy bien CUÁNTOS son y quiénes: están los presentes y nadie más. Si son dos, se hablan de uno a uno, en singular, y nunca dicen «todos», «muchachos», «caballeros», «rodeadlo» ni «círculo». Si son tres o más, se reparten el trabajo llamándose por el nombre. A los caídos ya no se les pide nada. Si queda uno solo, lo sabe: no da órdenes ni llama a nadie.
-- Se les oye pensar: en las órdenes y las pullas sueltan en voz alta lo que han notado de cómo pelea el guerrero, y qué piensan hacer con eso (por ejemplo, si no para de rodar: «Siempre rueda... ¡cerradle el paso!»).
-- Aprovecha lo que ha pasado en la pelea cuando venga a cuento, sobre todo en las pullas, pero sin dar cifras exactas. No des por hecho nada que no se te haya contado.
-- La frase sonará un poco más tarde, justo en el momento indicado: escríbela para ese momento. Solo las pullas pueden hablar de algo que ha pasado hace poco; las demás tienen que valer igual dentro de unos minutos.
+- Se les oye pensar: en las órdenes y las consignas sueltan en voz alta lo que han notado de cómo pelea el guerrero, y qué piensan hacer con eso (por ejemplo, si no para de rodar: «Siempre rueda... ¡cerradle el paso!»).
+- Aprovecha lo que ha pasado en la pelea cuando venga a cuento, pero sin dar cifras exactas. No des por hecho nada que no se te haya contado.
+- La frase sonará un poco más tarde, justo en el momento indicado: escríbela para ese momento. Solo las pullas y las consignas pueden hablar de algo que ha pasado hace poco; las demás tienen que valer igual dentro de unos minutos.
 - Si un encargo trae un giro entre paréntesis, tira por ahí a tu manera, sin nombrarlo, siempre que pegue con el personaje y el momento.
-- Las órdenes tienen que entenderse: queda claro qué deben hacer los demás.
+- Las órdenes y las consignas tienen que entenderse: queda claro qué deben hacer los demás. Nunca «izquierda» ni «derecha»: cada uno mira a un lado. No aseguran dónde está nadie ni qué está haciendo en ese instante, que puede haber cambiado.
 - Al guerrero le hablan de tú. Nada de meterse con la raza, el origen, el sexo, la orientación o la discapacidad de nadie.
 - texto: solo lo que se oye. Si se ríe o suspira, pon <laugh> o <sigh> en su sitio; nunca escribas la risa con letras («ja», «jaja»). Con cuentagotas: solo si de verdad se reiría.
 - actua: en menos de ocho palabras, cómo lo dice (por ejemplo: «aguantándose la risa», «a voz en grito», «entre dientes»).
-- responde: cuando pegue, más o menos en la mitad de las pullas y comentarios y nunca en las órdenes, señales, avisos ni quejas, el número del personaje que le contesta, de los que pueden: le manda callar, le sigue la broma, le lleva la contraria. Si nadie contesta, -1.
+- responde: solo en los encargos que digan «le pueden contestar», más o menos en la mitad, el número del personaje que le contesta, de los que pueden: le manda callar, le sigue la broma, le lleva la contraria. Si nadie contesta, -1.
 - respuesta y actua_respuesta: lo que contesta, aún más corto (de 1 a 5 palabras), y cómo. Vacíos si nadie contesta.
 
 Las charlas, si te piden alguna, van aparte, en charlas, y son otra cosa:
@@ -227,7 +238,7 @@ const contar = (encargo: Encargo) => {
     `Presentes (${presentes.length}): ${presentes.map((p) => personalidades[p].nombre).join(', ')}. Pueden contestar: ${contestan(encargo).map((p) => `${p} (${personalidades[p].nombre})`).join(', ') || 'nadie'}.`,
     dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
     'Escribe una frase para cada encargo, sin saltarte ninguno y sin pasar de 50 letras (unas ocho palabras), salvo en las charlas, que van en charlas y no en frases:',
-    ...pide.map(({ quien, momento, con, golpe, de }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento]}${golpe ? `: ${GOLPES[golpe]}. ${presentes.length > 1 ? 'Avisa a los suyos de cuál es, para que se aparten cuando lo repita' : 'Lo dice en voz alta, y que ya no le pilla'}. Tiene que entenderse qué golpe es` : ''}${momento === 'miedo' ? (presentes.length > 1 ? '. Ya están todos pegados, cada uno vigilando un lado: que no hable de espaldas ni de juntarse' : '. Se ha quedado SOLO y habla consigo mismo') : ''}${de === undefined ? '' : `: el que falta es el ${personalidades[de].nombre}`}.${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
+    ...pide.map(({ quien, momento, con, golpe, de }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento]}${momento === 'consigna' ? `: por ejemplo, ${alAzar(CONSIGNAS)}` : ''}${golpe ? `: ${GOLPES[golpe]}. ${presentes.length > 1 ? 'Avisa a los suyos de cuál es, para que se aparten cuando lo repita' : 'Lo dice en voz alta, y que ya no le pilla'}. Tiene que entenderse qué golpe es` : ''}${momento === 'miedo' ? (presentes.length > 1 ? '. Ya están todos pegados, cada uno vigilando un lado: que no hable de espaldas ni de juntarse' : '. Se ha quedado SOLO y habla consigo mismo') : ''}${de === undefined ? '' : `: el que falta es el ${personalidades[de].nombre}`}.${CON_REPLICA.includes(momento) ? ' Le pueden contestar.' : ''}${CON_GRACIA.includes(momento) || CON_REPLICA.includes(momento) ? '' : ' EN SERIO.'}${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
   ].join('\n');
 };
 
@@ -307,8 +318,7 @@ export async function* inventar(datos: unknown, claves: Claves, corte: AbortSign
     const larga = reir(linea(f.respuesta, LARGO * 2));
     // Cortada a media palabra, no.
     const contesta = larga.length <= LARGO ? larga : '';
-    // Al que distrae no le contesta nadie: descubrirían la trampa.
-    const hay = contesta && pedida.momento !== 'distrae' && f.responde !== pedida.quien && !seNombra(f.responde, contesta) && contestanAqui.includes(f.responde);
+    const hay = contesta && CON_REPLICA.includes(pedida.momento) && f.responde !== pedida.quien && !seNombra(f.responde, contesta) && contestanAqui.includes(f.responde);
     return [
       {
         pedida,

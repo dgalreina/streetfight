@@ -1,7 +1,7 @@
 /** Lo que dicen los enemigos, de viva voz y cada uno con su carácter: todo se lo inventan mientras se juega (guion.ts). */
 import type * as THREE from 'three/webgpu';
 import { apuntar } from './gasto';
-import { Guion, type Lista, type Momento } from './guion';
+import { CON_REPLICA, Guion, type Lista, type Momento } from './guion';
 import { cargarQuejidos, quejido } from './quejidos';
 import { altavoz } from './sonido';
 
@@ -31,16 +31,16 @@ const PISA = 0.12;
 const CADUCA = 3.5;
 /** Lo que se dice por algo que acaba de pasar: o sale al momento, o no sale. */
 const CADUCA_YA = 0.6;
-const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva'];
+const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro'];
 /** Charla: se deja a medias si pasa algo. */
-const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'pierden', 'animado'];
+const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'consigna', 'pierden', 'animado'];
 /** Se quejan a cada golpe, pero no dos a la vez: milisegundos entre un quejido y otro. */
 const ENTRE_QUEJAS = 200;
 /** Más fuerte que hablando, que si no lo tapan los golpes. */
 const FUERZA = 1.5;
 /** El grito al morir: se le va la voz, de aguda a grave, y suena más fuerte. */
 const AHOGADO = 0.35;
-const GRITO = { empieza: 1.12, acaba: 0.62, fuerza: 1.8 };
+const GRITO = { empieza: 1.04, acaba: 0.74, fuerza: 1.8 };
 /** Por debajo de esto es silencio: las grabaciones traen medio segundo al principio y algo al final. */
 const SILENCIO = 0.03;
 
@@ -216,7 +216,7 @@ export class Voces {
     const salida = altavoz();
     const suena: NonNullable<Voces['suena']> = (this.suena = { quien, momento });
     quien.habla = this.queda = CALLADA;
-    const contesta = lista.replica && this.buscar?.(lista.replica.quien);
+    const contesta = CON_REPLICA.includes(momento) && lista.replica && this.buscar?.(lista.replica.quien);
     if (contesta) this.cola.unshift({ quien: contesta, momento, lista: lista.replica, espera: 0 });
     if (!salida) return;
     const { contexto, tope, eco } = salida;

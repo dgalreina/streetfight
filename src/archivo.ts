@@ -1,9 +1,9 @@
 /** Lo que ya han dicho los enemigos, guardado en este aparato: para cuando no llegan frases nuevas. Nada vuelve a sonar en la misma partida ni el mismo día. */
 import type { Lista } from './guion';
 
-const BASE = 'streetfight-banda';
-/** Las de antes de que cada uno tuviera nombre y manera de hablar: ya no pegan. */
-const VIEJA = 'streetfight-frases';
+const BASE = 'streetfight-en-serio';
+/** Las de antes, cuando peleando no paraban de hacer chistes: ya no pegan. */
+const VIEJAS = ['streetfight-frases', 'streetfight-banda'];
 /** Cuántas se guardan de cada carácter y momento; al pasarse, se olvida la más antigua. */
 const POR_CLAVE = 8;
 /** Lo que tiene que pasar para que se pueda volver a oír, en milisegundos. */
@@ -35,7 +35,7 @@ export class Archivo {
   }
 
   private async abrir() {
-    indexedDB.deleteDatabase(VIEJA);
+    for (const vieja of VIEJAS) indexedDB.deleteDatabase(vieja);
     const peticion = indexedDB.open(BASE, 1);
     peticion.onupgradeneeded = () => peticion.result.createObjectStore('frases', { keyPath: 'id', autoIncrement: true });
     this.base = await cumplir(peticion);

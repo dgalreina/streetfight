@@ -29,7 +29,7 @@ definidos con el usuario el 25-12-2026: el Risas (actor fracasado, gorro de buf�
 Mudo (exguardaespaldas, pañuelo, castiga los tajos al aire), el Mecha (exoficial, se le enciende la cabeza y pega más cuanta menos vida) y el Primo (contable cobarde, casco enorme, busca la
 espalda). Manda siempre el Mudo o el Mecha, y el escudo lo lleva el otro; si caen los dos, nadie manda. Cómo pelean está en caracteres.ts; lo que llevan, en
 adornos.ts; cómo hablan y qué hay entre ellos, en voces/personalidades.json;
-piques.ts decide cuándo se burlan, insultan o se contestan. No hay nada grabado (así lo quiso probar el usuario el 25-12-2026; lo
+piques.ts decide cuándo hablan de lo que va pasando. No hay nada grabado (así lo quiso probar el usuario el 25-12-2026; lo
 anterior está en el commit «Las frases inventadas llegan también a la web»): todo lo inventa Haiku mientras se juega (servidor/frases.ts)
 y le pone voz Google (servidor/voz.ts: la barata y la buena de Gemini, que actúan, con cupo de 10 por minuto y 100 al día cada una, a medias con
 palacio-zhou; cuando se acaba o falla, servidor/chirp.ts sigue con los mismos locutores en Chirp 3 HD, sin cupo diario). guion.ts lo encarga con
@@ -73,13 +73,13 @@ Los golpes no lo tiran: le rompen la guardia y cae de rodillas (`roto`), donde r
 Sus golpes son DEL_PATRON, en tajos.ts. En ajustes, «Pelear con el Patrón» empieza en su primera oleada y no cuenta para el récord. Falta la segunda parte, aprobada: su voz (grave y tranquila, con la rápida) y lo que habla con la banda.
 Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
 al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada. El que lo descubre lo grita al momento (`visto`).
-Hablan sin parar (lo pidió el 25-12-2026): charlas (de dos o tres), pullas y lo que dicen al buscarte (`busca`) son el «palique» de guion.ts, que va aparte y
+Los chistes, solo de camino: peleando van en serio y hablan poco (lo pidió el 26-12-2026; 4-7 s de silencio, PELEANDO en piques.ts): órdenes, avisos (`salta`, `socorro`) y consignas de estrategia, sin contestarse (CON_REPLICA), y alguna pulla suelta si algo da pie (DA_PIE). Charlas (de dos o tres), consignas, pullas y lo que dicen al buscarte (`busca`) son el «palique» de guion.ts, que va aparte y
 siempre con la voz rápida (Chirp, sin Gemini; 2-3,5 s), con varias preparadas. Saben cuántos son: las órdenes y avisos (DE_GRUPO) se piden para los que
 están en pie y se vuelven a pedir si cae uno; con uno solo le hablan en singular, con más reparten por el nombre (`orden`, en servidor/frases.ts).
 Las historias de cada uno, provisionales, están en voces/personalidades.json: gente lista venida a menos, nada de paletos (lo pidió el 25-12-2026). Hablan con Haiku y no con
-Sonnet, que escribe mejor pero tarda 7-13 s y cuesta unas 20 veces más: le importa más la rapidez. Lo único grabado: los quejidos (voces/quejidos, quejidos.ts), que cortan lo que
-esté diciendo el que recibe un golpe (al morir gritan siempre: el mismo quejido, más largo y con la voz cayendo), y las risas (voces/risas.json), que chirp.ts pega a la voz de reserva porque no sabe reírse. Faltan las risas del Risas y del Mecha: hay
-que pedirlas a Gemini cuando haya cupo; los quejidos son de Chirp y con Gemini saldrían mejor.
+Sonnet, que escribe mejor pero tarda 7-13 s y cuesta unas 20 veces más: le importa más la rapidez. Lo único grabado: los gritos de dolor y de muerte (voces/quejidos, quejidos.ts), que cortan lo que
+esté diciendo el que recibe un golpe (al morir gritan siempre, con uno de los suyos de morir y la voz cayendo). Son de personas reales, una por personaje, de dominio público (opengameart.org): las voces inventadas leen el «argh» sin gritar (lo rechazó el 26-12-2026), y las risas (voces/risas.json), que chirp.ts pega a la voz de reserva porque no sabe reírse. Faltan las risas del Risas y del Mecha: hay
+que pedirlas a Gemini cuando haya cupo.
 Decidido el 25-12-2026: primero que jugar sea muy divertido, con muñecos; las caras, después.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
 Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa a un motor.
