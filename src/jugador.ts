@@ -50,6 +50,8 @@ const SOBREVUELO = 0.9;
 
 /** Bola de fuego: segundos hasta cargarla del todo, lo que dura el gesto y en qué momento sale de la mano. */
 const FUEGO = { carga: 0.9, gesto: 0.32, sale: 0.07, alcance: 24 };
+/** Está en guardia si hay alguien a estos metros, y estos segundos después de un tajo. */
+const GUARDIA = { metros: 9, dura: 4 };
 /** La mano izquierda al cargar y al lanzar: x, y, z desde el hombro, y giro del tronco. */
 const MANO = { carga: [0.3, 0.02, 0.06, 0.4], lanza: [-0.1, 0.06, 0.52, -0.45] } as const;
 
@@ -685,6 +687,7 @@ export class Jugador implements Luchador {
       agachar: this.encogido + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
       volando: this.estado === 'vuelo',
       mano: lanza ? MANO.lanza : this.carga > 0 ? MANO.carga : undefined,
+      guardia: libre && this.enSuelo && (this.desdeTajo < GUARDIA.dura || this.hayCerca()) ? 1 : 0,
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
     });
   }
@@ -695,6 +698,11 @@ export class Jugador implements Luchador {
     if (leerAgachar()) this.agachado = puede && !this.agachado;
     else if (!puede || this.corriendo > AGACHADO.corre) this.agachado = false;
     this.encogido = THREE.MathUtils.damp(this.encogido, this.agachado ? AGACHADO.baja : 0, 14, dt);
+  }
+
+  private hayCerca() {
+    const { x, z } = this.grupo.position;
+    return this.enemigos.some((e) => e.golpeable && Math.hypot(e.grupo.position.x - x, e.grupo.position.z - z) < GUARDIA.metros);
   }
 
   /** Rumbo hacia el enemigo fijado, si toca andar mirándolo: corriendo se mira hacia donde se corre. */

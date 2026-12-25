@@ -583,6 +583,7 @@ export class Enemigo implements Luchador, Hablante {
       this.lado = Math.random() < 0.5 ? -1 : 1;
     }
     this.muneco.animar(dt, {
+      guardia: this.enGuardia ? 1 : 0,
       // Los pasos van hacia donde se mueve, aunque mire al jugador.
       ...(this.enPie || this.estado === 'levanta' || this.estado === 'roto' ? pasos(vx, vz, giro) : { rapidez: 0 }),
       enSuelo: this.estado !== 'salta' && !this.vuela,
@@ -597,6 +598,11 @@ export class Enemigo implements Luchador, Hablante {
     });
     this.encender();
     this.ocupar();
+  }
+
+  /** Se pone en postura de pelear: sabe del jugador y no está muerto de miedo. */
+  protected get enGuardia() {
+    return this.sabe && this.enPie && this.miedo === 0;
   }
 
   /** Salta encima de lo que tiene delante, si llega. */

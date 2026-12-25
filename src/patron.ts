@@ -172,6 +172,11 @@ export class Patron extends Enemigo {
     this.muneco.encajar(0, -0.9, 0, 0.8);
   }
 
+  /** Con el abrigo puesto pelea erguido, como si no fuera con él. */
+  protected override get enGuardia() {
+    return this.fase === 3 && super.enGuardia;
+  }
+
   /** En vez de caer, hinca la rodilla. */
   override soltarse() {
     if (this.estado === 'sujeto') this.romper();
