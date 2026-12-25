@@ -3,6 +3,7 @@ import { abrigo, adornar } from './adornos';
 import { MECHA, PATRON } from './caracteres';
 import { Mano, PUNO, type Gesto } from './manos';
 import { posturaEn, type Tajo } from './tajos';
+import { andar, correr, vuelo, type Andar } from './andares';
 
 const { lerp, smoothstep, damp, clamp } = THREE.MathUtils;
 
@@ -49,7 +50,44 @@ export interface Estado {
   brinca?: boolean;
   /** Magia: 1, reuniendo fuerza en la mano; 2, soltándola. */
   hechizo?: 0 | 1 | 2;
+  /** El protagonista lleva la espada en la espalda o en la mano, y entonces por delante. Los demás, siempre en la mano. */
+  porte?: 'espalda' | 'mano';
+  /** De 0, de pie, a 1, agachado del todo para que no lo vean. */
+  sigilo?: number;
+  /** Doble salto, con una vuelta en el aire: de 0, al empezar, a 1, al acabar. */
+  pirueta?: number;
 }
+
+/** Lo que tarda en sacar la espada de la espalda y en guardarla; y en qué parte del gesto la agarra. */
+const SACA = { dura: 0.5, guarda: 0.85, agarra: 0.42 };
+/** Por dónde pasa la mano al sacarla, desde el hombro derecho: parte del gesto; x, y, z. Guardarla es lo mismo al revés. */
+const GESTO_SACAR = [
+  [0, -0.12, -0.5, 0.05],
+  [0.18, -0.2, 0.05, 0.3],
+  [0.31, -0.08, 0.25, 0.03],
+  [0.4, 0.02, 0.2, -0.13],
+  [0.56, -0.1, 0.47, -0.06],
+  [0.74, -0.16, 0.42, 0.26],
+  [0.87, 0.06, -0.33, 0.43],
+  [1, 0.07, -0.29, 0.36],
+];
+/** Tras guardarla, la mano no deshace el camino: cae por delante del hombro. */
+const GESTO_SOLTAR = [
+  [0, -0.12, -0.5, 0.05],
+  [0.16, -0.15, -0.26, 0.24],
+  [0.22, -0.13, 0.06, 0.2],
+  [0.32, 0.02, 0.2, -0.13],
+  [0.4, 0.02, 0.2, -0.13],
+];
+/** Hacia dónde apunta la hoja mientras: parte del gesto; cuánto baja, hacia dónde abre y su giro. */
+const HOJA_SACAR = [
+  [0.4, 1.05, 1.57, 1.57],
+  [0.56, 0.25, 2.7, Math.PI],
+  [0.72, -1.75, 0, 0],
+  [0.87, -0.22, 0.1, 0],
+  [1, -0.5, 0.12, 0],
+];
+const CODO_SACAR = new THREE.Vector3(-0.75, 0.55, 0.35);
 
 /** Reparte una velocidad en pasos: hacia delante o hacia atrás, con las piernas giradas lo que haga falta. */
 export function pasos(vx: number, vz: number, giro: number) {
@@ -101,20 +139,27 @@ function pierna(alto: number, z: number, y: number, punta: number) {
 }
 
 /** Sitio del tobillo y giro del pie en un momento del paso (de 0 a 1). `c` va de andar (0) a correr (1). */
-function paso(fase: number, apoyo: number, zancada: number, c: number) {
+function paso(fase: number, apoyo: number, zancada: number, c: number, prota: number) {
   const medio = (zancada * apoyo) / 2;
   const talon = lerp(0.09, 0.13, c);
   const empuje = lerp(0.6, 0.9, c);
+  // El protagonista, corriendo, pisa casi plano.
+  const llega = lerp(-0.25, -0.08, prota * c);
   if (fase < apoyo) {
     // En el suelo: va hacia atrás a la misma velocidad a la que avanza el cuerpo, y así no patina.
     const s = fase / apoyo;
     const despegue = smoothstep(s, 0.5, 1);
-    return [lerp(medio, -medio, s), TOBILLO + talon * despegue, lerp(-0.25, 0, smoothstep(s, 0, 0.25)) + empuje * despegue];
+    return [lerp(medio, -medio, s), TOBILLO + talon * despegue, lerp(llega, 0, smoothstep(s, 0, 0.25)) + empuje * despegue];
   }
   const s = (fase - apoyo) / (1 - apoyo);
+  if (prota) {
+    const [z, y, gira] = vuelo(s);
+    return [lerp(-medio, medio, s) + (MUSLO + PANTORRILLA) * z, TOBILLO + talon * (1 - s) + (MUSLO + PANTORRILLA) * y, lerp(empuje, llega, s) + gira];
+  }
   const arco = Math.sin(Math.PI * s ** 0.8);
   return [
-    lerp(-medio, medio, (1 - Math.cos(Math.PI * s)) / 2),
+    // Corriendo, la pierna se queda atrás y luego se lanza por delante de donde va a pisar.
+    lerp(-medio, medio, (1 - Math.cos(Math.PI * s)) / 2) - 0.16 * c * Math.sin(2 * Math.PI * s),
     TOBILLO + talon * (1 - smoothstep(s, 0, 0.6)) + lerp(0.07, 0.36, c) * arco,
     lerp(empuje, -0.25, smoothstep(s, 0.1, 0.9)) + 0.5 * c * arco,
   ];
@@ -147,6 +192,10 @@ export class Muneco {
   private tiempo = Math.random() * 6;
   private aire = 0;
   private agachado = 0;
+  /** La pierna que lleva por delante en el salto: la que ya iba hacia delante al despegar. */
+  private delantera = 1;
+  /** Lo que tiene que doblarse por la caída; el cuerpo tarda un instante en llegar. */
+  private encaja = 0;
   private ladeo = 0;
   private lateral = 0;
   private volaba = false;
@@ -167,6 +216,10 @@ export class Muneco {
   private reune = 0;
   private suelta = 0;
   private agarra = 0;
+  /** 0, la espada en la espalda; 1, en la mano y en guardia. Y cuánto manda el sitio de la espalda sobre el de la mano. */
+  private sacada = 1;
+  private funda = 0;
+  private readonly enEspalda = new THREE.Object3D();
   /** Lo mismo para la pierna que da la patada. */
   private pesoPatada = 0;
   private patada = [0, 0, 0, 0];
@@ -325,7 +378,7 @@ export class Muneco {
     }
   }
 
-  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0, desvio = 0, mano, guardia = 0, brinca = false, hechizo = 0 }: Estado = QUIETO) {
+  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0, desvio = 0, mano, guardia = 0, brinca = false, hechizo = 0, porte, sigilo = 0, pirueta = 0 }: Estado = QUIETO) {
     this.tiempo += dt;
     const rapidez = Math.abs(avance);
     this.amortiguar(dt);
@@ -347,6 +400,11 @@ export class Muneco {
     this.agarra = damp(this.agarra, tajo?.cual.mano ? 1 : 0, 20, dt);
     this.pesoMano = damp(this.pesoMano, pone ? 1 : 0, pone ? 24 : 10, dt);
     if (pone) this.sitioMano = this.sitioMano.map((v, i) => damp(v, pone[i], 34, dt));
+    const prota = porte ? 1 : 0;
+    if (tajo || !porte) this.sacada = 1;
+    else this.sacada = clamp(this.sacada + (porte === 'mano' ? dt / SACA.dura : -dt / SACA.guarda), 0, 1);
+    this.funda = damp(this.funda, this.sacada < SACA.agarra ? 1 : 0, tajo ? 70 : 34, dt);
+    const { sacada } = this;
     this.reune = damp(this.reune, hechizo === 1 ? 1 : 0, 10, dt);
     this.suelta = damp(this.suelta, hechizo === 2 ? 1 : 0, hechizo === 2 ? 30 : 8, dt);
     const { reune, suelta } = this;
@@ -358,16 +416,22 @@ export class Muneco {
     const { frena } = this;
     const marcha = smoothstep(rapidez, 0, 1.2) * (1 - corta) * (1 - 0.9 * suelta) * (1 - 0.92 * frena);
     const c = smoothstep(rapidez, 2.2, 7);
-    const zancada = lerp(1.35, 3.6, c);
-    const apoyo = lerp(0.6, 0.22, c);
+    const zancada = lerp(lerp(lerp(1.35, lerp(1.42, 1.55, this.enGuardia), prota), lerp(1.4, 1.25, prota), sigilo), lerp(3.6, 4.3, prota), c);
+    const apoyo = lerp(0.6, lerp(0.22, 0.19, prota), c);
     if (enSuelo) this.fase = (((this.fase + (avance / zancada) * dt) % 1) + 1) % 1;
 
     // Al caer se encoge, más cuanto más fuerte es la caída, y se recupera enseguida.
-    if (enSuelo && this.volaba) this.agachado = clamp(-this.subidaPrevia * 0.042, 0, 0.32);
+    if (enSuelo && this.volaba) {
+      this.encaja = clamp(-this.subidaPrevia * 0.042, 0, prota && marcha > 0.5 ? 0.24 : 0.32);
+      // Cae pisando con la que llevaba delante, y sigue el paso desde ahí.
+      if (prota && marcha > 0.5) this.fase = this.delantera ? 0.52 : 0.02;
+    }
+    if (prota && !enSuelo && !this.volaba) this.delantera = marcha > 0.5 && this.fase >= 0.5 ? 0 : 1;
     this.volaba = !enSuelo;
     this.subidaPrevia = subida;
-    this.agachado = damp(this.agachado, 0, 9, dt);
-    this.aire = damp(this.aire, enSuelo ? 0 : 1, enSuelo ? 22 : 16, dt);
+    this.encaja = damp(this.encaja, 0, 9, dt);
+    this.agachado = damp(this.agachado, this.encaja, 32, dt);
+    this.aire = damp(this.aire, enSuelo ? 0 : 1, enSuelo ? 34 : 16, dt);
     this.atras = damp(this.atras, brinca ? 1 : 0, brinca ? 26 : 9, dt);
     this.ladeo = damp(this.ladeo, clamp(-giro * rapidez * 0.006, -0.3, 0.3), 8, dt);
 
@@ -376,23 +440,35 @@ export class Muneco {
     const respira = Math.sin(this.tiempo * 1.9);
     this.enGuardia = damp(this.enGuardia, guardia, 7, dt);
     const listo = this.enGuardia;
+    // El protagonista lleva la espada por delante; los enemigos, baja y atrás.
+    const alFrente = prota * listo;
     // En guardia, el peso va de un pie al otro.
     const mece = Math.sin(this.tiempo * 2.6);
-    const enMarcha = CADERA - lerp(0.055, 0.1, c) + lerp(0.02, -0.058, c) * bote;
-    const alto = lerp(CADERA - lerp(0.03 - 0.004 * respira, 0.085 - 0.008 * Math.cos(this.tiempo * 5.2), listo), enMarcha - 0.03 * listo * (1 - c), marcha) - this.agachado - agachar - hunde * corta - 0.07 * sacudida - 0.17 * frena - 0.03 * reune - 0.13 * suelta;
+    // Andando, el protagonista lleva el paso de una persona de verdad.
+    const deVerdad = prota * (1 - c);
+    const corre = prota * c;
+    const [izquierda, derecha] = [andar(this.fase, sigilo), andar(this.fase + 0.5, sigilo)];
+    const [carrera, carreraDerecha] = [correr(this.fase), correr(this.fase + 0.5)];
+    const inventado = CADERA - lerp(lerp(0.055, 0.05, prota), 0.1, c) + lerp(lerp(0.02, 0.038, prota), lerp(-0.07, -0.055, prota), c) * bote;
+    const enMarcha = lerp(inventado, CADERA - 0.012 + (MUSLO + PANTORRILLA) * izquierda.cadera[1], deVerdad) + corre * (0.012 + 0.055 * bote + (MUSLO + PANTORRILLA) * carrera.alto);
+    const alto = lerp(CADERA - lerp(0.03 - 0.004 * respira, 0.085 - 0.008 * Math.cos(this.tiempo * 5.2), listo), enMarcha - lerp(0.03, 0.04 * (1 - sigilo), alFrente > 0 ? 1 : 0) * listo * (1 - c), marcha) - this.agachado - agachar - hunde * corta - 0.07 * sacudida - 0.17 * frena - 0.03 * reune - 0.13 * suelta;
 
     // Piernas: en el suelo mandan los pies; en el aire, la postura de salto.
     const cae = smoothstep(-subida, -3, 5);
     // Arriba del todo recoge las piernas y se abre; al bajar las estira para buscar el suelo.
     const cima = 1 - smoothstep(Math.abs(subida), 0.5, 5.5);
     const caido = smoothstep(tumbado, 0, 0.6);
-    const ovillo = smoothstep(voltereta, 0, 0.22) * (1 - smoothstep(voltereta, 0.72, 1));
+    const ovillo = Math.max(smoothstep(voltereta, 0, 0.22) * (1 - smoothstep(voltereta, 0.72, 1)), smoothstep(pirueta, 0, 0.2) * (1 - smoothstep(pirueta, 0.62, 0.95)));
     // La cadera se echa hacia donde va el peso: sobre una pierna parado, sobre la que pisa al andar, y adelante o a un lado al cortar.
     const pisando = Math.sin(2 * Math.PI * (this.fase - apoyo / 2 + 0.25));
     const firme = (1 - this.aire) * (1 - caido) * (1 - ovillo);
-    const [pesoX, pesoZ] = mezclar(mezclar([lerp(-0.032, 0.012 * mece, listo), lerp(0, -0.015 + 0.012 * mece, listo)], [0.022 * (1 - c) * pisando, 0], marcha), [0.07 * tronco, 0.22 * vence + 0.13 * this.pesoPatada], corta).map((v) => v * firme);
+    // Andando sin peligro va algo chulo, como Dante: hombros quietos, brazos separados, pecho por delante y la cabeza algo baja.
+    const chulo = prota * (1 - listo) * marcha * (1 - c) * (1 - sigilo) * firme;
+    const [pesoX, pesoZ] = mezclar(mezclar([lerp(prota ? 0.03 : -0.032, 0.012 * mece, listo), lerp(0, -0.015 + 0.012 * mece, listo)], [lerp(0.022 * (1 - c) * pisando, (MUSLO + PANTORRILLA) * izquierda.cadera[0], deVerdad), 0], marcha), [0.07 * tronco, 0.22 * vence + 0.13 * this.pesoPatada], corta).map((v) => v * firme);
     const echa = pesoZ + firme * (0.13 * suelta - 0.05 * reune - 0.12 * frena);
     this.cadera.position.set(pesoX, alto, echa);
+    // Recién caído, lo que haya que subir la cadera para que ningún pie se hunda en el suelo.
+    let hundido = 0;
     this.piernas.forEach((p, i) => {
       const lado = i === 0 ? 1 : -1;
       // En un tajo, un pie va delante y el otro detrás con el talón levantado; el que cambia de sitio se alza.
@@ -400,22 +476,42 @@ export class Muneco {
       const atras = Math.max(0, -delante);
       const alza = delante > -0.95 && delante < 0.95 ? 0.09 * (1 - delante * delante) * (tajo && tajo.tiempo > 0.05 ? 1 : 0) * (i === (pies > 0 ? 1 : 0) ? 1 : 0) : 0;
       // Adelante, altura, cuánto se alza el talón, hacia fuera y hacia dónde apunta.
-      const parado = mezclar(i === 0 ? [0.1, TOBILLO, 0, 0.15, 0.35] : [-0.05, TOBILLO, 0, 0.12, 0.2], i === 0 ? [0.2, TOBILLO, 0, 0.13, 0.1] : [-0.21, TOBILLO + 0.012, 0.12, 0.18, 0.85], listo);
+      const enPosicion = mezclar(i === 0 ? [0.2, TOBILLO, 0, 0.13, 0.1] : [-0.21, TOBILLO + 0.012, 0.12, 0.18, 0.85], i === 1 ? [0.2, TOBILLO, 0, 0.12, 0.05] : [-0.22, TOBILLO + 0.015, 0.14, 0.17, 0.75], alFrente > 0 ? 1 : 0);
+      const parado = mezclar(i === 0 ? [0.1, TOBILLO, 0, 0.15, 0.35] : [-0.05, TOBILLO, 0, 0.12, 0.2], enPosicion, Math.max(listo, sigilo));
+      if (prota) {
+        // De descansar a ponerse en guardia da dos pasos cortos: primero el derecho, luego el izquierdo.
+        const va = Math.max(listo, sigilo);
+        const da = i === 1 ? smoothstep(va, 0.02, 0.55) : smoothstep(va, 0.42, 0.97);
+        const descansa = i === 1 ? [0.1, TOBILLO, 0, 0.14, 0.3] : [-0.07, TOBILLO, 0, 0.12, 0.22];
+        mezclar(descansa, enPosicion, da).forEach((v, k) => (parado[k] = v));
+        parado[1] += 0.06 * Math.sin(Math.PI * da);
+      }
       // Cuanto más se agacha, más abre la zancada.
       const plantado = [lerp(0.3, 0.46, smoothstep(hunde, 0.05, 0.24)) * delante, TOBILLO + 0.05 * atras + alza, 0.4 * atras, 0.135, 0.12 + 0.45 * atras];
       const hechiza = i === 0 ? [0.36, TOBILLO, 0, 0.12, 0.05] : [-0.36, TOBILLO + 0.045, 0.4, 0.16, 0.6];
       const clava = i === 0 ? [0.42, TOBILLO + 0.015, -0.28, 0.13, 0.1] : [-0.16, TOBILLO + 0.05, 0.45, 0.16, 0.5];
-      const pie = mezclar(mezclar(mezclar(mezclar(parado, clava, frena), hechiza, suelta), plantado, corta), [...paso((this.fase + i * 0.5) % 1, apoyo, zancada, c), lerp(0.085, 0.06, c), 0.08], marcha);
+      const real = (i === 0 ? izquierda : derecha).pie;
+      const pie = mezclar(mezclar(mezclar(mezclar(parado, clava, frena), hechiza, suelta), plantado, corta), [...mezclar(paso((this.fase + i * 0.5) % 1, apoyo, zancada, c, prota), [zancada * real[0], TOBILLO + (MUSLO + PANTORRILLA) * real[1], real[2]], deVerdad), lerp(lerp(lerp(0.075, 0.125, alFrente), 0.13, sigilo), 0.06, c), lerp(0.08, 0.2, sigilo)], marcha);
+      // Pisa menos por delante y empuja más por detrás.
+      pie[0] -= prota * marcha * 0.16 * c;
+      // Agachado posa el pie con cuidado: lo levanta más.
+      pie[1] += lerp(0.06, 0.03, prota) * sigilo * marcha * Math.max(0, Math.sin((2 * Math.PI * (((this.fase + i * 0.5) % 1) - apoyo)) / (2 * (1 - apoyo))));
       // La pierna entera gira hacia donde apunta el pie, y se abre lo que falte.
       const apunta = lado * pie[4];
       const [px, pz] = [lado * (pie[3] - 0.095) - pesoX, pie[0] - echa];
       const [fuera, frente] = [px * Math.cos(apunta) - pz * Math.sin(apunta), px * Math.sin(apunta) + pz * Math.cos(apunta)];
       const suelo = pierna(Math.hypot(alto - pie[1], fuera), frente, 0, pie[2]);
-      const vuela = i === 0 ? mezclar([-1.5, 1.75, 0.5], [-0.62, 0.62, 0.15], cae) : mezclar([0.5, 0.5, 0.85], [0.05, 0.42, 0.55], cae);
-      const salto = mezclar(mezclar(vuela, i === 0 ? [-1.6, 1.95, 0.55] : [-0.35, 1.75, 0.8], cima * 0.85), i === 0 ? [-1.05, 0.55, -0.15] : [-0.55, 1.15, 0.3], this.atras);
+      // El protagonista sube la rodilla contraria al brazo que levanta, y sale estirado del suelo.
+      const sube = prota ? (i === this.delantera ? 0 : 1) : i;
+      const estira = prota * smoothstep(subida, 5.6, 7.4);
+      const enVuelo = sube === 0 ? mezclar([-1.5, 1.75, 0.5], prota ? [-0.52, 0.28, 0.1] : [-0.62, 0.62, 0.15], cae) : mezclar([0.5, 0.5, 0.85], [prota ? 0.22 : 0.05, prota ? 0.75 : 0.42, 0.55], cae);
+      const vuela = mezclar(enVuelo, sube === 0 ? [-0.6, 0.65, 0.5] : [0.38, 0.22, 0.95], estira);
+      const salto = mezclar(mezclar(vuela, sube === 0 ? [-1.6, 1.95, 0.55] : [-0.35, 1.75, 0.8], cima * 0.85), i === 0 ? [-1.05, 0.55, -0.15] : [-0.55, 1.15, 0.3], this.atras);
       const flojo = boca < 0 ? (volando ? [-0.75 - 0.2 * i, 0.7, 0.5] : [-0.3 - 0.12 * i, 0.5 + 0.2 * i, 0.4]) : [0.05, 0.15 + 0.2 * i, 0.9];
       const pesa = i === 1 ? this.pesoPatada : 0;
       const [muslo, rodilla, tobillo] = mezclar(mezclar(mezclar(mezclar(suelo, salto, this.aire), this.patada, pesa), flojo, caido), i === 0 ? [-2.05, 2.25, 0.4] : [-1.55, 2.05, 0.6], ovillo);
+      const aLaRodilla = MUSLO * Math.cos(muslo) - alto;
+      hundido = Math.max(hundido, TOBILLO + aLaRodilla + PANTORRILLA * Math.cos(muslo + rodilla), prota * (0.09 + aLaRodilla));
       const enTierra = firme * (1 - pesa);
       const abre = Math.atan2(fuera, alto - pie[1]);
       p.raiz.quaternion.setFromEuler(this.vueltaPierna.set(muslo, 0, lado * 0.05 * (1 - pesa) + this.patada[3] * pesa, 'XYZ'));
@@ -423,31 +519,45 @@ export class Muneco {
       p.medio.rotation.x = rodilla;
       p.punta.rotation.set(tobillo, 0, -abre * enTierra);
     });
+    if (enSuelo && this.aire > 0.01 && !tumbado && !voltereta && !pirueta) this.cadera.position.y += Math.max(0, hundido);
+
+    // Sacarla o guardarla lo hacen el brazo y el pecho, que gira hacia el mango y luego la acompaña: las piernas siguen a lo suyo.
+    const sacando = prota * smoothstep(sacada, 0, 0.16) * (1 - smoothstep(sacada, 0.84, 1)) * (1 - corta) * (1 - ovillo) * (1 - caido);
+    const acompana = sacando * lerp(-0.5, 0.4, smoothstep(sacada, 0.42, 0.74));
 
     // Tronco: los hombros giran al revés que la cadera, y la cabeza sigue mirando al frente.
-    const torsion = lerp(0.1, 0.2, c) * marcha * (1 - this.aire) * vaiven;
+    const natural = 1.25 * deVerdad * marcha * firme * (1 - corta);
+    const lanzado = corre * marcha * firme * (1 - corta);
+    const pelvis = izquierda.pelvis.map((n, k) => n * natural + 0.6 * lanzado * carrera.pelvis[k]);
+    const pecho = izquierda.pecho.map((n, k) => n * natural + 0.8 * lanzado * (carrera.pecho[k] ?? 0));
+    const torsion = (1 - prota) * lerp(0.1, 0.2, c) * marcha * (1 - this.aire) * vaiven;
     const enAire = lerp(lerp(-0.08, 0.2, cae) + 0.18 * cima, 0.5, this.atras);
-    const inclinaBase = lerp(lerp(0.03, lerp(0.05, 0.36, c), marcha) + this.arranca - 0.2 * frena + 0.26 * suelta - 0.05 * reune, enAire, this.aire) + this.agachado * 1.6;
+    const inclinaBase = lerp(lerp(0.03, lerp(0.05, prota ? lerp(0.78, 0.6, listo) : 0.36, c), marcha) + this.arranca + 0.06 * chulo + 0.1 * alFrente * (1 - c) * (1 - sigilo) + 0.12 * Math.max(0, acompana) * 1.6 + lerp(1.05, 1.25, prota) * sigilo * (1 - 0.15 * (1 - marcha)) * (1 - c) - 0.2 * frena + 0.26 * suelta - 0.05 * reune, enAire, this.aire) + this.agachado * 1.6;
     const inclina = lerp(lerp(inclinaBase, vence, corta) * (1 - caido), 1.1, ovillo);
     const deMagia = this.sitioMano[3] * this.pesoMano;
     // En guardia se pone de lado, con el hombro izquierdo delante; la cabeza no deja de mirar al frente.
-    const perfil = (-0.62 * listo * (1 - 0.45 * marcha) * (1 - c) * firme * (1 - Math.max(reune, suelta)) - 0.5 * frena * firme - 0.35 * this.aire * (1 - cae * 0.6)) * (1 - corta) * (1 - ovillo) * (1 - caido);
-    const [giraCadera, giraCintura, giraPecho] = [this.giros[0], this.giros[1], tronco].map((v) => v * corta + deMagia + perfil);
+    const perfil = (lerp(-0.62, 0.34, alFrente > 0 ? 1 : 0) * listo * (1 - lerp(0.45, 0.15, alFrente) * marcha) * (1 - c) * firme * (1 - Math.max(reune, suelta)) - 0.5 * frena * firme - 0.35 * this.aire * (1 - cae * 0.6)) * (1 - corta) * (1 - ovillo) * (1 - caido);
+    const [giraCadera, giraCintura, giraPecho] = [this.giros[0], this.giros[1], tronco].map((v) => v * corta + deMagia + perfil + acompana);
     // El costado se cierra hacia el lado contrario del brazo que sube, y la cadera cae del lado que no pisa.
-    const costado = corta * (-0.3 * Math.max(0, my - 0.05) - 0.1 * tronco) + firme * (1 - corta) * lerp(0.05 * (1 - listo), 0.02 * mece * listo, listo) * (1 - marcha);
-    const ladea = firme * (lerp(-0.07 * (1 - listo) * (1 - marcha), 0.055 * pisando, marcha) * (1 - corta) + 0.09 * tronco * corta + 0.2 * this.pesoPatada * corta);
+    const costado = corta * (-0.3 * Math.max(0, my - 0.05) - 0.1 * tronco) + firme * (1 - corta) * lerp((prota ? -0.05 : 0.05) * (1 - listo), 0.02 * mece * listo, listo) * (1 - marcha) + 0.3 * Math.min(0, acompana);
+    const ladea = firme * (lerp((prota ? 0.07 : -0.07) * (1 - listo) * (1 - marcha), 0.055 * pisando * (1 - prota), marcha) * (1 - corta) + 0.09 * tronco * corta + 0.2 * this.pesoPatada * corta);
     // De lado, las piernas miran hacia donde anda y el tronco deshace el giro poco a poco.
     this.lateral = damp(this.lateral, desvio * (1 - corta) * (1 - caido) * (1 - this.aire), 10, dt);
     this.cadera.rotation.y = this.lateral;
-    this.pelvis.rotation.set(inclina * 0.3 + dobla * 0.25, -this.lateral * 0.55 - torsion * 0.6 + giraCadera * 0.34 + gira * 0.2, tuerce * 0.2 + ladea);
-    this.cintura.rotation.set(inclina * 0.35 + dobla * 0.45, -this.lateral * 0.25 + torsion + giraCintura * 0.3 + gira * 0.35, tuerce * 0.45 - ladea * 0.7 + costado * 0.5);
-    this.pecho.rotation.set(inclina * 0.35 + 0.012 * respira + dobla * 0.35, -this.lateral * 0.2 + torsion * 0.7 + giraPecho * 0.36 + gira * 0.4, tuerce * 0.35 - ladea * 0.3 + costado * 0.5);
+    this.pelvis.rotation.set(inclina * 0.3 + dobla * 0.25, -this.lateral * 0.55 - torsion * 0.6 + pelvis[0] + giraCadera * 0.34 + gira * 0.2, tuerce * 0.2 + ladea + pelvis[1]);
+    this.cintura.rotation.set(inclina * 0.35 + dobla * 0.45, -this.lateral * 0.25 + torsion + (pecho[0] - pelvis[0]) * 0.5 + giraCintura * 0.3 + gira * 0.35, tuerce * 0.45 - ladea * 0.7 + costado * 0.5 + (pecho[1] - pelvis[1]) * 0.5);
+    this.pecho.rotation.set(inclina * 0.35 + 0.012 * respira + dobla * 0.35 + 0.6 * pecho[2], -this.lateral * 0.2 + torsion * 0.7 + (pecho[0] - pelvis[0]) * 0.5 + giraPecho * 0.36 + gira * 0.4, tuerce * 0.35 - ladea * 0.3 + costado * 0.5 + (pecho[1] - pelvis[1]) * 0.5);
     // La cabeza llega tarde al golpe: da el latigazo.
-    this.cuello.rotation.set(-inclina * lerp(0.75, -0.6, ovillo) - clamp(this.impulso[0] * 0.035, -0.5, 0.5), -torsion * 1.1 - (giraCadera * 0.34 + giraCintura * 0.3 + giraPecho * 0.36) * 0.9 + gira * 0.4, -clamp(this.impulso[1] * 0.035, -0.4, 0.4) - costado * 0.8);
+    this.cuello.rotation.set(-inclina * lerp(lerp(0.75, 0.9, corre), -0.6, ovillo) - clamp(this.impulso[0] * 0.035, -0.5, 0.5) + 0.07 * chulo - 0.4 * pecho[2], -torsion * 1.1 - pecho[0] - (giraCadera * 0.34 + giraCintura * 0.3 + giraPecho * 0.36) * 0.9 + gira * 0.4, -clamp(this.impulso[1] * 0.035, -0.4, 0.4) - costado * 0.8 - pecho[1], 'YXZ');
 
     // Tendido, gira en torno a la cadera, que baja hasta el suelo.
     const vuelco = (Math.PI / 2) * tumbado;
-    if (voltereta > 0) {
+    if (pirueta > 0) {
+      const vuelta = 2 * Math.PI * smoothstep(pirueta, 0.02, 0.9);
+      this.grupo.rotation.set(vuelta, 0, 0);
+      this.grupo.position.y = alto - alto * Math.cos(vuelta);
+      this.grupo.position.z = -alto * Math.sin(vuelta);
+    } else if (voltereta > 0) {
       const vuelta = 2 * Math.PI * smoothstep(voltereta, 0.02, 0.92);
       // Rueda sobre un hombro, no sobre la nuca.
       this.grupo.rotation.set(vuelta, 0, 0.42 * Math.sin(Math.PI * smoothstep(voltereta, 0, 0.8)));
@@ -455,8 +565,9 @@ export class Muneco {
       this.grupo.position.z = -alto * Math.sin(vuelta);
     } else this.grupo.rotation.set(vuelco * boca, 0, this.ladeo * (1 - this.aire) * (1 - corta));
     const vueltas = tajo?.cual.gira;
-    if (vueltas && voltereta === 0) this.grupo.rotation.y = 2 * Math.PI * smoothstep(tajo.tiempo, vueltas[0], vueltas[1]);
-    if (voltereta === 0) {
+    const rueda = voltereta > 0 || pirueta > 0;
+    if (vueltas && !rueda) this.grupo.rotation.y = 2 * Math.PI * smoothstep(tajo.tiempo, vueltas[0], vueltas[1]);
+    if (!rueda) {
       this.grupo.position.y = TENDIDO * (1 - Math.cos(vuelco));
       this.grupo.position.z = -alto * Math.sin(vuelco) * boca;
     }
@@ -464,22 +575,42 @@ export class Muneco {
     const { conEspada } = this;
     // Brazos: el izquierdo bracea con la pierna contraria; el derecho lleva la espada atrás al correr.
     const [izquierdo, derecho] = this.brazos;
-    const libre = mezclar(mezclar([0.06, 0.15, -0.32], [-0.3 - 0.03 * mece, 0.42, -0.95 + 0.05 * mece], listo), [lerp(0.4, 0.95, c) * vaiven + 0.1 * c, 0.14, lerp(-0.35, -1.55, c)], marcha * (1 - 0.6 * listo * (1 - c)));
+    // Con la espada por delante, la izquierda va atrás de contrapeso; agachado, las dos por delante, tanteando.
+    const reposo = mezclar(mezclar([0.06 + 0.3 * sacando, 0.15, -0.32], [-0.3 - 0.03 * mece, 0.42, -0.95 + 0.05 * mece], listo), [0.12 + 0.03 * mece, 0.52, -1.25], alFrente);
+    // Cuelgan algo por delante del cuerpo y se mecen poco.
+    const mecido = ({ brazo }: Andar) => [-0.04 - inclina - 1.7 * brazo[0], 0.2, -0.3 - 1.2 * brazo[1]];
+    const colgado = deVerdad * (1 - listo) * (1 - sigilo);
+    // Corriendo, codos en ángulo recto; con la espada delante bracea menos y más abierto, para no darle a la empuñadura.
+    const lanza = ({ adelante, codo, abre }: typeof carrera) => [0.4 - (adelante + 0.5) * (1 - 0.35 * alFrente) - inclina, 0.7 * abre + 0.2 * alFrente, -codo - 0.1];
+    const andando = mezclar(mezclar([lerp(0.4, 0.95, c) * vaiven + 0.1 * c, 0.14, lerp(-0.35, -1.55, c)], mecido(izquierda), colgado), lanza(carrera), corre);
+    const libre = mezclar(mezclar(reposo, andando, marcha * (1 - 0.6 * listo * (1 - c))), [-0.7 + 0.12 * vaiven * marcha, 0.3, -1.2], sigilo * (1 - c));
     const armado = mezclar(mezclar([0.02, -0.2, -0.35], [0.5 + 0.02 * mece, -0.42, -0.62], listo), [lerp(-0.25, -0.22, c) * vaiven + 0.55 * c, lerp(-0.2, -0.38, c), lerp(-0.4, -0.5, c)], marcha * (1 - 0.6 * listo * (1 - c)));
+    // La derecha, sin la espada, bracea como la otra.
+    const enMano = smoothstep(sacada, 0.4, 0.9);
+    const suya = reflejar(libre, vaiven, c, marcha * (1 - sigilo * (1 - c)));
+    suya[0] -= 0.24 * vaiven * marcha * sigilo * (1 - c);
+    if (corre > 0) {
+      const [x, z, e] = lanza(carreraDerecha);
+      mezclar(suya, [x, -z, e], corre * marcha).forEach((v, k) => (suya[k] = v));
+    }
+    if (colgado > 0) {
+      const [x, z, e] = mecido(derecha);
+      mezclar(suya, [x, -z, e], colgado * marcha).forEach((v, k) => (suya[k] = v));
+    }
     const flojo = volando ? [-1.0 * -boca, 0.7, -0.4] : [0, 1.15, boca < 0 ? -0.3 : 0];
-    const suelto = mezclar(mezclar(mezclar(mezclar(libre, [-0.75, 0.75, -0.55], frena), [0.25, 0.5, -1.3], reune * 0.6), mezclar(mezclar([-1.7, 0.35, -0.75], [-0.75, 1.2, -0.45], cae), [-0.85, 0.7, -0.35], this.atras), this.aire), [-0.3 + this.giros[1] * 0.95, 0.62 + 0.25 * Math.max(0, tronco), -1.05 + 0.35 * tronco], corta);
+    const suelto = mezclar(mezclar(mezclar(mezclar(libre, [-0.75, 0.75, -0.55], frena), [0.25, 0.5, -1.3], reune * 0.6), mezclar(mezclar(prota ? (this.delantera ? [-1.35, 0.7, -0.6] : [-0.6, 0.95, -0.95]) : [-1.7, 0.35, -0.75], prota ? [-0.6, 0.95, -0.7] : [-0.75, 1.2, -0.45], cae), [-0.85, 0.7, -0.35], this.atras), this.aire), [-0.3 + this.giros[1] * 0.95, 0.62 + 0.25 * Math.max(0, tronco), -1.05 + 0.35 * tronco], corta);
     const [ix, iz, ie] = mezclar(sumar(suelto, [-0.9 * sacudida, 1.0 * sacudida, -0.6 * sacudida]), flojo, caido);
-    const normal = mezclar(mezclar(mezclar(conEspada ? armado : reflejar(libre, vaiven, c, marcha), [0.7, -0.85, -0.35], frena), [0.85, -0.6, -0.5], suelta), mezclar([0.8, -0.5, -0.45], [0.1, -1.25, -0.5], cae), this.aire);
+    const normal = mezclar(mezclar(mezclar(mezclar(suya, armado, conEspada ? enMano : 0), [0.7, -0.85, -0.35], frena), [0.85, -0.6, -0.5], suelta), mezclar(mezclar([0.8, -0.5, -0.45], prota ? [0.3, -0.85, -0.6] : [0.1, -1.25, -0.5], cae), mezclar([0.75, -0.55, -0.9], [0.3, -0.7, -0.85], cae), 1 - enMano), this.aire);
     const [dx, dz, de] = mezclar(sumar(normal, [-0.9 * sacudida, -1.0 * sacudida, -0.6 * sacudida]), [flojo[0], -flojo[1], flojo[2]], caido);
     // Entra en la voltereta alargando el brazo hacia el suelo, y luego se encoge.
-    const alarga = 1 - smoothstep(voltereta, 0.18, 0.42);
+    const alarga = voltereta > 0 ? 1 - smoothstep(voltereta, 0.18, 0.42) : 0;
     izquierdo.raiz.rotation.set(lerp(ix, lerp(-1.1, -2.3, alarga), ovillo), 0, lerp(iz + 0.015 * respira, 0.25, ovillo));
     izquierdo.medio.rotation.x = lerp(ie, lerp(-1.75, -0.35, alarga), ovillo);
     // Los hombros acompañan al brazo: suben con él, se adelantan al alargarlo y se encogen al recibir.
-    const braceo = 0.2 * vaiven * marcha * lerp(0.5, 1, c) * (1 - corta);
+    const braceo = 0.2 * vaiven * marcha * lerp(0.5, 1, c) * (1 - 0.7 * deVerdad) * (1 - 0.5 * corre) * (1 - corta);
     const encoge = 0.25 * sacudida + 0.02 * respira;
-    this.moverHombro(izquierdo, 1, encoge + 0.1 * listo * (1 - corta) + 0.12 * corta, lerp(-braceo + 0.12 * listo, -0.3 * tronco, corta));
-    this.moverHombro(derecho, -1, encoge + corta * clamp(0.75 * (my + 0.1), -0.12, 0.42), lerp(braceo - 0.12 * listo, clamp(0.75 * (mz - 0.12) + 0.3 * tronco, -0.35, 0.45), corta));
+    this.moverHombro(izquierdo, 1, encoge + 0.1 * listo * (1 - corta) + 0.12 * corta + 0.12 * sigilo, lerp(-braceo - 0.08 * chulo + 0.12 * listo, -0.3 * tronco, corta));
+    this.moverHombro(derecho, -1, encoge + corta * clamp(0.75 * (my + 0.1), -0.12, 0.42) + 0.12 * sigilo + 0.35 * sacando, lerp(braceo - 0.08 * chulo - 0.12 * listo, clamp(0.75 * (mz - 0.12) + 0.3 * tronco, -0.35, 0.45), corta));
     const magia = this.pesoMano * (1 - ovillo) * (1 - caido);
     if (magia > 0.001) this.llevarMano(izquierdo, this.sitioMano[0], this.sitioMano[1], this.sitioMano[2], magia, CODO_IZQUIERDO);
     // El escudo mira siempre al frente; caído, acompaña al brazo.
@@ -488,28 +619,52 @@ export class Muneco {
       // Con la magia enseña la palma: la muñeca se echa atrás.
       const caida = listo * (1 - corta) * (1 - c) * firme;
       const palma = magia * (1 - this.agarra);
-      izquierdo.punta.rotation.set(lerp(lerp(-0.12, 0.42, caida), -1.05, palma), lerp(-0.85 * caida, -1.45, palma), lerp(0.1 * (1 - magia), -1, magia * this.agarra));
+      izquierdo.punta.rotation.set(lerp(lerp(-0.12 + 0.2 * chulo, 0.42, caida), -1.05, palma), lerp(-0.85 * caida - 0.9 * chulo, -1.45, palma), lerp(0.1 * (1 - magia), -1, magia * this.agarra));
     }
     const [zurda, diestra] = this.manos;
     zurda.malla.rotation.x = this.escudo?.visible ? this.quiebre(izquierdo, 1) : 0;
-    const cerrada: Gesto = c > 0.5 && marcha > 0.5 ? 'suelta' : 'relajada';
+    const cerrada: Gesto = (c > 0.5 && marcha > 0.5) || chulo > 0.4 || (prota && sigilo > 0.5) ? 'suelta' : 'relajada';
     zurda.poner(this.escudo?.visible ? 'empuna' : magia > 0.4 ? (hechizo === 1 || tajo ? 'garra' : 'abierta') : frena > 0.4 ? 'abierta' : corta > 0.5 || this.aire > 0.6 ? 'garra' : ovillo > 0.5 ? 'empuna' : cerrada, dt);
-    const lleva = this.acero?.visible;
-    diestra.poner(lleva ? 'empuna' : corta > 0.5 ? 'garra' : cerrada, dt);
-    derecho.raiz.rotation.set(lerp(dx, -0.6, ovillo), 0, lerp(dz - 0.015 * respira, -0.7, ovillo));
-    derecho.medio.rotation.x = lerp(de, -0.9, ovillo);
+    const lleva = this.acero?.visible && sacada >= SACA.agarra - 0.06;
+    diestra.poner(lleva ? 'empuna' : corta > 0.5 || sacando > 0.3 || this.aire > 0.6 ? 'garra' : cerrada, dt, lleva ? 34 : 16);
+    derecho.raiz.rotation.set(lerp(dx, lerp(-1.1, -0.6, enMano), ovillo), 0, lerp(dz - 0.015 * respira, lerp(-0.25, -0.7, enMano), ovillo));
+    derecho.medio.rotation.x = lerp(de, lerp(-1.75, -0.9, enMano), ovillo);
     if (!conEspada) {
       derecho.punta.rotation.set(0, 0, 0);
       return;
+    }
+    // En guardia, la espada por delante: apunta a la cara del otro; corriendo, algo más baja, y agachado, recogida a un lado.
+    const frente = alFrente * smoothstep(sacada, 0.7, 1) * (1 - corta) * firme * (1 - frena);
+    // La espada pesa: sigue el paso con algo de retraso.
+    const tarde = Math.cos(2 * Math.PI * (this.fase - 0.08));
+    const boteTarde = Math.cos(4 * Math.PI * (this.fase - 0.08 - apoyo / 2));
+    const [fx, fy, fz, bajaFrente, abreFrente] = mezclar(mezclar([0.07 + 0.035 * tarde * marcha, -0.29 + 0.008 * mece + 0.03 * boteTarde * marcha, 0.36, -0.52 + 0.075 * boteTarde * marcha, 0.1 + 0.07 * tarde * marcha], [-0.05 + 0.03 * vaiven, -0.24 + 0.035 * bote, 0.37 + 0.07 * vaiven, -0.3 + 0.08 * bote, 0.32], c), [-0.2, -0.24 + 0.02 * bote * marcha, 0.16 + 0.05 * vaiven * marcha, 0.02 + 0.05 * bote * marcha, -0.04], sigilo * (1 - c));
+    if (frente > 0.001) this.llevarMano(derecho, fx, fy, fz, frente);
+    if (sacando > 0.001) {
+      const [sx, sy, sz] = posturaEn(porte === 'espalda' && sacada < SACA.agarra - 0.02 ? GESTO_SOLTAR : GESTO_SACAR, sacada);
+      this.llevarMano(derecho, sx, sy, sz, sacando, this.haciaCodo.copy(CODO).lerp(CODO_SACAR, smoothstep(sacada, 0.22, 0.4) * (1 - smoothstep(sacada, 0.7, 0.95))));
     }
     if (corta > 0.001) this.llevarMano(derecho, mx, my, mz, corta);
 
     // La hoja apunta a donde se le dice, sin que la arrastre el vaivén del brazo.
     const [baja, abre] = mezclar(mezclar([0.62, -0.3], [0.5, -0.45], marcha), mezclar([0.2, -2.45], [0.15, -2.1], this.aire), Math.max(c, this.aire));
     // Tendido, la hoja descansa a lo largo del cuerpo; en la voltereta va de lado y no gira con él.
-    const [bajaYa, abreYa] = mezclar(mezclar([lerp(baja - this.agachado * 1.6, hojaBaja, corta), lerp(abre, hojaAbre, corta)], [1.5, -0.3], caido), [0.05, -1.6], ovillo);
+    const [bajaYa, abreYa] = mezclar(mezclar([lerp(lerp(baja - this.agachado * 1.6, bajaFrente, frente), hojaBaja, corta), lerp(lerp(abre, abreFrente, frente), hojaAbre, corta)], [1.5, -0.3], caido), [0.05, -1.6], ovillo);
     this.orientarMano(derecho, bajaYa, abreYa, this.filo * corta, voltereta > 0);
-    this.empunar(derecho, diestra);
+    if (sacando > 0.001 && sacada > 0.35) {
+      this.giroHombro.copy(derecho.punta.quaternion);
+      let k = 0;
+      while (k < HOJA_SACAR.length - 2 && HOJA_SACAR[k + 1][0] < sacada) k++;
+      const [a, b] = [HOJA_SACAR[k], HOJA_SACAR[k + 1]];
+      this.orientarMano(derecho, b[1], b[2], b[3], false);
+      this.giroClavicula.copy(derecho.punta.quaternion);
+      this.orientarMano(derecho, a[1], a[2], a[3], false);
+      derecho.punta.quaternion.slerp(this.giroClavicula, smoothstep(sacada, a[0], b[0])).slerp(this.giroHombro, 1 - sacando);
+    }
+    const floja = 1 - smoothstep(sacada, 0.28, 0.4);
+    if (floja > 0) derecho.punta.quaternion.slerp(this.giroMano.setFromEuler(this.vueltaPierna.set(-0.12 + 0.2 * chulo, 0.9 * chulo, -0.1, 'XYZ')), floja);
+    this.empunar(derecho, diestra, 1 - floja);
+    if (this.funda > 0.001) this.enfundar(derecho.punta);
   }
 
   private readonly vueltaPierna = new THREE.Euler();
@@ -519,10 +674,38 @@ export class Muneco {
   }
 
   /** La espada manda en la mano, pero la muñeca no se dobla más de la cuenta: lo que falta lo gira la empuñadura dentro del puño. */
-  private empunar({ punta }: Miembro, mano: Mano) {
-    const dobla = this.acero!.visible ? clamp(this.quiebre({ punta }, 0.7), -0.95, 0.95) : 0;
+  private empunar({ punta }: Miembro, mano: Mano, agarra: number) {
+    const dobla = this.acero!.visible ? clamp(this.quiebre({ punta }, 0.7), -0.95, 0.95) * agarra : 0;
+    this.acero!.quaternion.identity();
     mano.malla.rotation.x = dobla;
     this.acero!.position.set(PUNO.palma, PUNO.baja * Math.cos(dobla), PUNO.baja * Math.sin(dobla));
+  }
+
+  /** Lleva la espada a su sitio en la espalda, aunque cuelgue de la mano. */
+  private enfundar(punta: THREE.Group) {
+    punta.updateWorldMatrix(true, false);
+    this.enEspalda.updateWorldMatrix(true, false);
+    this.aDestino.copy(punta.matrixWorld).invert().multiply(this.enEspalda.matrixWorld).decompose(this.sitio, this.giroHombro, this.escala);
+    this.acero!.position.lerp(this.sitio, this.funda);
+    this.acero!.quaternion.slerp(this.giroHombro, this.funda);
+  }
+
+  private readonly escala = new THREE.Vector3();
+  private readonly haciaCodo = new THREE.Vector3();
+
+  /** La correa que sujeta la espada a la espalda, en bandolera. */
+  ponerCorrea() {
+    this.sacada = 0;
+    this.funda = 1;
+    const cuero = new THREE.MeshStandardMaterial({ color: 0x2a1d16, roughness: 0.75 });
+    const puntos = [[-0.1, 0.292, 0.02], [-0.045, 0.21, 0.108], [0.05, 0.08, 0.124], [0.148, -0.03, 0.06], [0.162, -0.05, -0.01], [0.13, -0.02, -0.075], [0.04, 0.09, -0.12], [-0.055, 0.21, -0.108]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    this.poner(this.pecho, new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(puntos, true), 48, 0.013, 6, true), cuero), 0, 0, 0);
+    // El mango asoma por encima del hombro derecho y la punta queda junto a la cadera izquierda, con la hoja plana contra la espalda.
+    this.enEspalda.position.set(-0.19, 0.36, -0.15);
+    const hacia = new THREE.Vector3(0.42, -0.85, 0.02).normalize();
+    const plano = new THREE.Vector3(0, 0, 1).addScaledVector(hacia, -hacia.z).normalize();
+    this.enEspalda.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(plano, new THREE.Vector3().crossVectors(hacia, plano), hacia));
+    this.pecho.add(this.enEspalda);
   }
 
   /** Cuánto hay que girar la mano para que siga la línea del antebrazo: del todo (1) o en parte. */

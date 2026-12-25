@@ -6,9 +6,11 @@ import { leerAgachar, leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimi
 import { Muneco, pasos } from './muneco';
 import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, PATADAS, RAFAGA, REMATA, REMATE, TAJOS, type Tajo } from './tajos';
 
+/** Andando: en guardia, y paseando sin peligro. */
 const ANDAR = 2;
+const PASEO = 1.5;
 /** Agachado: lo que anda, lo que dobla las piernas, y lo que hay que mantener la carrera para que se levante. */
-const AGACHADO = { paso: 1.7, baja: 0.42, corre: 0.6 };
+const AGACHADO = { paso: 1.7, baja: 0.3, corre: 0.6 };
 /** A cuántos metros se le oye andar de pie, correr, dar tajos y usar la magia. */
 export const RUIDO = { andar: 2.2, correr: 8, tajo: 9, magia: 10, fuego: 14 };
 const CORRER = 8;
@@ -50,8 +52,10 @@ const SOBREVUELO = 0.9;
 
 /** Bola de fuego: segundos hasta cargarla del todo, lo que dura el gesto y en qué momento sale de la mano. */
 const FUEGO = { carga: 0.9, gesto: 0.32, sale: 0.07, alcance: 24 };
-/** Está en guardia si hay alguien a estos metros, y estos segundos después de un tajo. */
-const GUARDIA = { metros: 9, dura: 4 };
+/** Saca la espada si hay alguien a estos metros, o a estos si ya sabe de él; y la guarda tras estos segundos sin peligro. */
+const PELIGRO = { metros: 9, sabe: 18, calma: 2.5 };
+/** Segundo salto, en el aire: impulso, lo que dura la vuelta, y desde qué parte puede atacar. Casi en el suelo ya no sale: cuenta como el salto siguiente. */
+const DOBLE = { salto: 7.4, dura: 0.44, ataca: 0.6, cerca: 0.6 };
 /** La mano izquierda al cargar y al lanzar: x, y, z desde el hombro, y giro del tronco. */
 const MANO = { carga: [0.3, 0.02, 0.06, 0.4], lanza: [-0.1, 0.06, 0.52, -0.45] } as const;
 
@@ -91,6 +95,7 @@ export class Jugador implements Luchador {
   /** Avisan de que ha dado contra el suelo (con qué velocidad) y de que esquiva. */
   alCaer?: (fuerza: number) => void;
   alEsquivar?: () => void;
+  alDobleSalto?: () => void;
   /** Se teletransporta: al salir y al llegar. */
   alSalir?: () => void;
   alLlegar?: () => void;
@@ -107,6 +112,12 @@ export class Jugador implements Luchador {
   agachado = false;
   private encogido = 0;
   private corriendo = 0;
+  /** Lleva la espada en la mano, y cuánto hace que no hay peligro. */
+  private armado = false;
+  private enCalma = Infinity;
+  /** Ya ha gastado el segundo salto, y cuánto lleva de la vuelta. */
+  private doblado = false;
+  private pirueta = Infinity;
   /** Velocidad vertical; positiva hacia arriba. */
   subida = 0;
   private readonly muneco = new Muneco(0xb03a2e, true);
@@ -144,6 +155,7 @@ export class Jugador implements Luchador {
     private readonly enemigos: readonly Luchador[] = [],
   ) {
     this.modelo.add(this.muneco.grupo);
+    this.muneco.ponerCorrea();
     this.grupo.add(this.modelo);
   }
 
@@ -247,7 +259,8 @@ export class Jugador implements Luchador {
     this.vida = VIDA;
     this.subida = this.tumbado = 0;
     this.enSuelo = true;
-    this.agachado = false;
+    this.agachado = this.armado = this.doblado = false;
+    this.enCalma = this.pirueta = Infinity;
     this.respiro = 1;
     this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = Infinity;
     this.recarga = 0;
@@ -481,7 +494,7 @@ export class Jugador implements Luchador {
     for (const toque of tajo?.toques ?? []) if (this.tiempo >= toque && this.tiempo - dt < toque) this.ataques++;
     this.desdeLanzar = leerLanzar() ? 0 : this.desdeLanzar + dt;
     if (this.enSuelo) this.aereos = 0;
-    const libre = this.estado === 'libre';
+    const libre = this.estado === 'libre' && this.pirueta >= DOBLE.dura * DOBLE.ataca;
     const pide = this.desdeAtaque <= MARGEN_ATAQUE && libre;
     this.rematable = libre && this.enSuelo && !tajo ? this.buscarEspalda() : undefined;
     if (tajo === REMATE) return this.rematar(dt);
@@ -616,7 +629,7 @@ export class Jugador implements Luchador {
     this.pedida
       .set(lado * cos - frente * sen, 0, -lado * sen - frente * cos)
       .clampLength(0, 1)
-      .multiplyScalar(this.agachado ? AGACHADO.paso : deprisa ? CORRER : ANDAR);
+      .multiplyScalar(this.agachado ? AGACHADO.paso : deprisa ? CORRER : this.armado ? ANDAR : PASEO);
     this.corriendo = deprisa && this.pedida.lengthSq() > 0 ? this.corriendo + dt : 0;
     this.seguirEstado(dt);
     // Mientras lanza el fuego, casi se para.
@@ -651,6 +664,17 @@ export class Jugador implements Luchador {
       this.sinSuelo = this.desdePulsacion = Infinity;
     }
 
+    this.pirueta += dt;
+    if (this.enSuelo || this.estado !== 'libre') this.pirueta = Infinity;
+    if (this.enSuelo) this.doblado = false;
+    else if (libre && !tajo && !this.doblado && this.desdePulsacion === 0 && this.sinSuelo > MARGEN_BORDE && (this.subida > -5 || this.grupo.position.y - alturaSuelo(this.bloques, this.grupo.position) > DOBLE.cerca)) {
+      this.doblado = true;
+      this.subida = DOBLE.salto;
+      this.pirueta = this.aereos = 0;
+      this.desdePulsacion = Infinity;
+      this.alDobleSalto?.();
+    }
+
     const posicion = this.grupo.position;
     const [x, y, z] = posicion.toArray();
     desplazar(this.bloques, posicion, this.velocidad.x * dt, this.velocidad.z * dt, RADIO);
@@ -676,6 +700,9 @@ export class Jugador implements Luchador {
     // Empujado hacia atrás, los pasos van hacia atrás.
     const avance = this.velocidad.x * Math.sin(this.grupo.rotation.y) + this.velocidad.z * Math.cos(this.grupo.rotation.y);
     const derribado = this.estado === 'vuelo' || this.estado === 'suelo';
+    this.enCalma = this.tajo || this.hayPeligro() ? 0 : this.enCalma + dt;
+    // En pleno salto no la guarda: espera a pisar.
+    this.armado = this.enCalma < PELIGRO.calma || (this.armado && !this.enSuelo);
     this.muneco.animar(dt, {
       ...(derribado ? { rapidez: 0 } : this.estado === 'herido' ? { rapidez: avance } : cara && libre && !this.tajo ? pasos(this.velocidad.x, this.velocidad.z, this.grupo.rotation.y) : { rapidez: this.velocidad.length() }),
       enSuelo: this.enSuelo || derribado,
@@ -687,7 +714,10 @@ export class Jugador implements Luchador {
       agachar: this.encogido + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
       volando: this.estado === 'vuelo',
       mano: lanza ? MANO.lanza : this.carga > 0 ? MANO.carga : undefined,
-      guardia: libre && this.enSuelo && (this.desdeTajo < GUARDIA.dura || this.hayCerca()) ? 1 : 0,
+      guardia: libre && this.enSuelo && this.armado ? 1 : 0,
+      porte: this.armado ? 'mano' : 'espalda',
+      sigilo: this.enSuelo ? this.encogido / AGACHADO.baja : 0,
+      pirueta: this.pirueta < DOBLE.dura ? Math.max(0.001, this.pirueta / DOBLE.dura) : 0,
       brinca: this.estado === 'esquiva' && this.brinco,
       hechizo: lanza ? 2 : this.carga > 0 ? 1 : 0,
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
@@ -702,9 +732,10 @@ export class Jugador implements Luchador {
     this.encogido = THREE.MathUtils.damp(this.encogido, this.agachado ? AGACHADO.baja : 0, 14, dt);
   }
 
-  private hayCerca() {
+  /** Hay alguien cerca, o lo buscan sabiendo dónde está. */
+  private hayPeligro() {
     const { x, z } = this.grupo.position;
-    return this.enemigos.some((e) => e.golpeable && Math.hypot(e.grupo.position.x - x, e.grupo.position.z - z) < GUARDIA.metros);
+    return this.enemigos.some((e) => e.vida > 0 && Math.hypot(e.grupo.position.x - x, e.grupo.position.z - z) < (e.sabe ? PELIGRO.sabe : PELIGRO.metros));
   }
 
   /** Rumbo hacia el enemigo fijado, si toca andar mirándolo: corriendo se mira hacia donde se corre. */

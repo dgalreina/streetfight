@@ -7,7 +7,7 @@ const { damp } = THREE.MathUtils;
  * hacia delante, cuánto se cruza sobre la palma y cuánto se doblan sus dos últimos tramos. En radianes.
  */
 export const GESTOS = {
-  relajada: [0.22, 0.38, 0.32, 0.48, 0.42, 0.56, 0.52, 0.62, 0.05, 0.5, 0.25, 0.1, 0.15],
+  relajada: [0.3, 0.5, 0.42, 0.62, 0.54, 0.72, 0.66, 0.8, 0.05, 0.5, 0.25, 0.1, 0.15],
   empuna: [1.0, 1.35, 1.12, 1.4, 1.18, 1.42, 1.22, 1.45, 0, 0.28, 0.86, -0.1, -1.15],
   abierta: [-0.05, 0.12, 0.0, 0.16, 0.02, 0.18, 0.05, 0.2, 0.17, 0.85, 0.1, -0.05, -0.1],
   garra: [0.1, 0.75, 0.16, 0.8, 0.2, 0.82, 0.24, 0.85, 0.16, 0.75, 0.55, 0.2, 0.3],

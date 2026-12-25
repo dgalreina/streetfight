@@ -11,6 +11,10 @@ levanta. Vienen por oleadas cada vez más difíciles, con récord guardado. El e
 y ataca; el jugador tiene vida, voltereta para esquivar y vuelve a empezar si cae. En pantalla
 táctil solo se anda desde el círculo de abajo a la izquierda; el resto gira la cámara.
 Las posturas se calculan por código en src/muneco.ts (los pies se apoyan sin patinar): clavículas que siguen al brazo, la cadera se adelanta al pecho en los tajos (EMPUJA), y `guardia`, la postura de pelear.
+El protagonista (lo pidió el 25-12-2026) lleva la espada a la espalda si no hay peligro (PELIGRO, en jugador.ts) y si lo hay la saca (`porte`, `sacada`, GESTO_SACAR) y la lleva por delante: de cada modo hay andar, correr, sigilo y salto. Tiene doble salto (DOBLE, `pirueta`). Sin peligro pasea más lento (PASEO). Andar, correr y sigilo salen de personas reales (andares.ts: 100STYLE Dataset, CC BY 4.0, y ACCAD de Ohio State, CC BY 3.0; hay que citarlos) con la postura de Dante; al andar, hombros quietos,
+brazos separados, pecho por delante. La chulería es calma, no vaivén de hombros (lo pidió el 25-12-2026). Para otras animaciones, mirar antes referencias reales y de Devil May Cry o Final Fantasy XVI.
+El agente .claude/agents/revisor-animaciones.md puntúa las animaciones a partir de láminas de fotogramas: se le pasa cuando el usuario lo pida.
+Vamos animación por animación, solo con el protagonista. Lo siguiente, su combo: tajo a la derecha, a la izquierda, pincho, patada, y clavar la espada en el suelo para girar sobre ella con una patada.
 Las manos, con dedos, están en manos.ts: cada una es una sola pieza (por el móvil) y sus gestos, GESTOS. Los enemigos se mueven todos igual a propósito: sus gestos propios, cuando se definan los personajes (lo pidió el 25-12-2026).
 Al frenar en carrera clava un pie (`frena`), y al arrancar se inclina; el salto tiene subida, `cima` y bajada; `hechizo` y `brinca` son la magia y el brinco atrás.
 Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; combate.ts sigue la

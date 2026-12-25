@@ -29,6 +29,8 @@ export interface Golpe {
 export interface Luchador {
   readonly grupo: THREE.Group;
   readonly vida: number;
+  /** Sabe dónde está el jugador. */
+  readonly sabe?: boolean;
   /** Por cuánto se multiplica el daño que hace. */
   readonly fuerza?: number;
   /** Se le puede dar ahora mismo. */
@@ -225,6 +227,7 @@ export class Combate {
       this.premiar(quien);
     };
     jugador.alCaer = sonido.caida;
+    jugador.alDobleSalto = sonido.esquiva;
     jugador.alEsquivar = () => {
       sonido.esquiva();
       if (this.lento > 0 || !(disparos.amenaza(jugador.grupo.position, PERFECTA.disparo) || enemigos.some((e) => e.amenaza(jugador.grupo.position, PERFECTA.distancia)))) return;
