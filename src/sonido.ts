@@ -8,6 +8,11 @@ let eco: AudioNode;
 function despertar(gesto: Event) {
   // Poner el dedo no cuenta como toque hasta que se levanta: encenderlo ahí lo deja mudo en el iPhone.
   if (gesto instanceof PointerEvent && gesto.type === 'pointerdown' && gesto.pointerType !== 'mouse') return;
+  encender();
+}
+
+/** Solo suena si el navegador lo da por bueno: ha tenido que haber antes un toque, una tecla o un botón. */
+export function encender() {
   if (!audio) {
     audio = new AudioContext();
     tope = audio.createDynamicsCompressor();

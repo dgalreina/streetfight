@@ -8,12 +8,13 @@ import { Cuadrilla } from './cuadrilla';
 import { Estilo } from './estilo';
 import { Fijado } from './fijar';
 import * as sonido from './sonido';
-import { iniciarEntrada, leerFijar, leerToque } from './entrada';
+import { iniciarEntrada, leerFijar, leerPalancas, leerToque } from './entrada';
 import { crearEscena } from './escena';
 import { Fuego } from './fuego';
 import { Jugador } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
+import { BOTON } from './palancas';
 import { Portada } from './portada';
 import { bloques } from './obstaculos';
 
@@ -101,6 +102,16 @@ const ajustes = new Ajustes();
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   reloj.update();
+  // Tope para que una pausa larga (pestaña oculta) no provoque un salto.
+  const dt = Math.min(reloj.getDelta(), 0.1);
+  const apretados = leerPalancas(dt, !portada.abierta && !ajustes.abierto && !jugador.vencido);
+  if (apretados.length > 0) {
+    if (portada.abierta) portada.pulsar();
+    else if (ajustes.abierto) {
+      if (apretados.includes(BOTON.options) || apretados.includes(BOTON.circulo)) ajustes.cerrar();
+    } else if (apretados.includes(BOTON.options)) ajustes.abrir();
+    else marcador.seguir();
+  }
   if (portada.abierta) {
     cuadrilla.piques.preparar();
     camara.actualizar(jugador.grupo.position, 0);
@@ -108,8 +119,6 @@ renderer.setAnimationLoop(() => {
     marcador.actualizar();
   }
   if (ajustes.abierto || portada.abierta) return void renderer.render(escena, camara.camara);
-  // Tope para que una pausa larga (pestaña oculta) no provoque un salto.
-  const dt = Math.min(reloj.getDelta(), 0.1);
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
   const paso = Math.max(0, dt - combate.pausa);
   combate.pausa = Math.max(0, combate.pausa - dt);

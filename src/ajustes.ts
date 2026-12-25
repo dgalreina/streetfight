@@ -47,14 +47,14 @@ export class Ajustes {
     return this.fondo.classList.contains('visible');
   }
 
-  private abrir() {
+  abrir() {
     this.pintar();
     this.fondo.classList.add('visible');
     // Puede llegar alguna respuesta que estuviera en camino.
     this.reloj = window.setInterval(() => this.pintar(), 1000);
   }
 
-  private cerrar() {
+  cerrar() {
     this.fondo.classList.remove('visible');
     clearInterval(this.reloj);
   }

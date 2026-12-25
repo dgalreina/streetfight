@@ -2,28 +2,49 @@
  * «Toca para empezar»: el iPhone solo deja sonar algo tras un toque limpio, y arrastrar el joystick no se lo parece. Sale al abrir y al
  * volver al juego si el móvil ha cortado el sonido. Mientras está, el juego se para.
  */
-import { despierto } from './sonido';
+import { despierto, encender } from './sonido';
+
+/** Lo que se espera a que se encienda el sonido con el mando, en milisegundos. */
+const ESPERA = 350;
+const COMO = matchMedia('(any-pointer: coarse)').matches ? 'Toca' : 'Pulsa cualquier botón';
 
 export class Portada {
   private readonly fondo = document.createElement('div');
   private readonly rotulo = document.createElement('strong');
+  private esperando = false;
+  private mudo = false;
 
   /** `alEmpezar` se llama al quitarla la primera vez. */
   constructor(private alEmpezar?: () => void) {
     this.fondo.className = 'final portada';
     this.fondo.append(this.rotulo);
     document.body.append(this.fondo);
-    this.poner('Toca para empezar');
+    this.poner(`${COMO} para empezar`);
     // Al levantar el dedo, no al ponerlo: es entonces cuando se enciende el sonido.
     this.fondo.addEventListener('pointerup', () => this.quitar());
     window.addEventListener('keydown', () => this.quitar());
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && !despierto()) this.poner('Toca para seguir');
+      if (!document.hidden && !despierto()) this.poner(`${COMO} para seguir`);
     });
   }
 
   get abierta() {
     return this.fondo.classList.contains('visible');
+  }
+
+  /** Con el mando de consola: no todos los navegadores lo dan por toque. Si sigue mudo, se avisa una vez y luego se deja jugar. */
+  pulsar() {
+    encender();
+    if (despierto() || this.mudo) return this.quitar();
+    if (this.esperando) return;
+    this.esperando = true;
+    setTimeout(() => {
+      this.esperando = false;
+      if (!this.abierta) return;
+      if (despierto()) return this.quitar();
+      this.mudo = true;
+      this.poner('Para que suene, toca la pantalla o haz clic');
+    }, ESPERA);
   }
 
   private poner(texto: string) {
@@ -33,6 +54,7 @@ export class Portada {
 
   private quitar() {
     this.fondo.classList.remove('visible');
+    this.mudo = false;
     this.alEmpezar?.();
     this.alEmpezar = undefined;
   }

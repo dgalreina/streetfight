@@ -1,10 +1,16 @@
 import { Joystick } from './joystick';
+import { BOTON, Palancas } from './palancas';
 
-// Teclado, ratón y pantalla táctil. El resto del juego solo lee el estado.
+// Teclado, ratón, pantalla táctil y mando de consola. El resto del juego solo lee el estado.
 const PIXELES_POR_PASO_DE_ZOOM = 30;
 
 const teclas = new Set<string>();
 const joystick = new Joystick();
+const palancas = new Palancas();
+/** Lo que gira la cámara con la palanca a fondo, en píxeles de arrastre por segundo. */
+const GIRO_PALANCA = { x: 560, y: 340 };
+let palancaX = 0;
+let cambio = 0;
 /** Punteros que están moviendo la cámara (ratón o dedos), con su última posición. */
 const arrastres = new Map<number, { x: number; y: number; recorrido: number; boton: number; desde: number }>();
 /** Lo que se puede mover el ratón, en píxeles, para que siga siendo un clic y no un giro de cámara. */
@@ -212,12 +218,44 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   );
 }
 
+/**
+ * Lee el mando de consola; hay que llamarlo en cada fotograma. Si no se está jugando (portada, ajustes, final), sus botones no
+ * llegan al juego: devuelve los recién apretados para que decida quien esté en pantalla.
+ */
+export function leerPalancas(dt: number, jugando: boolean) {
+  const { nuevos, sueltos } = palancas.sondear();
+  if (!jugando) {
+    if (sueltos.includes(BOTON.cuadrado)) dejar();
+    if (sueltos.includes(BOTON.triangulo)) magiaDesde = undefined;
+    return nuevos;
+  }
+  palancaX += palancas.miraX * GIRO_PALANCA.x * dt;
+  giroY += palancas.miraY * GIRO_PALANCA.y * dt;
+  cambio ||= palancas.cambio;
+  for (const boton of nuevos) {
+    if (boton === BOTON.equis) salto = true;
+    if (boton === BOTON.circulo) esquiva = true;
+    if (boton === BOTON.r1) fijar = true;
+    if (boton === BOTON.triangulo) pulsarMagia();
+    if (boton === BOTON.cuadrado) {
+      ataque = true;
+      mantener();
+    }
+  }
+  if (sueltos.includes(BOTON.cuadrado)) dejar();
+  if (sueltos.includes(BOTON.triangulo)) soltarMagia();
+  return nuevos;
+}
+
+/** Hace vibrar el mando, si se está usando. */
+export const vibrarMando = (fuerza: number, dura: number) => palancas.vibrar(Math.min(1, fuerza), dura);
+
 /** Dirección pedida: `lado` positivo es derecha y `frente` positivo es adelante. */
 export function leerMovimiento() {
   return {
-    lado: pulsada('KeyD', 'ArrowRight') - pulsada('KeyA', 'ArrowLeft') + joystick.lado,
-    frente: pulsada('KeyW', 'ArrowUp') - pulsada('KeyS', 'ArrowDown') + joystick.frente,
-    deprisa: pulsada('ShiftLeft', 'ShiftRight') === 1 || joystick.aTope,
+    lado: pulsada('KeyD', 'ArrowRight') - pulsada('KeyA', 'ArrowLeft') + joystick.lado + palancas.lado,
+    frente: pulsada('KeyW', 'ArrowUp') - pulsada('KeyS', 'ArrowDown') + joystick.frente + palancas.frente,
+    deprisa: pulsada('ShiftLeft', 'ShiftRight') === 1 || joystick.aTope || palancas.aTope,
   };
 }
 
@@ -271,9 +309,9 @@ export function leerEsquiva() {
   return pedido;
 }
 
-/** Giro y zoom acumulados desde la última lectura. */
+/** Giro y zoom acumulados desde la última lectura. El giro lateral de la palanca va aparte: con un enemigo fijado, lo que vale es `cambio`. */
 export function leerCamara() {
-  const lectura = { giroX, giroY, zoom };
-  giroX = giroY = zoom = 0;
+  const lectura = { giroX, giroY, zoom, palancaX, cambio };
+  giroX = giroY = zoom = palancaX = cambio = 0;
   return lectura;
 }

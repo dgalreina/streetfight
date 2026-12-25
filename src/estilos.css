@@ -526,3 +526,8 @@ canvas {
     grid-row: 1 / span 3;
   }
 }
+
+/* Con un mando de consola sobran los botones de la pantalla. */
+.con-mando > :is(.boton, .joystick) {
+  display: none;
+}

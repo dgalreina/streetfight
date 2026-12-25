@@ -89,6 +89,7 @@ export class CamaraOrbital {
     const gesto = leerCamara();
     const { clamp, damp } = THREE.MathUtils;
     if (fijado) {
+      if (gesto.cambio !== 0) this.alCambiar?.(gesto.cambio);
       this.arrastre = damp(this.arrastre + gesto.giroX, 0, 3, dt);
       if (Math.abs(this.arrastre) > CAMBIO) {
         this.alCambiar?.(Math.sign(this.arrastre));
@@ -102,7 +103,7 @@ export class CamaraOrbital {
       this.inclinacion = damp(this.inclinacion, Math.max(this.inclinacion, INCLINACION_FIJADA), 4, dt);
     } else {
       this.arrastre = 0;
-      this.giro -= gesto.giroX * SENSIBILIDAD;
+      this.giro -= (gesto.giroX + gesto.palancaX) * SENSIBILIDAD;
     }
     this.inclinacion = clamp(
       this.inclinacion + gesto.giroY * SENSIBILIDAD,

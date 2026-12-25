@@ -69,13 +69,15 @@ export class Marcador {
     private readonly jugador: Jugador,
     private readonly cuadrilla: Cuadrilla,
     private readonly estilo: Estilo,
-    alSeguir: () => void,
+    private readonly alSeguir: () => void,
   ) {
-    const seguir = () => {
-      if (this.terminado && performance.now() - this.desde > CALMA) alSeguir();
-    };
-    this.final.addEventListener('pointerdown', seguir);
-    window.addEventListener('keydown', (e) => !e.repeat && seguir());
+    this.final.addEventListener('pointerdown', () => this.seguir());
+    window.addEventListener('keydown', (e) => !e.repeat && this.seguir());
+  }
+
+  /** Vuelve a empezar, si se ha caído. */
+  seguir() {
+    if (this.terminado && performance.now() - this.desde > CALMA) this.alSeguir();
   }
 
   /** Rótulo que aparece un momento en el centro. */
@@ -144,6 +146,6 @@ export class Marcador {
     this.final.innerHTML = `<strong>Has caído</strong>
       <p>Oleada ${oleada} · ${numero(puntos)} puntos${mejor > 0 ? ` · mejor nota ${NOTAS[mejor].letra}` : ''}</p>
       <p class="${superado ? 'superado' : ''}">${superado ? '¡Nuevo récord!' : `Récord: ${numero(this.record.puntos)} puntos · oleada ${this.record.oleada}`}</p>
-      <span>Toca o pulsa una tecla para volver a empezar</span>`;
+      <span>Toca o pulsa cualquier botón para volver a empezar</span>`;
   }
 }

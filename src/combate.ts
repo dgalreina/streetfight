@@ -7,6 +7,7 @@ import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 import { radioOnda } from './fuego';
 import type { Suceso } from './piques';
+import { vibrarMando } from './entrada';
 import * as sonido from './sonido';
 import { DISPARO, type Tajo } from './tajos';
 
@@ -253,6 +254,7 @@ export class Combate {
   /** Le han dado al jugador. */
   private lamentar(fuerte: boolean, quien?: Enemigo) {
     sonido.herida(fuerte);
+    vibrarMando(fuerte ? 1 : 0.75, fuerte ? 380 : 220);
     this.efectos.herir();
     this.estilo.recibir();
     this.lento = 0;

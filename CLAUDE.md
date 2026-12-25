@@ -31,6 +31,7 @@ desarrollo lo sirve servidor/local.ts, con la clave de .env y el gasto en la con
 Tras cambiar servidor/ o voces/*.json hay que volver a desplegar, con permiso: cd infra && npm ci && npx cdk deploy
 En la web no hay tope de gasto: el usuario prefirió no ponerlo por ahora (25-12-2026). Si Haiku falla o tarda, mando.ts decide al azar.
 ajustes.ts, el botón pequeño que para el juego y enseña lo gastado; gasto.ts lleva la cuenta en cada aparato y tiene los precios.
+palancas.ts lee el mando de consola (PS5 y similares; rombo igual que el táctil, R1 fija, Options para) y lo hace vibrar; entrada.ts reparte sus botones.
 portada.ts, el «Toca para empezar»: el iPhone no deja sonar nada sin un toque limpio, y arrastrar el joystick no le vale.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
 turnos para atacar; tipos.ts, los tipos de enemigo (soldado, escudo, rápido y tirador) y en qué oleada sale cada uno;

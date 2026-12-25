@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { vibrarMando } from './entrada';
 import type { Enemigo } from './enemigo';
 
 /** Cuánto dura la estela, en segundos, y con cuántos trozos se dibuja. */
@@ -200,6 +201,7 @@ export class Efectos {
   }
 
   temblar(fuerza: number) {
+    vibrarMando(fuerza * 5, 70 + fuerza * 900);
     this.temblor = Math.max(this.temblor, fuerza);
   }
 
