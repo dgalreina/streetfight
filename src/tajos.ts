@@ -262,6 +262,21 @@ export const ATAQUES_ENEMIGO: readonly Tajo[] = [
   },
 ];
 
+/** El mismo tajo con otra preparación: `antes` alarga lo que tarda en empezar a cortar, y `despues`, el resto. */
+function alargar(tajo: Tajo, antes: number, despues: number, cambios: Partial<Tajo>): Tajo {
+  const corta = tajo.activo[0];
+  const t = (v: number) => (v < corta ? v * antes : corta * antes + (v - corta) * despues);
+  return { ...tajo, claves: tajo.claves.map(([cuando, ...resto]) => [t(cuando), ...resto]), activo: [t(tajo.activo[0]), t(tajo.activo[1])], impacto: t(tajo.impacto), encadena: 9, fin: t(tajo.fin), nombre: 'patrón', ...cambios };
+}
+
+/** Los del Patrón: lentos, largos y muy fuertes. */
+export const DEL_PATRON = {
+  barrido: alargar(ATAQUES_ENEMIGO[0], 1.45, 1.35, { dano: 20, empuje: 7, derriba: true, temblor: 0.12, distancia: 1.5 }),
+  reves: alargar(TAJOS[1], 7, 1.5, { dano: 18, empuje: 7, derriba: true, temblor: 0.12, distancia: 1.5, fin: 1.4 }),
+  hachazo: alargar(ATAQUES_ENEMIGO[1], 1.3, 1.25, { dano: 32, empuje: 8, temblor: 0.18, distancia: 1.5 }),
+  estocada: alargar(ESTOCADA, 9, 1.2, { dano: 26, empuje: 9, temblor: 0.14, distancia: 1.4, avanza: 5.5, fin: 1.9 }),
+} as const;
+
 /** El tirador: echa la mano atrás, con el disparo en ella, y lo suelta al llegar a `activo`. */
 export const DISPARO: Tajo = {
   nombre: 'disparo',

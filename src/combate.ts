@@ -56,6 +56,9 @@ export interface Luchador {
 /** El primer tajo a quien no sabe que estás ahí: por cuánto se multiplica, y puntos de estilo. */
 const SORPRESA = { dano: 3, puntos: 120 };
 
+/** El salto del Patrón: si se está saltando más alto que esto, no da. */
+const ESTAMPIDA = { dano: 28, empuje: 8, alto: 0.45, temblor: 0.3 };
+
 /** El remate por la espalda: puntos de estilo. */
 const REMATADO = 160;
 
@@ -68,8 +71,8 @@ const EN_EL_AIRE = { bajo: 0.35, alto: 1.3, radio: 0.4 };
 const TROZOS = 10;
 /** Vida que recupera el jugador al vencer a un enemigo. */
 const PREMIO = 4;
-/** Esquiva perfecta: a qué distancia vale (de un enemigo o de un disparo), cuánto dura la cámara lenta, y puntos de estilo que da. */
-const PERFECTA = { distancia: 3.4, disparo: 2.4, dura: 1.2, puntos: 80 };
+/** Esquiva perfecta: a qué distancia vale (de un enemigo o de un disparo), cuánto dura la cámara lenta, puntos de estilo que da y lo que le quita de guardia al Patrón. */
+const PERFECTA = { distancia: 3.4, disparo: 2.4, dura: 1.2, puntos: 80, guardia: 45 };
 /** Bola de fuego: daño sin cargar y cargada del todo, y qué parte llega a los de alrededor. Cargada, lanza hacia arriba. */
 const FUEGO = { dano: [14, 44], onda: 0.6, sube: 7.4 };
 /** Disparo devuelto a quien lo lanzó. */
@@ -143,7 +146,7 @@ class Filo {
     this.cortaba = true;
     for (const rival of this.rivales) {
       if (!rival.golpeable || this.tocados.has(rival)) continue;
-      const punto = this.tocar(rival.grupo.position, rival.enElAire ? EN_EL_AIRE : DE_PIE);
+      const punto = this.tocar(rival.grupo.position, rival.enElAire ? EN_EL_AIRE : DE_PIE, rival.grupo.scale.y);
       if (!punto) continue;
       this.tocados.add(rival);
       alTocar(rival, punto);
@@ -151,10 +154,10 @@ class Filo {
   }
 
   /** Recorre el camino de la hoja desde la imagen anterior: así no se salta a nadie aunque vaya muy rápida. */
-  private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE) {
-    const abajo = new THREE.Vector3(x, y + cuerpo.bajo, z);
-    const arriba = new THREE.Vector3(x, y + cuerpo.alto, z);
-    const radio = cuerpo.radio + (this.dueno.tajo?.pierna ? PIE : 0);
+  private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE, talla: number) {
+    const abajo = new THREE.Vector3(x, y + cuerpo.bajo * talla, z);
+    const arriba = new THREE.Vector3(x, y + cuerpo.alto * talla, z);
+    const radio = cuerpo.radio * talla + (this.dueno.tajo?.pierna ? PIE : 0);
     const [p, q, punto] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 1; i <= TROZOS; i++) {
       p.lerpVectors(this.basePrevia, this.base, i / TROZOS);
@@ -225,6 +228,7 @@ export class Combate {
     jugador.alEsquivar = () => {
       sonido.esquiva();
       if (this.lento > 0 || !(disparos.amenaza(jugador.grupo.position, PERFECTA.disparo) || enemigos.some((e) => e.amenaza(jugador.grupo.position, PERFECTA.distancia)))) return;
+      for (const e of enemigos) if (e.amenaza(jugador.grupo.position, PERFECTA.distancia)) e.desequilibrar(PERFECTA.guardia);
       this.lento = PERFECTA.dura;
       estilo.sumar(PERFECTA.puntos);
       sonido.perfecta();
@@ -288,6 +292,22 @@ export class Combate {
         this.lamentar(this.impactar(filo, rival, punto) ?? false, filo.dueno as Enemigo);
       });
     }
+  }
+
+  /** El Patrón cae del salto y revienta el suelo: da a quien tenga los pies en él y esté dentro del círculo. */
+  estampar(quien: Enemigo, sitio: THREE.Vector3, radio: number) {
+    const { position } = this.jugador.grupo;
+    const direccion = position.clone().sub(sitio).setY(0);
+    const cerca = Math.max(0, 1 - direccion.length() / 14);
+    this.efectos.impacto(sitio.clone().setY(sitio.y + 0.15), new THREE.Vector3(0, 1, 0), true);
+    this.efectos.temblar(ESTAMPIDA.temblor * cerca);
+    sonido.estampida(cerca);
+    if (direccion.length() > radio || Math.abs(position.y - sitio.y) > ESTAMPIDA.alto || !this.jugador.golpeable) return;
+    if (direccion.lengthSq() < 1e-4) direccion.set(0, 0, 1);
+    direccion.normalize();
+    this.jugador.golpear({ direccion, corte: direccion, empuje: ESTAMPIDA.empuje, dano: Math.round(ESTAMPIDA.dano * quien.fuerza), derriba: true });
+    this.pausa = 0.1;
+    this.lamentar(true, quien);
   }
 
   /** Le han dado al jugador. */

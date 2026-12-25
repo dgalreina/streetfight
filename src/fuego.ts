@@ -209,7 +209,7 @@ export class Fuego {
 export const radioOnda = (carga: number) => 0.9 + 1.7 * carga;
 
 /** Aro que se difumina hacia dentro, para la onda del estallido. */
-function aro() {
+export function aro() {
   const lienzo = document.createElement('canvas');
   lienzo.width = lienzo.height = 256;
   const c = lienzo.getContext('2d')!;

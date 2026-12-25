@@ -169,7 +169,7 @@ export class Sigilo {
       for (const e of vivos) if (!e.sabe && !e.tranquilo) this.registrar(e, !!manda);
     }
     this.ronda.avanzar(jugador, dt);
-    this.asustarse(vivos, dt);
+    this.asustarse(vivos.filter((e) => e.clase !== 'patron'), dt);
     for (const e of vivos) if (!e.sabe && !e.tranquilo && !this.corro) this.buscar(e, vivos, jugador, !!manda, dt);
     if (!this.encontrado && this.sabeAlguno) {
       this.encontrado = true;
@@ -182,7 +182,7 @@ export class Sigilo {
 
   /** Ha caído uno: si nadie más sabe del jugador, tardarán en darse cuenta. */
   caer(quien: Enemigo) {
-    const vivos = this.enemigos.filter((e) => e.vida > 0 && e !== quien);
+    const vivos = this.enemigos.filter((e) => e.vida > 0 && e !== quien && e.clase !== 'patron');
     if (!vivos.length || vivos.some((e) => e.sabe)) return false;
     this.perdidos++;
     const hablan = vivos.filter((e) => !OLFATOS[e.voz].callado);

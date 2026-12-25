@@ -19,7 +19,7 @@ const TACTICAS: Record<Tactica, string> = {
   pinza: 'uno lo entretiene de frente, hablándole y amagando, mientras otro da la vuelta en silencio y le ataca por la espalda. Buena si sois pocos o si se fija mucho en uno; peor si no para quieto.',
   muro: 'el del escudo va delante y los demás detrás, y al llegar salen por los lados. Buena si lanza fuego o ataca siempre de frente.',
 };
-const CLASES = { soldado: 'soldado', escudo: 'soldado con escudo', rapido: 'espadachín rápido y frágil', tirador: 'tirador' };
+const CLASES = { soldado: 'soldado', escudo: 'soldado con escudo', rapido: 'espadachín rápido y frágil', tirador: 'tirador', patron: 'el Patrón' };
 const CUENTA: Record<Hecho, string> = {
   esquiva: 'volteretas',
   teletransporte: 'teletransportes con magia',

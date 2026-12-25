@@ -272,6 +272,68 @@ canvas {
   background: #d8402c;
 }
 
+/* La del Patrón: arriba, en el centro, con su guardia debajo. */
+.jefe {
+  position: fixed;
+  left: 50%;
+  top: calc(14px + env(safe-area-inset-top));
+  width: min(440px, 38vw);
+  transform: translateX(-50%);
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 0.9);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+
+.jefe.visible {
+  opacity: 1;
+}
+
+.jefe > strong {
+  font: italic 800 15px/1 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.jefe > .vida {
+  --vida: inherit;
+  position: relative;
+  width: 100%;
+  height: 12px;
+  margin-top: 5px;
+  border-radius: 6px;
+}
+
+.guardia {
+  height: 5px;
+  margin: 3px 12% 0;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.55);
+  overflow: hidden;
+}
+
+.guardia > b {
+  display: block;
+  height: 100%;
+  background: #ffce5c;
+  transform-origin: left;
+  transform: scaleX(var(--guardia));
+}
+
+.jefe.roto .guardia {
+  background: #ffce5c;
+  animation: latir 0.25s ease-in-out infinite alternate;
+}
+
+/* Con el móvil de pie no cabe al lado de la vida: va debajo. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .jefe {
+    top: calc(84px + env(safe-area-inset-top));
+    width: calc(100vw - 48px);
+  }
+}
+
 /* Oleada y puntos, bajo la vida. */
 .cuenta {
   position: fixed;
@@ -577,6 +639,11 @@ canvas {
 
 .medir[aria-checked='true'] > i {
   background: radial-gradient(circle at 30px 12px, #fff 8.5px, transparent 9.5px) #c98a10;
+}
+
+.medir > span {
+  padding-right: 14px;
+  font-size: 22px;
 }
 
 .medidas {

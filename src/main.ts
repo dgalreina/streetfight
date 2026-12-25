@@ -17,6 +17,7 @@ import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
 import { Medidas } from './medidas';
 import { BOTON } from './palancas';
+import { ESTRENO } from './patron';
 import { Portada } from './portada';
 import { bloques } from './obstaculos';
 
@@ -40,18 +41,24 @@ escena.add(jugador.grupo);
 const camara = new CamaraOrbital(solidos);
 const efectos = new Efectos(escena, enemigos);
 const estilo = new Estilo();
-const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
+/** Vuelve a empezar, desde la primera oleada o desde otra. */
+function empezar(oleada = 1) {
+  marcador.prueba = oleada > 1;
   jugador.reiniciar();
   estilo.reiniciar();
   camara.giro = 0;
   fijado.soltar();
   fuego.reiniciar();
   disparos.reiniciar();
-  cuadrilla.reiniciar(jugador.grupo.position);
-});
+  efectos.borrarCerco();
+  combate.lento = 0;
+  cuadrilla.reiniciar(jugador.grupo.position, oleada);
+}
+const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
 combate.alPasar = (suceso, quien) => {
+  if (quien === cuadrilla.patron) return; // Todavía no habla.
   if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien, quien.estado === 'sujeto');
   // Si no lo ha visto nadie, no hay quien lo comente: ya lo echarán en falta.
   if (suceso === 'compi' && quien && sigilo.caer(quien)) {
@@ -90,6 +97,29 @@ for (const e of enemigos) {
     sonido.porrazo(cerca);
   };
 }
+const { patron } = cuadrilla;
+patron.alRomper = () => {
+  marcador.anunciar('¡Guardia rota!', 'Ahora: dale con todo', 1300);
+  sonido.quiebra();
+  efectos.temblar(0.12);
+};
+patron.alFase = (fase) => {
+  marcador.anunciar(fase === 2 ? 'Llama a los suyos' : 'Se acabó la paciencia', '', 1500);
+  sonido.trueno();
+  efectos.temblar(0.1);
+  if (fase === 2) cuadrilla.llamar(jugador.grupo.position);
+  else patron.quitarseAbrigo();
+};
+patron.alMarcar = (sitio, radio, tarda) => efectos.marcar(sitio, radio, tarda);
+patron.alEstampar = (sitio, radio) => combate.estampar(patron, sitio, radio);
+patron.alMorir = () => {
+  combate.pausa = 0.45;
+  combate.lento = 2.2;
+  jugador.curar(jugador.vidaMaxima);
+  cuadrilla.desbandar();
+  marcador.anunciar('El Patrón ha caído', '', 3600);
+  sonido.trueno();
+};
 combate.alAtacar = (tajo) => cuadrilla.verVenir(tajo, jugador.grupo.position);
 cuadrilla.mando.alAprender = () => marcador.anunciar('¡Ya se saben ese golpe!', 'Cambia, o acaba con el jefe', 1600);
 combate.alTocar = (quien) => sigilo.sentir(quien, jugador.grupo.position);
@@ -147,6 +177,7 @@ if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, rende
 const LENTITUD = 0.22;
 const medidas = new Medidas(renderer, cuadrilla.voces.guion);
 const ajustes = new Ajustes(medidas);
+ajustes.alPatron = () => empezar(ESTRENO);
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   reloj.update();

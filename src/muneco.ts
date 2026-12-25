@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { adornar } from './adornos';
-import { MECHA } from './caracteres';
+import { abrigo, adornar } from './adornos';
+import { MECHA, PATRON } from './caracteres';
 import { posturaEn, type Tajo } from './tajos';
 
 const { lerp, smoothstep, damp, clamp } = THREE.MathUtils;
@@ -126,6 +126,7 @@ export class Muneco {
   /** La de la cabeza, que al Mecha se le va encendiendo. */
   private readonly cara: THREE.MeshStandardMaterial;
   private enfado = 0;
+  private abrigo: THREE.Group[] = [];
   private readonly adornos = new Map<number, THREE.Group | undefined>();
   private fase = 0;
   private tiempo = Math.random() * 6;
@@ -226,7 +227,18 @@ export class Muneco {
       if (adorno) this.cuello.add(adorno);
     }
     for (const [de, adorno] of this.adornos) if (adorno) adorno.visible = de === quien;
+    if (quien === PATRON && !this.abrigo.length) {
+      const { faldon, hombros } = abrigo();
+      this.pelvis.add(faldon);
+      this.pecho.add(hombros);
+      this.abrigo = [faldon, hombros];
+    }
     this.encender(quien === MECHA ? COLORADO : 0);
+  }
+
+  /** El abrigo del Patrón, puesto o quitado. */
+  set abrigado(si: boolean) {
+    for (const parte of this.abrigo) parte.visible = si;
   }
 
   /** Lo colorada que tiene la cabeza, de 0 a 1. */

@@ -1,12 +1,13 @@
 import type { Object3D, Vector3 } from 'three/webgpu';
-import { recorrido, tramo } from './calle';
+import { enCalle, recorrido, tramo } from './calle';
 import type { Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
 import { Mando } from './mando';
+import { leToca, Patron, visitas } from './patron';
 import { Piques } from './piques';
 import { Sigilo, type Presa } from './sigilo';
 import type { Tajo } from './tajos';
-import { componer } from './tipos';
+import { componer, type Clase } from './tipos';
 import { Voces } from './voces';
 
 /** Los que puede haber a la vez, como mucho. */
@@ -26,6 +27,8 @@ const MEDIA_VUELTA = 6;
 /** Lo más cerca que pueden estar dos de ellos. */
 const HUECO = 0.75;
 
+/** Los que llama el Patrón: con qué parte de la vida de siempre, y a cuántos metros salen. Si él cae, huyen: hasta dónde y cuántos segundos. */
+const LLAMADOS = { vida: 0.75, metros: 15, lejos: 20, dura: 6 };
 /** A cuántos metros se fijan en los golpes del jugador. */
 const SE_VE = 8;
 /** Con un golpe ya aprendido: cuántas veces lo esquivan, desde qué distancia, con cuánta antelación y cuánto dura, de más, el quiebro. */
@@ -54,6 +57,11 @@ interface Turno {
 export class Cuadrilla {
   /** Todos los que puede haber; los que no toca que salgan están fuera. */
   readonly enemigos: readonly Enemigo[];
+  /** Los de siempre, sin el Patrón. */
+  private readonly banda: readonly Enemigo[];
+  readonly patron: Patron;
+  /** Segundos que llevan huyendo, si ha caído el Patrón. */
+  private huida?: number;
   readonly voces = new Voces();
   readonly mando: Mando;
   readonly piques: Piques;
@@ -77,10 +85,12 @@ export class Cuadrilla {
   private desandado = 0;
 
   constructor(bloques: readonly Bloque[]) {
-    this.enemigos = Array.from({ length: CUANTOS }, () => new Enemigo(bloques));
+    this.banda = Array.from({ length: CUANTOS }, () => new Enemigo(bloques));
+    this.patron = new Patron(bloques);
+    this.enemigos = [...this.banda, this.patron];
     for (const e of this.enemigos) e.retirar();
-    this.mando = new Mando(this.enemigos, bloques, this.voces);
-    this.piques = new Piques(this.enemigos, this.mando, this.voces);
+    this.mando = new Mando(this.banda, bloques, this.voces);
+    this.piques = new Piques(this.banda, this.mando, this.voces);
     this.sigilo = new Sigilo(this.enemigos, bloques);
     this.piques.falta = () => this.sigilo.falta && { de: this.sigilo.falta.de, quien: this.sigilo.falta.quien.voz };
     this.sigilo.sabeLlamar = (quien) => this.voces.tiene(quien, 'falta');
@@ -91,9 +101,9 @@ export class Cuadrilla {
     this.mando.alEsquivarMucho = () => this.piques.ocurre('esquiva');
   }
 
-  /** Desde la primera oleada. */
-  reiniciar(jugador: Vector3) {
-    this.oleada = 1;
+  /** Desde la primera oleada, o desde la que se diga. */
+  reiniciar(jugador: Vector3, oleada = 1) {
+    this.oleada = oleada;
     this.sentido = 1;
     this.vaPor = recorrido(jugador);
     this.desandado = 0;
@@ -103,8 +113,9 @@ export class Cuadrilla {
   /** `dt` es el tiempo de los enemigos, que va más lento tras una esquiva perfecta. */
   actualizar(jugador: Vector3, pelea: boolean, dt: number) {
     this.orientar(jugador);
-    if (this.presa && pelea) this.sigilo.actualizar(jugador, this.presa, this.mando.cabecilla, dt);
-    const primeros = this.mando.actualizar(jugador, pelea, dt);
+    if (this.huida !== undefined) this.huir(jugador, dt);
+    else if (this.presa && pelea) this.sigilo.actualizar(jugador, this.presa, this.mando.cabecilla, dt);
+    const primeros = this.huida === undefined ? this.mando.actualizar(jugador, pelea, dt) : undefined;
     if (primeros) this.aLaCarga(jugador, primeros);
     if (this.mando.rival) this.quitarse(this.mando.rival.grupo, dt);
     this.acecho -= dt;
@@ -196,7 +207,7 @@ export class Cuadrilla {
   /** El cabecilla ha dado la señal: van varios a la vez, uno más de los que tocarían. */
   private aLaCarga(jugador: Vector3, primeros: Enemigo[]) {
     const lejos = (e: Enemigo) => e.grupo.position.distanceTo(jugador) + (primeros.includes(e) ? 0 : 20);
-    const van = this.enemigos.filter((e) => e.dispuesto).sort((a, b) => lejos(a) - lejos(b)).slice(0, dificultad(this.oleada).aLaVez + 1);
+    const van = this.banda.filter((e) => e.dispuesto).sort((a, b) => lejos(a) - lejos(b)).slice(0, dificultad(this.oleada).aLaVez + 1);
     this.turnos = van.map((enemigo, i) => {
       enemigo.apremiar(0.1 + 0.28 * i);
       return { enemigo, ataques: enemigo.ataques, paciencia: PACIENCIA };
@@ -206,7 +217,7 @@ export class Cuadrilla {
   private repartir(jugador: Vector3, dt: number) {
     const { aLaVez: tocan, prisa } = dificultad(this.oleada);
     // Sin nadie que mande no se ponen de acuerdo.
-    const aLaVez = this.mando.desorden > 0 || !this.mando.cabecilla ? 1 : tocan;
+    const aLaVez = this.patron.vida > 0 || this.mando.desorden > 0 || !this.mando.cabecilla ? 1 : tocan;
     const antes = this.turnos.length;
     this.turnos = this.turnos.filter((t) => {
       t.paciencia -= dt;
@@ -220,8 +231,8 @@ export class Cuadrilla {
     // Le suele tocar al más cercano, pero no siempre al mismo.
     let elegido: Enemigo | undefined;
     let menor = Infinity;
-    const vivos = this.enemigos.filter((e) => e.vida > 0).length;
-    for (const e of this.enemigos) {
+    const vivos = this.banda.filter((e) => e.vida > 0).length;
+    for (const e of this.banda) {
       if (!e.dispuesto || this.turnos.some((t) => t.enemigo === e)) continue;
       // De frente no se atreve, si hay otro que vaya.
       if (e.modo.traidor && e.espalda !== 0 && vivos > 1) continue;
@@ -247,17 +258,60 @@ export class Cuadrilla {
     });
   }
 
+  /** El Patrón llama a los suyos: vienen corriendo, uno por cada lado de la calle. */
+  llamar(jugador: Vector3) {
+    const { vida, ritmo, fuerza } = dificultad(this.oleada);
+    const clases: Clase[] = visitas(this.oleada) > 1 ? ['soldado', 'rapido', 'escudo'] : ['soldado', 'rapido'];
+    const s = recorrido(jugador);
+    this.banda.forEach((e, i) => {
+      if (i >= clases.length) return e.retirar();
+      const sentido = i % 2 ? -1 : 1;
+      const { x, z } = enCalle(s + sentido * (LLAMADOS.metros + i), 0);
+      e.reiniciar(x, z, 0, vida * LLAMADOS.vida, ritmo, fuerza, clases[i]);
+      e.colocar(x, z, Math.atan2(jugador.x - x, jugador.z - z));
+      this.sigilo.sentir(e, jugador);
+    });
+    this.turnos = [];
+    this.mando.empezar(this.oleada, 'el Patrón, el que les paga y al que nunca habían visto, los ha llamado para que lo ayuden');
+  }
+
+  /** Ha caído el Patrón: los que queden salen corriendo. */
+  desbandar() {
+    this.huida = 0;
+    this.turnos = [];
+  }
+
+  private huir(jugador: Vector3, dt: number) {
+    this.huida! += dt;
+    const aqui = recorrido(jugador);
+    for (const e of this.banda) {
+      if (e.vida === 0) continue;
+      const s = recorrido(e.grupo.position);
+      if (Math.abs(tramo(aqui, s)) > LLAMADOS.lejos || this.huida! > LLAMADOS.dura) {
+        e.retirar();
+        continue;
+      }
+      e.sabe = true;
+      e.orden = { sitio: enCalle(s + (tramo(aqui, s) < 0 ? -6 : 6), 0) };
+    }
+  }
+
   /** Salen por delante del jugador, y alguno por detrás. */
   private empezar(jugador: Vector3) {
     const { cuantos, vida, ritmo, fuerza } = dificultad(this.oleada);
-    const clases = componer(this.oleada, cuantos);
+    const jefe = leToca(this.oleada);
+    // Las suyas no cuentan: así no se pierde el estreno de ningún tipo.
+    const clases = jefe ? [] : componer(this.oleada - visitas(this.oleada), cuantos);
     this.turnos = [];
     this.viene = undefined;
     this.relevo = 0.8;
     this.vuelta = 0;
     this.vencida = false;
-    this.enemigos.forEach((e, k) => (k < clases.length ? e.reiniciar(jugador.x, jugador.z, 0, vida, ritmo, fuerza, clases[k]) : e.retirar()));
-    this.mando.empezar(this.oleada);
+    this.huida = undefined;
+    this.banda.forEach((e, k) => (k < clases.length ? e.reiniciar(jugador.x, jugador.z, 0, vida, ritmo, fuerza, clases[k]) : e.retirar()));
+    if (jefe) this.patron.venir(jugador.x, jugador.z, visitas(this.oleada));
+    else this.patron.retirar();
+    this.mando.empezar(this.oleada, jefe ? 'aparece el Patrón, el que paga a la banda, y pelea él mismo con el guerrero' : undefined);
     this.sigilo.empezar(jugador, this.sentido);
     this.alEmpezar?.(this.oleada);
   }

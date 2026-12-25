@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { seVen } from './calle';
 import { vibrarMando } from './entrada';
+import { aro } from './fuego';
 import type { Enemigo } from './enemigo';
 
 /** Cuánto dura la estela, en segundos, y con cuántos trozos se dibuja. */
@@ -147,12 +148,14 @@ class Barra {
   actualizar(camara: THREE.Camera, dt: number) {
     const { vida, vidaMaxima, estado, grupo, escondido } = this.enemigo;
     this.sitio.copy(grupo.position);
-    this.alto = THREE.MathUtils.damp(this.alto, estado !== 'vuelo' && estado !== 'suelo' ? 2.05 : 0.75, 5, dt);
+    this.alto = THREE.MathUtils.damp(this.alto, estado !== 'vuelo' && estado !== 'suelo' ? 2.05 * grupo.scale.y : 0.75, 5, dt);
     this.sitio.y += this.alto;
     this.sitio.project(camara);
     // Ni la barra ni la señal se ven a través de las casas.
+    // La del Patrón va en grande, en el marcador.
+    const sinBarra = this.enemigo.clase === 'patron';
     const seVe = vida > 0 && !escondido && seVen(camara.position, grupo.position) && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
-    this.caja.style.opacity = seVe ? '1' : '0';
+    this.caja.style.opacity = seVe && !sinBarra ? '1' : '0';
     if (seVe) this.caja.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
     this.caja.style.setProperty('--vida', String(vida / vidaMaxima));
     this.susto = Math.max(0, this.susto - dt);
@@ -180,6 +183,9 @@ export class Efectos {
   private readonly barras: Barra[];
   private brillo = 0;
   private temblor = 0;
+  /** Dónde va a caer el Patrón: el borde, y lo que se va llenando. */
+  private readonly cerco: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
+  private readonly caida = { radio: 1, dura: 1, queda: 0, onda: 0 };
 
   constructor(private readonly escena: THREE.Scene, enemigos: readonly Enemigo[]) {
     this.fogonazo = new THREE.Sprite(new THREE.SpriteMaterial({ map: resplandor(), blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -191,6 +197,10 @@ export class Efectos {
     this.frio.className = 'lento';
     document.body.append(this.frio, this.rojo);
     escena.add(this.chispas.malla, this.fogonazo, this.aviso);
+    const plano = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    this.cerco = [aro(), aro()].map((map) => new THREE.Mesh(plano, new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+    for (const c of this.cerco) c.scale.setScalar(0.0001);
+    escena.add(...this.cerco);
     this.barras = enemigos.map((e) => new Barra(e));
   }
 
@@ -199,6 +209,12 @@ export class Efectos {
     this.fogonazo.position.copy(sitio);
     this.fogonazo.material.rotation = Math.random() * Math.PI;
     this.brillo = fuerte ? 1.5 : 1;
+  }
+
+  /** Marca en el suelo dónde va a caer un golpe, y cuánto falta. */
+  marcar(sitio: THREE.Vector3, radio: number, dura: number) {
+    for (const c of this.cerco) c.position.set(sitio.x, sitio.y + 0.18, sitio.z);
+    Object.assign(this.caida, { radio, dura, queda: dura, onda: 0 });
   }
 
   nuevaEstela(r: number, g: number, b: number) {
@@ -229,6 +245,25 @@ export class Efectos {
     this.frio.classList.toggle('visible', activo);
   }
 
+  private dibujarCerco(dt: number) {
+    const { caida, cerco: [borde, dentro] } = this;
+    if (caida.queda > 0 && (caida.queda -= dt) <= 0) caida.onda = 1;
+    caida.onda = Math.max(0, caida.onda - dt / 0.35);
+    const viene = caida.queda > 0;
+    const lleno = viene ? 1 - caida.queda / caida.dura : 1;
+    const late = 0.75 + 0.25 * Math.sin(lleno * 30);
+    // El borde del aro está a 0,91 de su radio.
+    borde.scale.setScalar(viene ? caida.radio / 0.91 : caida.onda > 0 ? (caida.radio / 0.91) * (1.35 - 0.35 * caida.onda) : 0.0001);
+    borde.material.color.setRGB(1.1, 0.12, 0.05).multiplyScalar(viene ? late : 2 * caida.onda);
+    dentro.scale.setScalar(viene ? 0.01 + (caida.radio / 0.91) * lleno : 0.0001);
+    dentro.material.color.setRGB(0.6, 0.08, 0.03);
+  }
+
+  /** Olvida la marca del suelo. */
+  borrarCerco() {
+    this.caida.queda = this.caida.onda = 0;
+  }
+
   temblar(fuerza: number) {
     vibrarMando(fuerza * 5, 70 + fuerza * 900);
     this.temblor = Math.max(this.temblor, fuerza);
@@ -237,6 +272,7 @@ export class Efectos {
   /** Con el tiempo real: las chispas siguen volando durante la pausa del impacto. */
   actualizar(camara: THREE.Camera, dt: number) {
     this.chispas.actualizar(dt);
+    this.dibujarCerco(dt);
 
     this.brillo = Math.max(0, this.brillo - dt / 0.11);
     this.fogonazo.scale.setScalar(0.0001 + 1.1 * Math.sqrt(this.brillo));

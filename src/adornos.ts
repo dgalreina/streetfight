@@ -1,6 +1,6 @@
 /** Lo que lleva cada uno de la banda para reconocerlo de un vistazo. Medidas en metros, desde la base del cuello. */
 import * as THREE from 'three/webgpu';
-import { BOCAS, MUDO, PRIMO, RISAS } from './caracteres';
+import { BOCAS, MUDO, PATRON, PRIMO, RISAS } from './caracteres';
 
 const pintura = (color: number, metal = 0, brillo = 0) => new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: metal ? 0.3 : 0.7, emissive: color, emissiveIntensity: brillo, side: THREE.DoubleSide });
 
@@ -95,7 +95,49 @@ function casco() {
   return entero;
 }
 
-const HACER: Record<number, () => THREE.Group> = { [RISAS]: gorro, [BOCAS]: cadena, [MUDO]: panuelo, [PRIMO]: casco };
+/** Sombrero de ala ancha, con su cinta. */
+function sombrero() {
+  const g = new THREE.Group();
+  const [fieltro, cinta] = [pintura(0x17181d), pintura(0x9c1f1f, 0, 0.15)];
+  const ala = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.265, 0.014, 40), fieltro);
+  const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.122, 0.13, 32), fieltro);
+  const banda = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.125, 0.034, 32), cinta);
+  copa.position.y = 0.068;
+  banda.position.y = 0.024;
+  g.add(ala, copa, banda);
+  g.position.set(0, 0.235, FONDO);
+  g.rotation.x = 0.1;
+  const entero = new THREE.Group();
+  entero.add(g);
+  return entero;
+}
+
+/** Abrigo largo, abierto por delante: el faldón, que cuelga de la cadera, y los hombros con el cuello subido. */
+export function abrigo() {
+  const pano = pintura(0x20222b);
+  const forro = pintura(0x9c1f1f, 0, 0.1);
+  const tubo = (arriba: number, abajo: number, alto: number, hueco: number, material = pano) => new THREE.Mesh(new THREE.CylinderGeometry(arriba, abajo, alto, 30, 3, true, hueco / 2, Math.PI * 2 - hueco), material);
+  const faldon = new THREE.Group();
+  const falda = tubo(0.18, 0.33, 0.74, 0.95);
+  falda.position.y = -0.3;
+  const dentro = tubo(0.174, 0.322, 0.73, 0.98, forro);
+  dentro.position.y = -0.3;
+  faldon.add(falda, dentro);
+  const hombros = new THREE.Group();
+  const cuerpo = tubo(0.2, 0.2, 0.36, 0.9);
+  cuerpo.scale.set(1.02, 1, 0.68);
+  cuerpo.position.y = 0.06;
+  const esclavina = tubo(0.13, 0.27, 0.15, 0.7);
+  esclavina.scale.z = 0.62;
+  esclavina.position.y = 0.245;
+  const cuello = tubo(0.125, 0.09, 0.13, 1.3, forro);
+  cuello.position.y = 0.375;
+  hombros.add(cuerpo, esclavina, cuello);
+  for (const parte of [faldon, hombros]) parte.traverse((o) => (o.castShadow = o.receiveShadow = true));
+  return { faldon, hombros };
+}
+
+const HACER: Record<number, () => THREE.Group> = { [RISAS]: gorro, [BOCAS]: cadena, [MUDO]: panuelo, [PRIMO]: casco, [PATRON]: sombrero };
 
 /** El adorno de ese personaje; el Mecha no lleva: se le enciende la cabeza (muneco.ts). */
 export function adornar(quien: number) {

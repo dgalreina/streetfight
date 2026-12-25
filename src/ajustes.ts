@@ -17,6 +17,8 @@ export class Ajustes {
   private readonly boton = document.createElement('button');
   private readonly fondo = document.createElement('div');
   private reloj = 0;
+  /** Quiere pelear ya con el Patrón. */
+  alPatron?: () => void;
 
   constructor(private readonly medidas: Medidas) {
     this.boton.className = 'engranaje';
@@ -25,12 +27,15 @@ export class Ajustes {
     this.boton.setAttribute('aria-label', 'Ajustes');
     this.boton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
     this.fondo.className = 'ajustes';
-    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><section></section></div>';
+    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir patron" tabindex="-1">Pelear con el Patrón<span>›</span></button><section></section></div>';
     document.body.append(this.boton, this.fondo);
     // Se usa el puntero y no el clic, que en el móvil está anulado para que no se amplíe la página.
     this.boton.addEventListener('pointerup', () => this.abrir());
     this.fondo.addEventListener('pointerup', ({ target }) => {
-      if ((target as Element).closest('.medir')) {
+      if ((target as Element).closest('.patron')) {
+        this.cerrar();
+        this.alPatron?.();
+      } else if ((target as Element).closest('.medir')) {
         this.medidas.alternar();
         this.pintar();
       } else if (target === this.fondo || (target as Element).closest('button')) this.cerrar();

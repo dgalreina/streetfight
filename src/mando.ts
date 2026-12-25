@@ -73,7 +73,7 @@ const JUNTOS = 8;
 const GRITA_CADA = 5000;
 /** Los que no mandan. */
 const TROPA = [...CARACTERES.keys()].filter((voz) => !JEFES.includes(voz));
-const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3 };
+const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3, patron: 4 };
 
 type Planes = Partial<Record<Tactica, (cebo?: number) => void>>;
 
@@ -137,7 +137,7 @@ export class Mando {
   }
 
   /** Empieza una oleada: decide quién es quién, sin que haya dos iguales. Manda uno de los dos jefes, y el escudo lo lleva el otro. */
-  empezar(oleada: number) {
+  empezar(oleada: number, noticia = `el guerrero ha acabado con toda la oleada ${oleada - 1} y llegan refuerzos`) {
     this.voces.callar();
     this.consejero.olvidar();
     this.balance = undefined;
@@ -159,12 +159,12 @@ export class Mando {
     const quitar = (voz: number) => voces.splice(voces.indexOf(voz), 1)[0];
     if (primero) primero.voz = this.siguiente;
     if (escudo) escudo.voz = quitar(JEFES.find((voz) => voz !== this.siguiente)!);
-    for (const e of this.enemigos) if (e !== primero && e !== escudo) e.voz = voces.pop()!;
+    for (const e of this.enemigos) if (e !== primero && e !== escudo) e.voz = voces.pop() ?? this.siguiente; // Con el Patrón no viene ninguno, y sobra un nombre.
     this.nombrar();
     this.siguiente = alAzar(JEFES);
     this.acompana = alAzar(TROPA);
     this.cabecilla?.ascender();
-    if (oleada > 1) this.voces.guion.contar(`el guerrero ha acabado con toda la oleada ${oleada - 1} y llegan refuerzos`);
+    if (oleada > 1) this.voces.guion.contar(noticia);
   }
 
   /** Acaban de dar con el jugador. */
@@ -221,7 +221,7 @@ export class Mando {
   /** Quiénes quedan y qué hace cada uno. */
   private get lista() {
     const { vivos } = this;
-    const papel = { soldado: '', escudo: ' (lleva el escudo)', rapido: '', tirador: ' (dispara de lejos)' };
+    const papel = { soldado: '', escudo: ' (lleva el escudo)', rapido: '', tirador: ' (dispara de lejos)', patron: '' };
     const caidos = this.vinieron - vivos.length;
     return `En pie: ${vivos.map((e) => `${CARACTERES[e.voz]}${papel[e.clase]}`).join(', ')}.${caidos ? ` Han caído ${caidos}.` : ''} `;
   }

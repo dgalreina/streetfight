@@ -60,6 +60,9 @@ Por la espalda (REMATE, en tajos.ts; lo lleva jugador.ts, con `agarrar` y `remat
 Si cae uno sin que nadie sepa del jugador, a los 3-6 s lo llaman (`falta`), se juntan espalda con espalda unos 9 s (`corro`, en sigilo.ts), con la voz temblorosa (`miedo`), y vuelven a buscar; verte u oírte lo corta.
 El jefe malherido (35 % de vida, desde la oleada 2, dos veces como mucho) se aparta a curarse (`amparo`, en mando.ts; «+» y barra verde) y los demás lo tapan; se corta si le das.
 Descartado (25-12-2026): la piedra y la falsa retirada.
+El Patrón (patron.ts, una clase encima de Enemigo): el que paga a la banda, que nunca lo ha visto. Viene solo en la oleada 2 y luego cada 5 (ESTRENO; la 2 es provisional, para probarlo: lo pidió el 25-12-2026; lo suyo era la 5); no entra en mando.ts ni en piques.ts (`banda`, en cuadrilla.ts, son los otros cinco).
+Los golpes no lo tiran: le rompen la guardia y cae de rodillas (`roto`), donde recibe casi el doble. Al 67 % de vida llama a dos (`llamar`), al 34 % se quita el abrigo y salta (el círculo del suelo es efectos.ts); si cae, los otros huyen.
+Sus golpes son DEL_PATRON, en tajos.ts. En ajustes, «Pelear con el Patrón» empieza en su primera oleada y no cuenta para el récord. Falta la segunda parte, aprobada: su voz (grave y tranquila, con la rápida) y lo que habla con la banda.
 Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
 al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada. El que lo descubre lo grita al momento (`visto`).
 Hablan sin parar (lo pidió el 25-12-2026): charlas (de dos o tres), pullas y lo que dicen al buscarte (`busca`) son el «palique» de guion.ts, que va aparte y

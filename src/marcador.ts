@@ -1,6 +1,7 @@
 import type { Cuadrilla } from './cuadrilla';
 import { NOTAS, type Estilo } from './estilo';
 import type { Jugador } from './jugador';
+import { visitas } from './patron';
 
 /** Por debajo de esta parte de la vida, la barra se pone roja. */
 const POCA = 0.3;
@@ -56,6 +57,9 @@ export class Marcador {
   private readonly nota = crear('nota', '<strong></strong><span><i></i></span>');
   private readonly cartel = crear('cartel', '<strong></strong><span></span>');
   private readonly final = crear('final');
+  private readonly jefe = crear('jefe', '<strong>El Patrón</strong><div class="vida"><i></i><b></b></div><div class="guardia"><b></b></div>');
+  /** Partida de prueba, empezada por el Patrón: no cuenta para el récord. */
+  prueba = false;
   private record = leerRecord();
   private vida = -1;
   private notaVista = -1;
@@ -94,7 +98,8 @@ export class Marcador {
   }
 
   oleada(cual: number) {
-    this.anunciar(`Oleada ${cual}`, CONSEJOS[(cual - 1) % CONSEJOS.length], 3200);
+    if (this.cuadrilla.patron.vida > 0) return this.anunciar('El Patrón', 'Esquiva y dale fuerte: rómpele la guardia', 3600);
+    this.anunciar(`Oleada ${cual}`, CONSEJOS[(cual - 1 - visitas(cual)) % CONSEJOS.length], 3200);
   }
 
   actualizar() {
@@ -104,6 +109,11 @@ export class Marcador {
       this.barra.style.setProperty('--vida', String(vida / vidaMaxima));
       this.barra.classList.toggle('poca', vida / vidaMaxima < POCA);
     }
+    const { patron } = this.cuadrilla;
+    this.jefe.classList.toggle('visible', patron.vida > 0 && !patron.tranquilo);
+    this.jefe.classList.toggle('roto', patron.roto);
+    this.jefe.style.setProperty('--vida', String(patron.vidaMaxima ? patron.vida / patron.vidaMaxima : 0));
+    this.jefe.style.setProperty('--guardia', String(patron.guardia / patron.guardiaToda));
     const cuenta = `Oleada ${this.cuadrilla.oleada} · ${numero(this.estilo.puntos)}`;
     if (cuenta !== this.cuentaVista) this.cuenta.textContent = this.cuentaVista = cuenta;
 
@@ -137,8 +147,8 @@ export class Marcador {
   private terminar() {
     const { oleada } = this.cuadrilla;
     const { puntos, mejor } = this.estilo;
-    const superado = puntos > this.record.puntos;
-    this.record = { oleada: Math.max(oleada, this.record.oleada), puntos: Math.max(puntos, this.record.puntos) };
+    const superado = !this.prueba && puntos > this.record.puntos;
+    if (!this.prueba) this.record = { oleada: Math.max(oleada, this.record.oleada), puntos: Math.max(puntos, this.record.puntos) };
     try {
       localStorage.setItem(GUARDADO, JSON.stringify(this.record));
     } catch {

@@ -115,6 +115,26 @@ export function porrazo(cerca: number) {
   nota('triangle', 210 * v, 85, 0.8 * volumen, 0.16);
 }
 
+/** El Patrón cae del salto; `cerca`, de 0 a 1. */
+export function estampida(cerca: number) {
+  const f = 0.4 + 0.6 * cerca;
+  soplo('lowpass', 1400, 60, 0.7, f, 0.003, 0.7);
+  nota('sine', 95, 26, f, 0.6);
+}
+
+/** El Patrón cambia de fase, y cuando cae. */
+export function trueno() {
+  nota('sawtooth', 74, 52, 0.4, 1.1);
+  nota('sine', 110, 40, 0.8, 1.2);
+  soplo('lowpass', 500, 70, 0.8, 0.8, 0.05, 1.3);
+}
+
+/** Se le rompe la guardia. */
+export function quiebra() {
+  for (const f of [310, 520, 830, 1240]) nota('triangle', f * 1.3, f * 0.6, 0.2, 0.7);
+  soplo('highpass', 3200, 900, 0.8, 0.6, 0.002, 0.4);
+}
+
 /** El jugador recibe: más sordo que cuando da. */
 export function herida(fuerte: boolean) {
   soplo('lowpass', 1500, 160, 0.8, fuerte ? 1 : 0.8, 0.002, fuerte ? 0.3 : 0.2);
