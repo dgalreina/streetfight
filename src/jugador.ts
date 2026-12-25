@@ -688,6 +688,8 @@ export class Jugador implements Luchador {
       volando: this.estado === 'vuelo',
       mano: lanza ? MANO.lanza : this.carga > 0 ? MANO.carga : undefined,
       guardia: libre && this.enSuelo && (this.desdeTajo < GUARDIA.dura || this.hayCerca()) ? 1 : 0,
+      brinca: this.estado === 'esquiva' && this.brinco,
+      hechizo: lanza ? 2 : this.carga > 0 ? 1 : 0,
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
     });
   }

@@ -12,7 +12,7 @@ y ataca; el jugador tiene vida, voltereta para esquivar y vuelve a empezar si ca
 táctil solo se anda desde el círculo de abajo a la izquierda; el resto gira la cámara.
 Las posturas se calculan por código en src/muneco.ts (los pies se apoyan sin patinar): clavículas que siguen al brazo, la cadera se adelanta al pecho en los tajos (EMPUJA), y `guardia`, la postura de pelear.
 Las manos, con dedos, están en manos.ts: cada una es una sola pieza (por el móvil) y sus gestos, GESTOS. Los enemigos se mueven todos igual a propósito: sus gestos propios, cuando se definan los personajes (lo pidió el 25-12-2026).
-Segunda parte pendiente de las animaciones: andar, correr, frenar, salto, voltereta, magia, patadas y remate del protagonista.
+Al frenar en carrera clava un pie (`frena`), y al arrancar se inclina; el salto tiene subida, `cima` y bajada; `hechizo` y `brinca` son la magia y el brinco atrás.
 Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; combate.ts sigue la
 hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
