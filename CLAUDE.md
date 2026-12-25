@@ -20,9 +20,11 @@ Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien 
 azar uno de cinco caracteres (burlón, malhablado, serio, cabreado, cobarde) con su voz y sus frases, en voces/personalidades.json;
 piques.ts decide cuándo se burlan, insultan o se contestan. No hay nada grabado (así lo quiso probar el usuario el 25-12-2026; lo
 anterior está en el commit «Las frases inventadas llegan también a la web»): todo lo inventa Haiku mientras se juega (servidor/frases.ts)
-y le pone voz Google (servidor/voz.ts; la barata, y la buena cuando se llena su cupo de 10 por minuto). guion.ts lo encarga con
-antelación, porque tarda 5-8 s, y archivo.ts guarda en el aparato lo ya dicho para reutilizarlo; si no hay nada pensado, callan.
-Gasta en Google (GEMINI_API_KEY en .env). En la web lo sirve servidor/lambda-frases.ts, con la clave en SSM
+y le pone voz Google (servidor/voz.ts: la barata y la buena de Gemini, que actúan, con cupo de 10 por minuto y 100 al día cada una, a medias con
+palacio-zhou; cuando se acaba o falla, servidor/chirp.ts sigue con los mismos locutores en Chirp 3 HD, sin cupo diario). guion.ts lo encarga con
+antelación, porque con Gemini tarda 5-8 s; las pullas caducan y se le recuerda a Haiku lo ya dicho, también en otras partidas. archivo.ts guarda lo
+dicho, pero no vuelve a sonar hasta el día siguiente; si no hay nada pensado, callan. Las reacciones salen al momento, cortando la charla, o no salen.
+Gasta en Google (GEMINI_API_KEY y GOOGLE_TTS_API_KEY en .env; esta es la de trainer, que en SSM es /trainer/google-tts-api-key). En la web lo sirve servidor/lambda-frases.ts, con la clave en SSM
 (/streetfight/gemini-api-key) y su dirección en .env.production como VITE_FRASES.
 voces/frases.json es solo el menú de órdenes que ve Haiku al elegir táctica.
 El cabecilla es Haiku: consejo.ts le cuenta la pelea unos segundos antes de cada orden y servidor/mando.ts le pregunta. En
@@ -30,7 +32,8 @@ desarrollo lo sirve servidor/local.ts, con la clave de .env y el gasto en la con
 `StreetfightStack`, en eu-west-1, montada en infra/; lee la clave de trainer en SSM; su dirección está en .env.production).
 Tras cambiar servidor/ o voces/*.json hay que volver a desplegar, con permiso: cd infra && npm ci && npx cdk deploy
 En la web no hay tope de gasto: el usuario prefirió no ponerlo por ahora (25-12-2026). Si Haiku falla o tarda, mando.ts decide al azar.
-ajustes.ts, el botón pequeño que para el juego y enseña lo gastado; gasto.ts lleva la cuenta en cada aparato y tiene los precios.
+ajustes.ts, el botón pequeño que para el juego y enseña lo gastado; gasto.ts lleva la cuenta en cada aparato y tiene los precios. Su
+interruptor «Medir» (medidas.ts, copiado de palacio-zhou; también vale ?medir) enseña fps, resolución, gráfica y qué voz ha hablado.
 palancas.ts lee el mando de consola (PS5 y similares; rombo igual que el táctil, R1 fija, Options para) y lo hace vibrar; entrada.ts reparte sus botones.
 portada.ts, el «Toca para empezar»: el iPhone no deja sonar nada sin un toque limpio, y arrastrar el joystick no le vale.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los

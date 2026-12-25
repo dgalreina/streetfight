@@ -28,6 +28,11 @@ const CALLADA = 1.2;
 const PISA = 0.12;
 /** Una frase que lleva esperando más de esto ya no viene a cuento. */
 const CADUCA = 3.5;
+/** Lo que se dice por algo que acaba de pasar: o sale al momento, o no sale. */
+const CADUCA_YA = 0.6;
+const AL_MOMENTO: readonly Momento[] = ['falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva'];
+/** Charla: se deja a medias si pasa algo. */
+const CHARLA: readonly Momento[] = ['pulla', 'pierden', 'animado'];
 /** Por debajo de esto es silencio: las grabaciones traen medio segundo al principio y algo al final. */
 const SILENCIO = 0.03;
 
@@ -68,12 +73,17 @@ export class Voces {
   /** Quién contesta con ese carácter, si está para contestar. */
   buscar?: (voz: number) => Hablante | undefined;
   private cola: Dicho[] = [];
-  private suena?: { quien: Hablante; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode };
+  private suena?: { quien: Hablante; momento: Momento; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode };
   private queda = 0;
 
   /** Nadie habla ni espera para hablar. */
   get libre() {
     return !this.suena && !this.cola.length;
+  }
+
+  /** Nadie dice ni va a decir nada importante: como mucho, están de charla. */
+  get interrumpible() {
+    return (!this.suena || CHARLA.includes(this.suena.momento)) && this.cola.every((d) => CHARLA.includes(d.momento));
   }
 
   /** Tiene algo que decir en ese momento. */
@@ -105,8 +115,8 @@ export class Voces {
     suena.quien.habla = 0;
     const ctx = altavoz()?.contexto;
     if (ctx && suena.fuente) {
-      suena.volumen!.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
-      suena.fuente.stop(ctx.currentTime + 0.1);
+      suena.volumen!.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      suena.fuente.stop(ctx.currentTime + 0.15);
     }
     this.suena = undefined;
     this.queda = 0;
@@ -122,7 +132,7 @@ export class Voces {
       if (this.queda <= PISA) this.suena = undefined;
     }
     for (const d of this.cola) d.espera -= dt;
-    this.cola = this.cola.filter((d) => d.espera > -CADUCA && d.quien.vida > 0);
+    this.cola = this.cola.filter((d) => d.espera > -(AL_MOMENTO.includes(d.momento) ? CADUCA_YA : CADUCA) && d.quien.vida > 0);
     if (this.suena) return;
     const toca = this.cola.findIndex((d) => d.espera <= 0);
     if (toca >= 0) this.empezar(this.cola.splice(toca, 1)[0], oido);
@@ -131,7 +141,7 @@ export class Voces {
   private empezar({ quien, momento, lista = this.guion.sacar(quien.voz, momento) }: Dicho, oido: THREE.Camera) {
     if (!lista) return; // Se queda sin decir.
     const salida = altavoz();
-    const suena: NonNullable<Voces['suena']> = (this.suena = { quien });
+    const suena: NonNullable<Voces['suena']> = (this.suena = { quien, momento });
     quien.habla = this.queda = CALLADA;
     const contesta = lista.replica && this.buscar?.(lista.replica.quien);
     if (contesta) this.cola.unshift({ quien: contesta, momento, lista: lista.replica, espera: 0 });

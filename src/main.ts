@@ -14,6 +14,7 @@ import { Fuego } from './fuego';
 import { Jugador } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
+import { Medidas } from './medidas';
 import { BOTON } from './palancas';
 import { Portada } from './portada';
 import { bloques } from './obstaculos';
@@ -98,12 +99,18 @@ if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, rende
 
 /** A qué velocidad van los enemigos tras una esquiva perfecta. */
 const LENTITUD = 0.22;
-const ajustes = new Ajustes();
+const medidas = new Medidas(renderer, cuadrilla.voces.guion);
+const ajustes = new Ajustes(medidas);
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   reloj.update();
   // Tope para que una pausa larga (pestaña oculta) no provoque un salto.
-  const dt = Math.min(reloj.getDelta(), 0.1);
+  const real = reloj.getDelta();
+  const dibujar = () => {
+    renderer.render(escena, camara.camara);
+    medidas.actualizar(real); // Después: al empezar cada fotograma se pone a cero lo dibujado.
+  };
+  const dt = Math.min(real, 0.1);
   const apretados = leerPalancas(dt, !portada.abierta && !ajustes.abierto && !jugador.vencido);
   if (apretados.length > 0) {
     if (portada.abierta) portada.pulsar();
@@ -118,7 +125,7 @@ renderer.setAnimationLoop(() => {
     efectos.actualizar(camara.camara, 0);
     marcador.actualizar();
   }
-  if (ajustes.abierto || portada.abierta) return void renderer.render(escena, camara.camara);
+  if (ajustes.abierto || portada.abierta) return dibujar();
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
   const paso = Math.max(0, dt - combate.pausa);
   combate.pausa = Math.max(0, combate.pausa - dt);
@@ -149,5 +156,5 @@ renderer.setAnimationLoop(() => {
   fuego.dibujar(camara.camara, dt, jugador.carga > 0 ? jugador.palma(palma) : undefined, jugador.carga);
   fijado.dibujar(camara.camara);
   marcador.actualizar();
-  renderer.render(escena, camara.camara);
+  dibujar();
 });

@@ -1,5 +1,6 @@
 /** Botón pequeño de ajustes y su ventana, con lo que se va gastando. Mientras está abierta, el juego se para. */
 import { ahora, euros, eurosVoz, total } from './gasto';
+import type { Medidas } from './medidas';
 
 const numero = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
 
@@ -17,19 +18,22 @@ export class Ajustes {
   private readonly fondo = document.createElement('div');
   private reloj = 0;
 
-  constructor() {
+  constructor(private readonly medidas: Medidas) {
     this.boton.className = 'engranaje';
     this.boton.type = 'button';
     this.boton.tabIndex = -1; // Que el espacio, al saltar, no lo pulse.
     this.boton.setAttribute('aria-label', 'Ajustes');
     this.boton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
     this.fondo.className = 'ajustes';
-    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Gasto</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><section></section></div>';
+    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><section></section></div>';
     document.body.append(this.boton, this.fondo);
     // Se usa el puntero y no el clic, que en el móvil está anulado para que no se amplíe la página.
     this.boton.addEventListener('pointerup', () => this.abrir());
     this.fondo.addEventListener('pointerup', ({ target }) => {
-      if (target === this.fondo || (target as Element).closest('button')) this.cerrar();
+      if ((target as Element).closest('.medir')) {
+        this.medidas.alternar();
+        this.pintar();
+      } else if (target === this.fondo || (target as Element).closest('button')) this.cerrar();
     });
     // Con la ventana abierta las teclas no llegan al juego.
     window.addEventListener(
@@ -60,6 +64,7 @@ export class Ajustes {
   }
 
   private pintar() {
+    this.fondo.querySelector('.medir')!.setAttribute('aria-checked', String(this.medidas.puestas));
     this.fondo.querySelector('section')!.innerHTML = `
       <table>
         <thead><tr><th></th><td>Ahora</td><td>En total</td></tr></thead>
@@ -72,9 +77,10 @@ export class Ajustes {
           <tr class="titulo"><th colspan="3">Voces</th></tr>
           ${fila('Frases oídas', numero(ahora.frases), numero(total.frases))}
           ${fila('Tokens de voz', numero(ahora.voz + ahora.buena), numero(total.voz + total.buena))}
+          ${fila('Letras, voz de reserva', numero(ahora.chirp), numero(total.chirp))}
           ${fila('Dinero', dinero(eurosVoz(ahora)), dinero(eurosVoz(total)))}
         </tbody>
       </table>
-      <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado.</p>`;
+      <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado: de la voz de reserva, Google regala el primer millón de letras al mes y aquí no se descuenta.</p>`;
   }
 }

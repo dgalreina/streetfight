@@ -18,7 +18,10 @@ const JUNTAS = 5;
 const DEL_JEFE: readonly Momento[] = ['empieza', 'rodear', 'emboscada', 'muro', 'altura', 'ahora', 'fuego'];
 
 /** De estos conviene que cada uno tenga el suyo: salen a menudo. */
-const DE_CADA_UNO: readonly Momento[] = ['pulla', 'acierta', 'duele'];
+const DE_CADA_UNO: readonly Momento[] = ['falla', 'pulla', 'acierta', 'duele'];
+
+/** Las que hablan de lo que acaba de pasar: en segundos, cuándo conviene ir pidiendo otra y cuándo ya no se pueden decir. */
+const CADUCAN: Partial<Record<Momento, [renueva: number, tira: number]>> = { pulla: [30, 50] };
 
 export interface Encargo {
   /** `quien` es el carácter: su número en voces/personalidades.json. */
@@ -59,41 +62,65 @@ export interface Reparto {
 const servidor = (): string => import.meta.env.VITE_FRASES ?? (import.meta.env.DEV ? '/api/frases' : '');
 /** Frases por encargo, la primera vez y las demás: se piden de pocos caracteres, porque Google cuenta uno a uno a los que hablan. */
 const POR_ENCARGO = [6, 12];
-const CARAS = 2;
+const CARAS = { actuando: 2, reserva: 5 };
 /** Segundos que se junta trabajo antes de encargarlo, y lo que se espera a que esté todo. */
 const JUNTAR = 2.5;
 const ESPERA = 30;
 /** Tras un fallo se deja en paz un rato, cada vez más largo, en segundos. */
 const PAUSA = 8;
-const RECUERDA = 24;
+/** Lo dicho, también en otras partidas: lo que se guarda, lo que se le recuerda a Haiku, y de eso, cuánto de cada momento que se pide. */
+const DICHO = { guarda: 400, cuenta: 60, porMomento: 6 };
+const GUARDADO = 'streetfight-dichas';
+
+function recordar(): [momento: string, texto: string][] {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(GUARDADO) ?? '[]');
+    return Array.isArray(guardado) ? guardado.filter((d) => Array.isArray(d) && typeof d[1] === 'string') : [];
+  } catch {
+    return []; // Navegación privada o dato estropeado.
+  }
+}
 
 const binario = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
 
 export class Guion {
   private activo = servidor() !== '';
-  private readonly listas = new Map<string, Lista>();
+  private readonly listas = new Map<string, Lista & { desde: number }>();
   private readonly archivo = new Archivo();
   /** Lo que está encargado y aún no ha llegado. */
   private readonly pedidas = new Set<string>();
   private readonly pasado: string[] = [];
-  private readonly dichas: string[] = [];
+  private readonly dichas = recordar();
+  private caras = CARAS.actuando;
   private espera = 0;
   /** Aún no ha encargado nada. */
   sinEstrenar = true;
   private fallos = 0;
+  /** Para el letrero de medidas: qué voz ha hablado la última vez y cuánto ha tardado el encargo, en segundos. */
+  ultima?: { voz: string; tarda: number };
 
-  tiene(quien: number, momento: string) {
+  get preparadas() {
+    return this.listas.size;
+  }
+
+  tiene(quien: number, momento: Momento) {
     const clave = `${quien} ${momento}`;
-    return this.listas.has(clave) || this.archivo.tiene(clave);
+    return this.fresca(clave, momento, 1) || (!CADUCAN[momento] && this.archivo.tiene(clave));
+  }
+
+  /** Si hay una nueva y aún viene a cuento. */
+  private fresca(clave: string, momento: Momento, plazo: 0 | 1) {
+    const lista = this.listas.get(clave);
+    return lista !== undefined && performance.now() - lista.desde < (CADUCAN[momento]?.[plazo] ?? Infinity) * 1000;
   }
 
   /** La entrega para decirla ya: una nueva si la hay, y si no, de las de otras veces. */
-  sacar(quien: number, momento: string) {
+  sacar(quien: number, momento: Momento): Lista | undefined {
     const clave = `${quien} ${momento}`;
-    const lista = this.listas.get(clave);
-    if (!lista) return this.archivo.sacar(clave);
+    if (!this.fresca(clave, momento, 1)) return CADUCAN[momento] ? undefined : this.archivo.sacar(clave);
+    const { desde: _, ...lista } = this.listas.get(clave)!;
     this.listas.delete(clave);
-    this.archivo.guardar(clave, lista);
+    if (!CADUCAN[momento]) this.archivo.guardar(clave, lista);
     return lista;
   }
 
@@ -110,7 +137,7 @@ export class Guion {
     this.espera -= dt;
     if (this.espera > 0) return;
     const faltan = this.faltan(reparto);
-    const caras = [...new Set(faltan.map((f) => f.quien))].slice(0, CARAS);
+    const caras = [...new Set(faltan.map((f) => f.quien))].slice(0, this.caras);
     const pide = faltan.filter((f) => caras.includes(f.quien)).slice(0, POR_ENCARGO[this.sinEstrenar ? 0 : 1]);
     // Se junta trabajo, salvo que falte algo de lo que más se usa.
     if (!pide.length || (pide.length < JUNTAS && !URGENTES.includes(pide[0].momento))) return;
@@ -121,8 +148,15 @@ export class Guion {
       presentes: [...new Set([...(reparto.jefe === undefined ? [] : [reparto.jefe]), ...reparto.demas])],
       situacion: situacion(),
       pasado: this.pasado,
-      dichas: this.dichas,
+      dichas: this.gastadas(pide.map((p) => p.momento)),
     });
+  }
+
+  /** Lo que no conviene repetir: lo dicho en momentos como esos y, además, lo último. */
+  private gastadas(momentos: Momento[]) {
+    const suyas = [...new Set(momentos)].flatMap((m) => this.dichas.filter(([momento]) => momento === m).slice(-DICHO.porMomento));
+    const ultimas = this.dichas.filter((d) => !suyas.includes(d)).slice(-Math.max(1, DICHO.cuenta - suyas.length));
+    return [...ultimas, ...suyas].slice(-DICHO.cuenta).map(([, texto]) => texto);
   }
 
   /** Lo que podría hacer falta y no está, primero lo más urgente. */
@@ -130,7 +164,7 @@ export class Guion {
     const todos = jefe === undefined ? demas : [jefe, ...demas];
     const manda = jefe === undefined || !demas.length ? siguiente : jefe;
     const quieren = MOMENTOS.flatMap((momento): Encargo['pide'] => {
-      const a = (quienes: number[]) => quienes.filter((quien) => !this.listas.has(`${quien} ${momento}`)).map((quien) => ({ quien, momento }));
+      const a = (quienes: number[]) => quienes.filter((quien) => !this.fresca(`${quien} ${momento}`, momento, 0)).map((quien) => ({ quien, momento }));
       if (momento === 'empieza') return a([siguiente]);
       if (DEL_JEFE.includes(momento)) return a([manda]);
       if (momento === 'relevo') return a(demas.slice(0, 1));
@@ -146,6 +180,7 @@ export class Guion {
 
   private async encargar(encargo: Encargo) {
     for (const { quien, momento } of encargo.pide) this.pedidas.add(`${quien} ${momento}`);
+    const desde = performance.now();
     try {
       const respuesta = await fetch(servidor(), {
         method: 'POST',
@@ -165,7 +200,7 @@ export class Guion {
         if (done) break;
         const lineas = (resto + value).split('\n');
         resto = lineas.pop()!;
-        for (const linea of lineas) if (this.recibir(JSON.parse(linea))) alguna = true;
+        for (const linea of lineas) if (this.recibir(JSON.parse(linea), desde)) alguna = true;
       }
       if (!alguna) throw new Error('Ninguna frase');
       this.fallos = 0;
@@ -179,16 +214,26 @@ export class Guion {
   }
 
   /** Dice si ha ido bien: ha llegado una frase, o hay que esperar turno. */
-  private recibir(entrega: Ocurrencia | { gasto: Partial<Cuenta>; espera?: number }) {
+  private recibir(entrega: Ocurrencia | { gasto: Partial<Cuenta>; espera?: number }, desde: number) {
     if ('gasto' in entrega) {
       apuntar(entrega.gasto);
+      const { voz, buena, chirp } = entrega.gasto;
+      const usadas = [voz && 'Gemini barata', buena && 'Gemini buena', chirp && 'Chirp (reserva)'].filter(Boolean);
+      if (usadas.length) this.ultima = { voz: usadas.join(' + '), tarda: (performance.now() - desde) / 1000 };
+      // Google cuenta a los que hablan solo con la voz que actúa: con la de reserva se puede pedir de todos a la vez.
+      this.caras = entrega.gasto.chirp ? CARAS.reserva : CARAS.actuando;
       if (entrega.espera) this.espera = entrega.espera;
       return entrega.espera !== undefined;
     }
     const { quien, momento, audio, texto, replica } = entrega;
-    this.listas.set(`${quien} ${momento}`, { quien, audio: binario(audio), ...(replica && { replica: { quien: replica.quien, audio: binario(replica.audio) } }) });
-    this.dichas.push(texto, ...(replica ? [replica.texto] : []));
-    this.dichas.splice(0, this.dichas.length - RECUERDA);
+    this.listas.set(`${quien} ${momento}`, { desde, quien, audio: binario(audio), ...(replica && { replica: { quien: replica.quien, audio: binario(replica.audio) } }) });
+    this.dichas.push([momento, texto], ...(replica ? [['respuesta', replica.texto] as [string, string]] : []));
+    this.dichas.splice(0, Math.max(0, this.dichas.length - DICHO.guarda));
+    try {
+      localStorage.setItem(GUARDADO, JSON.stringify(this.dichas));
+    } catch {
+      // Sin sitio: se recuerda mientras dure la página.
+    }
     return true;
   }
 }

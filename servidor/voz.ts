@@ -1,8 +1,10 @@
 import personalidades from '../voces/personalidades.json' with { type: 'json' };
+import { recitar } from './chirp.ts';
 import { cortar } from './cortar.ts';
 
 // Le pone voz a lo que dice un personaje, con las voces de Google que actúan. Google cuenta peticiones, no frases (10 por minuto y 100
-// al día con cada voz), así que se piden varias juntas y luego se separan.
+// al día con cada voz, a medias con palacio-zhou), así que se piden varias juntas y luego se separan. Cuando no da más de sí, sigue
+// chirp.ts con el mismo locutor.
 
 /** La barata, y la buena para cuando la otra no da más de sí. */
 const MODELOS = { voz: 'gemini-3.8-flash-lite-tts', buena: 'gemini-3.8-flash-tts' };
@@ -34,7 +36,19 @@ function plazo(mensaje: string) {
 }
 
 const BASE = 'Español de España, acento de Madrid, en plena pelea callejera, natural y nada de locutor. ';
-const ESPERA = 18_000;
+const ESPERA = 12_000;
+
+export interface Claves {
+  haiku: string;
+  google: string;
+  /** La de la voz de reserva. */
+  chirp: string;
+}
+
+export interface Papel {
+  texto: string;
+  actua: string;
+}
 
 export class VozCaida extends Error {
   constructor(
@@ -45,11 +59,21 @@ export class VozCaida extends Error {
   }
 }
 
-/** Devuelve el sonido de cada frase, en WAV y en base64, y los tokens de sonido gastados entre todas. */
-export async function hablar(frases: readonly { texto: string; actua: string }[], personaje: number, clave: string, corte: AbortSignal) {
+/** El sonido de cada frase, en WAV y en base64, y lo gastado: tokens de sonido, o letras si ha sido la voz de reserva. */
+export async function hablar(frases: readonly Papel[], personaje: number, claves: Claves, corte: AbortSignal) {
+  try {
+    return await actuar(frases, personaje, claves.google, corte);
+  } catch (error) {
+    if (!claves.chirp || corte.aborted) throw error;
+    if (!(error instanceof VozCaida && error.estado === 429)) console.warn(`Voz de reserva: ${error instanceof Error ? error.message : error}`);
+    return { modelo: 'chirp' as const, ...(await recitar(frases.map((f) => f.texto), personaje, claves.chirp, corte)) };
+  }
+}
+
+async function actuar(frases: readonly Papel[], personaje: number, clave: string, corte: AbortSignal) {
   const { voz, estilo } = personalidades[personaje];
   for (;;) {
-    const modelo = TODOS.find((m) => quedan(m) > 0);
+    const modelo = clave ? TODOS.find((m) => quedan(m) > 0) : undefined;
     if (!modelo) throw new VozCaida(429, 'No caben más frases por ahora');
     usos[modelo].push(Date.now());
     const respuesta = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -73,6 +97,6 @@ export async function hablar(frases: readonly { texto: string; actua: string }[]
     const audio = steps?.flatMap((s) => s.content ?? []).find((c) => c.data)?.data;
     const trozos = audio && cortar(Buffer.from(audio, 'base64'), frases.map((f) => f.texto));
     if (!trozos) throw new VozCaida(502, audio ? 'No se han podido separar las frases' : 'Google no ha mandado sonido');
-    return { audios: trozos.map((t) => t.toString('base64')), modelo, tokens: usage?.total_output_tokens ?? 0 };
+    return { audios: trozos.map((t) => t.toString('base64')), modelo, gastado: usage?.total_output_tokens ?? 0 };
   }
 }

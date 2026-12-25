@@ -30,8 +30,8 @@ const CUENTAN: Record<Suceso, (quien?: string) => string> = {
   compi: (quien) => `el guerrero ha tumbado al ${quien ?? 'último'}`,
   duele: (quien) => `el guerrero le ha atizado al ${quien ?? 'primero'}`,
 };
-/** Silencio que dejan antes de comentar algo, y antes de soltar una pulla porque sí: lo mínimo y lo que se le suma al azar. */
-const RESPIRO = 0.7;
+/** Silencio que dejan antes de comentar algo (si estaban de charla, la cortan), y antes de soltar una pulla porque sí: lo mínimo y lo que se le suma al azar. */
+const RESPIRO = 0.3;
 const PULLA = [4.5, 4.5];
 /** Desde más lejos no se meten con el jugador, en metros. */
 const CERCA = 14;
@@ -75,7 +75,7 @@ export class Piques {
     this.voces.guion.contar(CUENTAN[suceso](quien && CARACTERES[quien.voz]));
     if (suceso === 'compi') quien = undefined; // De eso hablan los demás.
     const [probable, cada] = COMENTAN[suceso];
-    if ((this.faltan.get(suceso) ?? 0) > 0 || this.silencio < RESPIRO || Math.random() > probable) return;
+    if ((this.faltan.get(suceso) ?? 0) > 0 || !(this.silencio >= RESPIRO || (!this.voces.libre && this.voces.interrumpible)) || Math.random() > probable) return;
     // Si solo queda uno, ya dice él lo suyo (mando.ts).
     if (suceso === 'compi' && this.enemigos.filter((e) => e.vida > 0).length < 2) return;
     if (this.decir(suceso, quien)) this.faltan.set(suceso, cada);
@@ -99,7 +99,7 @@ export class Piques {
     if (!habla) return false;
     this.ultimo = habla;
     this.silencio = 0;
-    this.voces.decir(habla, suceso);
+    this.voces.decir(habla, suceso, 0, !this.voces.libre);
     return true;
   }
 

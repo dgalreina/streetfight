@@ -3,13 +3,14 @@ import type { Plugin } from 'vite';
 import { codigo } from './fallo.ts';
 import { inventar } from './frases.ts';
 import { decidir, PeticionMala } from './mando.ts';
+import type { Claves } from './voz.ts';
 
-const LETRAS_MAXIMAS = 8000;
+const LETRAS_MAXIMAS = 12_000;
 /** Peticiones por cada vez que se enciende el servidor, de órdenes y de frases: es el tope de gasto (unos dos dólares). */
 const TOPE = 1500;
 const TOPE_FRASES = 600;
-/** Dólares por millón de tokens: de entrada, de salida y de voz, la barata y la buena. Google dobla lo suyo en 2027. */
-const PRECIO = { entra: 0.1, sale: 0.5, voz: Date.now() < Date.UTC(2027, 0, 1) ? 6 : 12, buena: Date.now() < Date.UTC(2027, 0, 1) ? 9 : 18 };
+/** Dólares por millón de tokens: de entrada, de salida y de voz, la barata y la buena, que Google dobla en 2027; y por millón de letras, la de reserva. */
+const PRECIO = { entra: 0.1, sale: 0.5, voz: Date.now() < Date.UTC(2027, 0, 1) ? 6 : 12, buena: Date.now() < Date.UTC(2027, 0, 1) ? 9 : 18, chirp: 30 };
 
 async function leer(peticion: IncomingMessage) {
   if (peticion.method !== 'POST' || !peticion.headers['content-type']?.startsWith('application/json')) throw new PeticionMala('Se espera JSON');
@@ -22,7 +23,7 @@ async function leer(peticion: IncomingMessage) {
 }
 
 /** En desarrollo, el propio vite atiende al cabecilla y se inventa las frases. Las claves se quedan aquí: no llegan al navegador. */
-export function mandoLocal(claves: { haiku: string; google: string }): Plugin {
+export function mandoLocal(claves: Claves): Plugin {
   let hechas = 0;
   let encargos = 0;
   let gastado = 0;
@@ -60,8 +61,9 @@ export function mandoLocal(claves: { haiku: string; google: string }): Plugin {
         respuesta.on('close', () => corte.abort());
         try {
           const datos = await leer(peticion);
-          if (!claves.google || ++encargos > TOPE_FRASES) {
-            logger.warn(claves.google ? 'Frases: tope de encargos; siguen con lo guardado hasta reiniciar.' : 'Frases: falta GEMINI_API_KEY en .env; no hablarán.');
+          const sirve = claves.google || claves.chirp;
+          if (!sirve || ++encargos > TOPE_FRASES) {
+            logger.warn(sirve ? 'Frases: tope de encargos; siguen con lo guardado hasta reiniciar.' : 'Frases: falta GEMINI_API_KEY en .env; no hablarán.');
             respuesta.statusCode = 503;
             return void respuesta.end();
           }
@@ -71,9 +73,9 @@ export function mandoLocal(claves: { haiku: string; google: string }): Plugin {
             if (!respuesta.headersSent) respuesta.setHeader('Content-Type', 'application/x-ndjson');
             respuesta.write(`${JSON.stringify(entrega)}\n`);
             if ('gasto' in entrega) {
-              const { entra, sale, voz, buena } = entrega.gasto;
-              gastado += (entra * PRECIO.entra + sale * PRECIO.sale + voz * PRECIO.voz + buena * PRECIO.buena) / 1e6;
-              logger.info(`Frases en ${pasa()} s (van ${gastado.toFixed(4)} $)${entrega.fallo ? ` - alguna ha fallado: ${entrega.fallo}` : ''}`);
+              const { entra, sale, voz, buena, chirp } = entrega.gasto;
+              gastado += (entra * PRECIO.entra + sale * PRECIO.sale + voz * PRECIO.voz + buena * PRECIO.buena + chirp * PRECIO.chirp) / 1e6;
+              logger.info(`Frases en ${pasa()} s${chirp ? ', con la voz de reserva' : ''} (van ${gastado.toFixed(4)} $)${entrega.fallo ? ` - alguna ha fallado: ${entrega.fallo}` : ''}`);
             } else logger.info(`  ${pasa()} s ${entrega.quien} ${entrega.momento}: ${entrega.texto}${entrega.replica ? ` // ${entrega.replica.quien}: ${entrega.replica.texto}` : ''}`);
           }
           respuesta.end();

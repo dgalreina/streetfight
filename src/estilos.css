@@ -508,6 +508,52 @@ canvas {
   line-height: 1.4;
 }
 
+/* El interruptor de las medidas. */
+.medir {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.medir > i {
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 12px 12px, #fff 8.5px, transparent 9.5px) rgb(255 255 255 / 0.25);
+}
+
+.medir[aria-checked='true'] > i {
+  background: radial-gradient(circle at 30px 12px, #fff 8.5px, transparent 9.5px) #c98a10;
+}
+
+.medidas {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  top: calc(102px + env(safe-area-inset-top));
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font: 11px/1.45 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.medidas[hidden] {
+  display: none;
+}
+
 /* Con el móvil tumbado no cabe a lo alto: las notas van al lado. */
 @media (max-height: 420px) {
   .ajustes > div {

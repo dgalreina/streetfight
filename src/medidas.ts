@@ -1,0 +1,75 @@
+/** Letrero con lo que rinde el juego, como el de palacio-zhou: se enciende con «Medir», en los ajustes, o abriendo la página con ?medir. */
+import type * as THREE from 'three/webgpu';
+import type { Guion } from './guion';
+
+const GUARDADO = 'streetfight-medir';
+/** Cada cuánto cambian los números, en segundos: más deprisa no se leen. */
+const CADA = 0.5;
+
+/** Qué gráfica está dibujando: en un portátil con dos, Chrome puede coger la floja. */
+function grafica(renderer: THREE.WebGPURenderer) {
+  const { device, gl } = renderer.backend as { device?: { adapterInfo?: GPUAdapterInfo }; gl?: WebGL2RenderingContext };
+  if (gl) {
+    const extra = gl.getExtension('WEBGL_debug_renderer_info');
+    return `WebGL · ${extra ? gl.getParameter(extra.UNMASKED_RENDERER_WEBGL) : 'sin nombre'}`;
+  }
+  const { vendor, architecture, description } = device?.adapterInfo ?? {};
+  return `WebGPU · ${description || [vendor, architecture].filter(Boolean).join(' ') || 'sin nombre'}`;
+}
+
+export class Medidas {
+  private readonly letrero = document.createElement('div');
+  private tiempo = 0;
+  private imagenes = 0;
+  private peor = 0;
+
+  constructor(
+    private readonly renderer: THREE.WebGPURenderer,
+    private readonly guion: Guion,
+  ) {
+    this.letrero.className = 'medidas';
+    document.body.append(this.letrero);
+    let medir = new URLSearchParams(location.search).has('medir');
+    try {
+      medir ||= localStorage.getItem(GUARDADO) === '1';
+    } catch {
+      // Sin almacén, empieza apagado.
+    }
+    this.letrero.hidden = !medir;
+  }
+
+  get puestas() {
+    return !this.letrero.hidden;
+  }
+
+  alternar() {
+    this.letrero.hidden = this.puestas;
+    this.tiempo = this.imagenes = this.peor = 0;
+    try {
+      localStorage.setItem(GUARDADO, this.puestas ? '1' : '0');
+    } catch {
+      // Dura lo que la partida.
+    }
+  }
+
+  /** En cada fotograma, con lo que ha tardado de verdad. */
+  actualizar(dt: number) {
+    if (!this.puestas) return;
+    this.tiempo += dt;
+    this.imagenes++;
+    this.peor = Math.max(this.peor, dt);
+    if (this.tiempo < CADA) return;
+    const { triangles, drawCalls } = this.renderer.info.render;
+    const { width, height } = this.renderer.domElement;
+    const { ultima, preparadas } = this.guion;
+    this.letrero.textContent = [
+      `${Math.round(this.imagenes / this.tiempo)} fps · peor ${Math.round(this.peor * 1000)} ms`,
+      `Imagen: ${width}×${height}`,
+      `Gráfica: ${grafica(this.renderer)}`,
+      `Escena: ${Math.round(triangles / 1000)} mil triángulos · ${drawCalls} piezas`,
+      `Voz: ${ultima ? `${ultima.voz} · tardó ${ultima.tarda.toFixed(1).replace('.', ',')} s` : 'aún ninguna'}`,
+      `Frases preparadas: ${preparadas}`,
+    ].join('\n');
+    this.tiempo = this.imagenes = this.peor = 0;
+  }
+}
