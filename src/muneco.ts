@@ -103,6 +103,9 @@ function paso(fase: number, apoyo: number, zancada: number, c: number) {
 /** Muñeco articulado provisional, con los pies en el origen y mirando hacia +Z (su derecha es -X). */
 export class Muneco {
   readonly grupo = new THREE.Group();
+  /** Lo que lleva en las manos; se puede quitar y poner con `visible`. */
+  readonly acero?: THREE.Group;
+  readonly escudo?: THREE.Group;
   private readonly cadera = new THREE.Group();
   private readonly pelvis = new THREE.Group();
   private readonly cintura = new THREE.Group();
@@ -136,7 +139,7 @@ export class Muneco {
   private readonly puntoBase = new THREE.Object3D();
   private readonly puntoPunta = new THREE.Object3D();
 
-  constructor(color: number, private readonly conEspada = false) {
+  constructor(color: number, private readonly conEspada = false, conEscudo = false) {
     this.piel = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
     this.junta = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.3), roughness: 0.5 });
 
@@ -168,8 +171,20 @@ export class Muneco {
       this.poner(m.punta, pie, 0, TOBILLO * -0.5, 0.055);
       return m;
     });
-    if (conEspada) this.brazos[1].punta.add(this.espada());
+    if (conEspada) {
+      this.acero = this.espada();
+      this.brazos[1].punta.add(this.acero);
+    }
+    if (conEscudo) {
+      this.escudo = this.hacerEscudo();
+      this.brazos[0].punta.add(this.escudo);
+    }
     this.animar(0);
+  }
+
+  pintar(color: number) {
+    this.piel.color.set(color);
+    this.junta.color.set(color).multiplyScalar(0.3);
   }
 
   /** Recibe un golpe que lo empuja hacia (`x`, `z`), en sus propios ejes, y lo gira según `lado`. */
@@ -317,6 +332,9 @@ export class Muneco {
     izquierdo.medio.rotation.x = lerp(ie, -1.5, ovillo);
     const magia = this.pesoMano * (1 - ovillo) * (1 - caido);
     if (magia > 0.001) this.llevarMano(izquierdo, this.sitioMano[0], this.sitioMano[1], this.sitioMano[2], magia, CODO_IZQUIERDO);
+    // El escudo mira siempre al frente; caído, acompaña al brazo.
+    if (this.escudo?.visible) this.orientarMano(izquierdo, 0.05, 0, 0, false);
+    else izquierdo.punta.rotation.set(0, 0, 0);
     derecho.raiz.rotation.set(lerp(dx, -0.6, ovillo), 0, lerp(dz - 0.015 * respira, -0.7, ovillo));
     derecho.medio.rotation.x = lerp(de, -0.9, ovillo);
     if (!conEspada) {
@@ -399,6 +417,20 @@ export class Muneco {
     medio.add(punta);
     this.bola(punta, bajo[2] * 1.1);
     return { raiz, medio, punta };
+  }
+
+  /** Escudo alto y algo curvado, con el centro en la mano. */
+  private hacerEscudo() {
+    const escudo = new THREE.Group();
+    escudo.position.z = 0.07;
+    const [radio, alto, arco] = [0.55, 0.95, 1.05];
+    const madera = new THREE.MeshStandardMaterial({ color: 0xa8842f, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide });
+    const hierro = new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.35, metalness: 0.4, side: THREE.DoubleSide });
+    const plancha = (r: number, h: number, a: number) => new THREE.CylinderGeometry(r, r, h, 14, 1, true, -a / 2, a);
+    this.poner(escudo, new THREE.Mesh(plancha(radio, alto, arco), madera), 0, -0.08, -radio + 0.04);
+    for (const y of [0.4, -0.56]) this.poner(escudo, new THREE.Mesh(plancha(radio + 0.012, 0.06, arco), hierro), 0, y, -radio + 0.04);
+    this.poner(escudo, new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 10).scale(1, 1, 0.5), hierro), 0, -0.08, 0.05);
+    return escudo;
   }
 
   /** Espada recta, empuñada por el origen y con la hoja hacia +Z. */

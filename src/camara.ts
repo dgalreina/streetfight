@@ -17,6 +17,11 @@ const ALZAS = [0, 0.2, 0.4];
 const LADEO = 0.3;
 const INCLINACION_FIJADA = 0.24;
 const HACIA_ENEMIGO = 1.6;
+/** Lo que puede apartarse el jugador del centro, a cada lado: 1 es el borde de la pantalla. */
+const ENCUADRE = { quieto: 0.3, moviendose: 0.42 };
+/** Si se sale de golpe más de estos metros (teletransporte), la cámara va deprisa pero sin dar un salto. */
+const SALTO = 2;
+const REENCUADRE = 30;
 /** Arrastre lateral, en píxeles, para pasar a otro enemigo. */
 const CAMBIO = 60;
 const DISTANCIA = { min: 2.5, max: 10 };
@@ -61,6 +66,24 @@ export class CamaraOrbital {
     this.camara.updateProjectionMatrix();
   }
 
+  /** Media anchura de lo que se ve, a un metro de la cámara. */
+  private semiancho() {
+    return Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2)) * this.camara.aspect;
+  }
+
+  /** Si el jugador se acerca al borde, la cámara se va con él: nunca sale de plano. */
+  private encuadrar(objetivo: THREE.Vector3, dt: number) {
+    const [cos, sen] = [Math.cos(this.giro), Math.sin(this.giro)];
+    const [dx, dz] = [objetivo.x - this.mirada.x, objetivo.z - this.mirada.z];
+    const lado = dx * cos - dz * sen;
+    const fondo = Math.max(0.5, this.distancia * Math.cos(this.inclinacion + this.alza) - (dx * sen + dz * cos));
+    const tope = ENCUADRE.moviendose * this.semiancho() * fondo;
+    let sobra = lado - THREE.MathUtils.clamp(lado, -tope, tope);
+    if (Math.abs(sobra) > SALTO) sobra *= 1 - Math.exp(-REENCUADRE * dt);
+    this.mirada.x += sobra * cos;
+    this.mirada.z -= sobra * sen;
+  }
+
   actualizar(objetivo: THREE.Vector3, dt: number, fijado?: THREE.Vector3) {
     const gesto = leerCamara();
     const { clamp, damp } = THREE.MathUtils;
@@ -99,12 +122,20 @@ export class CamaraOrbital {
     this.destino.copy(objetivo);
     if (fijado) {
       this.direccion.copy(fijado).sub(objetivo).multiplyScalar(0.4).clampLength(0, HACIA_ENEMIGO);
+      // En vertical la pantalla es estrecha: solo se mira hacia el enemigo lo que quepa sin perder al jugador.
+      const [cos, sen] = [Math.cos(this.giro), Math.sin(this.giro)];
+      const lado = this.direccion.x * cos - this.direccion.z * sen;
+      const cabe = ENCUADRE.quieto * this.semiancho() * this.distancia;
+      const sobra = lado - clamp(lado, -cabe, cabe);
+      this.direccion.x -= sobra * cos;
+      this.direccion.z += sobra * sen;
       this.destino.add(this.direccion);
     }
     this.destino.y += ALTURA_MIRADA;
     if (this.iniciada) this.mirada.lerp(this.destino, 1 - Math.exp(-12 * dt));
     else this.mirada.copy(this.destino);
     this.iniciada = true;
+    this.encuadrar(objetivo, dt);
 
     // En un rincón no cabría detrás de ella: se levanta hasta donde haya sitio.
     const holgura = Math.min(HOLGURA, this.distanciaPedida);

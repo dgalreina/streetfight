@@ -108,6 +108,22 @@ export function fuegoEstalla(carga: number) {
   nota('sine', 120, 30, 0.8 + 0.2 * carga, 0.35 + 0.35 * carga);
 }
 
+/** Un escudo para el golpe, o se aparta. */
+export function escudo(abierto: boolean) {
+  for (const f of abierto ? [520, 830, 1310] : [980, 1570, 2480]) nota('triangle', f, f * 0.97, 0.16, abierto ? 0.6 : 0.3);
+  soplo('bandpass', 2600, 700, 1.2, abierto ? 0.6 : 0.35, 0.002, abierto ? 0.3 : 0.12);
+}
+
+export function disparo() {
+  nota('sawtooth', 700, 180, 0.14, 0.25);
+  soplo('bandpass', 1800, 500, 1.5, 0.35, 0.01, 0.25);
+}
+
+export function devuelve() {
+  nota('triangle', 900, 2400, 0.3, 0.2);
+  for (const f of [1320, 1980]) nota('triangle', f, f, 0.12, 0.4);
+}
+
 /** El tiempo se frena. */
 export function perfecta() {
   nota('sine', 880, 220, 0.4, 0.7);

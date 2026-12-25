@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { CamaraOrbital } from './camara';
 import { Combate } from './combate';
+import { Disparos } from './disparos';
 import { Efectos } from './efectos';
 import { Cuadrilla } from './cuadrilla';
 import { Estilo } from './estilo';
@@ -39,9 +40,11 @@ const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
   camara.giro = 0;
   fijado.soltar();
   fuego.reiniciar();
+  disparos.reiniciar();
   cuadrilla.reiniciar(jugador.grupo.position);
 });
-const combate = new Combate(jugador, enemigos, efectos, estilo);
+const disparos = new Disparos(escena, jugador, enemigos);
+const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900);
 /** Vida que se recupera al superar una oleada. */
 const DESCANSO = 20;
@@ -76,7 +79,7 @@ window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, seguir, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
 
 /** A qué velocidad van los enemigos tras una esquiva perfecta. */
 const LENTITUD = 0.22;
@@ -101,6 +104,7 @@ renderer.setAnimationLoop(() => {
   cuadrilla.vibrar(dt);
   combate.actualizar(paso, pasoEnemigos);
   fuego.avanzar(paso);
+  disparos.actualizar(pasoEnemigos, paso, dt);
   seguir(jugador.grupo.position);
   estilo.actualizar(paso);
   magia.actualizar(paso, dt);

@@ -183,7 +183,7 @@ export class Jugador implements Luchador {
     if (this.vida > 0) this.vida = Math.min(VIDA, this.vida + cuanto);
   }
 
-  golpear({ direccion, corte, empuje, dano, derriba }: Golpe) {
+  golpear({ direccion, corte, empuje, dano, derriba }: Golpe): undefined {
     this.vida = Math.max(0, this.vida - dano);
     const cae = derriba || this.vida === 0;
     if (this.tajo) this.soltar();
@@ -198,10 +198,11 @@ export class Jugador implements Luchador {
     const [hacia, filo] = [direccion.clone().applyQuaternion(alReves), corte.clone().applyQuaternion(alReves)];
     this.muneco.encajar(hacia.x * 0.6 + filo.x * 0.7, hacia.z * 0.8, filo.x, cae ? 0.7 : 0.9);
     this.pasar(cae ? 'vuelo' : 'herido');
-    if (!cae) return;
+    if (!cae) return undefined;
     this.boca = hacia.z <= 0 ? -1 : 1;
     this.subida = 4.2;
     this.enSuelo = false;
+    return undefined;
   }
 
   /** Vuelve al centro, entero. */
@@ -380,8 +381,12 @@ export class Jugador implements Luchador {
       let [dx, dz] = [this.origen.x - x, this.origen.z - z];
       const lejos = Math.hypot(dx, dz);
       if (lejos < 0.05) [dx, dz] = [-Math.sin(this.grupo.rotation.y), -Math.cos(this.grupo.rotation.y)];
-      // Si ya estaba pegado a él, sale a su espalda.
-      const k = ((lejos < MAGIA.espalda ? -1 : 1) * MAGIA.junto) / Math.max(lejos, 0.05);
+      // Si ya estaba pegado a él, sale a su espalda; y si se cubre con un escudo, a la espalda del escudo.
+      if (this.destino.cubierto) {
+        const { y: giro } = this.destino.grupo.rotation;
+        [dx, dz] = [-Math.sin(giro), -Math.cos(giro)];
+      }
+      const k = ((lejos < MAGIA.espalda && !this.destino.cubierto ? -1 : 1) * MAGIA.junto) / Math.max(Math.hypot(dx, dz), 0.05);
       const alto = this.destino.enElAire ? y : this.enSuelo ? y : Math.max(y, Math.min(this.origen.y, y + SOBREVUELO));
       // Se llega andando desde el enemigo, que siempre está en la calle: así no se aparece tras una pared.
       this.meta.set(x, Math.max(0, alto), z);

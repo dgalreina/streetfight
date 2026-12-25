@@ -3,7 +3,8 @@ import { camino } from './calle';
 import type { Golpe, Luchador } from './combate';
 import { alturaSuelo, desplazar, type Bloque } from './colisiones';
 import { Muneco, pasos } from './muneco';
-import { ATAQUES_ENEMIGO, type Tajo } from './tajos';
+import { ATAQUES_ENEMIGO, DISPARO, type Tajo } from './tajos';
+import { TIPOS, type Clase, type Tipo } from './tipos';
 
 const RADIO = 0.3;
 const GRAVEDAD = 20;
@@ -13,17 +14,14 @@ const GRAVEDAD_LANZADO = 13;
 const CANSANCIO = 0.86;
 const ANDAR = 2.4;
 const CORRER = 4.6;
-/** Con más distancia que esta, corre; y la que guarda mientras espera su momento. */
+/** Con más distancia que esta, corre. */
 const LEJOS = 5.5;
-const GUARDIA = 1.8;
 /** Si se queda muy atrás, aprieta el paso para alcanzar al jugador. */
 const PERDIDO = 13;
 const ALCANZAR = 8.5;
-/** Sin turno para atacar, se queda más lejos y da vueltas. */
-const CORRO = 3.6;
+/** Sin turno para atacar, da vueltas a su alrededor. */
 const RODEAR = 1.2;
-/** Desde dónde se atreve a atacar, y lo que avanza como mucho al hacerlo. */
-const ALCANCE = 2.5;
+/** Lo que avanza como mucho al atacar. */
 const PASO_MAXIMO = 1.5;
 /** Espera entre un ataque y otro, en segundos: entre la primera y la suma de las dos. */
 const ESPERA = [0.5, 0.9];
@@ -34,6 +32,14 @@ const AVISO = 0.24;
 const SE_LANZA = 0.12;
 /** Esquivar con menos de este margen antes del corte es una esquiva perfecta. */
 const JUSTO = 0.15;
+/** El escudo tapa lo que venga de frente (coseno del ángulo). Un golpe fuerte se lo aparta un rato, en segundos. */
+const TAPA = -0.3;
+const ABIERTO = 1.5;
+/** Dónde pone la mano del escudo: x, y, z desde el hombro, y giro del tronco. */
+const CUBIERTO = [-0.16, -0.12, 0.42, 0] as const;
+const APARTADO = [0.42, -0.2, -0.05, 0.5] as const;
+/** El tirador recula si el jugador se acerca más que esto. */
+const AGOBIO = 5;
 const EN_SUELO = 0.8;
 const LEVANTARSE = 0.75;
 const DESAPARECER = 2.6;
@@ -51,6 +57,15 @@ export class Enemigo implements Luchador {
   vida = VIDA;
   estado: 'pie' | 'ataca' | 'vuelo' | 'suelo' | 'levanta' | 'fuera' = 'pie';
   ataques = 0;
+  clase: Clase = 'soldado';
+  private tipo: Tipo = TIPOS.soldado;
+  /** Le han apartado el escudo: segundos que le quedan sin él. */
+  private abierto = 0;
+  /** Ataques que lleva seguidos. */
+  private seguidos = 0;
+  /** Bola que se le enciende en la mano mientras prepara el disparo. */
+  private readonly carga = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.5, 4), fog: false }));
+  alDisparar?: (sitio: THREE.Vector3) => void;
   /** Avisa de que ha dado contra el suelo, con la velocidad a la que caía. */
   alCaer?: (fuerza: number) => void;
   /** Está a punto de cortar. */
@@ -60,6 +75,7 @@ export class Enemigo implements Luchador {
   private readonly muneco: Muneco;
   private readonly velocidad = new THREE.Vector3();
   private readonly local = new THREE.Vector3();
+  private readonly corteInverso = new THREE.Quaternion();
   private readonly corte = new THREE.Vector3();
   private elegido: Tajo = ATAQUES_ENEMIGO[0];
   private tiempo = 0;
@@ -75,9 +91,10 @@ export class Enemigo implements Luchador {
   private lanzado = false;
   private toques = 0;
 
-  constructor(private readonly bloques: readonly Bloque[], color: number) {
-    this.muneco = new Muneco(color, true);
-    this.grupo.add(this.muneco.grupo);
+  constructor(private readonly bloques: readonly Bloque[]) {
+    this.muneco = new Muneco(TIPOS.soldado.color, true, true);
+    this.grupo.add(this.muneco.grupo, this.carga);
+    this.carga.scale.setScalar(0.0001);
   }
 
   get golpeable() {
@@ -89,7 +106,12 @@ export class Enemigo implements Luchador {
   }
 
   get cortando() {
-    return this.estado === 'ataca' && this.tiempo >= this.elegido.activo[0] && this.tiempo <= this.elegido.activo[1];
+    return this.estado === 'ataca' && this.clase !== 'tirador' && this.tiempo >= this.elegido.activo[0] && this.tiempo <= this.elegido.activo[1];
+  }
+
+  /** Tiene el escudo por delante: atacando o aturdido, no. */
+  get cubierto() {
+    return this.clase === 'escudo' && this.vida > 0 && this.estado === 'pie' && this.aturdido <= 0 && this.abierto <= 0;
   }
 
   get enElAire() {
@@ -116,10 +138,17 @@ export class Enemigo implements Luchador {
   }
 
   /** Vuelve entero, en ese sitio. */
-  reiniciar(x: number, z: number, giro = 0, vida = VIDA, ritmo = 1, fuerza = 1) {
-    this.fuerza = fuerza;
+  reiniciar(x: number, z: number, giro = 0, vida = VIDA, ritmo = 1, fuerza = 1, clase: Clase = 'soldado') {
+    this.clase = clase;
+    this.tipo = TIPOS[clase];
+    this.muneco.pintar(this.tipo.color);
+    this.muneco.escudo!.visible = clase === 'escudo';
+    this.muneco.acero!.visible = clase !== 'tirador';
+    this.abierto = this.seguidos = 0;
+    vida = Math.round(vida * this.tipo.vida);
+    this.fuerza = fuerza * this.tipo.fuerza;
     this.vidaMaxima = vida;
-    this.ritmo = ritmo;
+    this.ritmo = ritmo * this.tipo.ritmo;
     this.grupo.visible = true;
     this.grupo.rotation.y = giro;
     this.lanzado = false;
@@ -148,12 +177,23 @@ export class Enemigo implements Luchador {
     return this.tiempo >= this.elegido.activo[0] - JUSTO * this.ritmo && this.tiempo <= this.elegido.activo[1];
   }
 
-  golpear({ direccion, corte, empuje, dano, derriba, vertical, lanza }: Golpe) {
+  golpear({ direccion, corte, empuje, dano, derriba, vertical, lanza }: Golpe): 'parado' | 'abierto' | undefined {
+    this.local.copy(direccion).applyQuaternion(this.corteInverso.copy(this.grupo.quaternion).invert());
+    if (this.cubierto && this.local.z < TAPA) {
+      this.temblor = derriba ? 0.6 : 0.25;
+      this.muneco.encajar(0, this.local.z, 0, derriba ? 0.6 : 0.2);
+      this.velocidad.copy(direccion).multiplyScalar(derriba ? 3.5 : 1.6);
+      if (derriba) {
+        this.abierto = ABIERTO;
+        this.aturdido = ATURDIDO;
+      } else this.espera = Math.min(this.espera, 0.35); // Tras parar, contesta pronto.
+      return derriba ? 'abierto' : 'parado';
+    }
     // Con la espada ya brillando no se detiene por un golpe flojo: hay que esquivar o darle fuerte.
     if (this.estado === 'ataca' && !derriba && this.tiempo >= this.elegido.activo[0] - AVISO && this.vida > dano) {
       this.vida -= dano;
       this.temblor = 0.7;
-      return;
+      return undefined;
     }
     const arriba = this.enElAire;
     this.vida = Math.max(0, this.vida - dano);
@@ -169,7 +209,7 @@ export class Enemigo implements Luchador {
     this.local.copy(direccion).applyQuaternion(alReves);
     this.corte.copy(corte).applyQuaternion(alReves);
     this.muneco.encajar(this.local.x * 0.6 + this.corte.x * 0.7, this.local.z * 0.8, this.corte.x, cae ? 0.7 : 1);
-    if (!cae) return;
+    if (!cae) return undefined;
     this.boca = this.local.z <= 0 ? -1 : 1;
     if (porAire) {
       this.toques = arriba ? this.toques + 1 : 0;
@@ -178,6 +218,7 @@ export class Enemigo implements Luchador {
     } else this.velocidad.y = 4;
     this.lanzado = porAire && this.velocidad.y > 0;
     this.pasar('vuelo');
+    return undefined;
   }
 
   /** `pelea` es falso si el jugador ha caído: entonces no lo persigue. Solo ataca si es su `turno`. */
@@ -185,6 +226,7 @@ export class Enemigo implements Luchador {
     if (this.estado === 'fuera') return;
     const posicion = this.grupo.position;
     const antes = this.tiempo;
+    this.abierto = Math.max(0, this.abierto - dt);
     this.tiempo += this.estado === 'ataca' ? dt * this.ritmo : dt;
     const { x, z } = posicion;
     if (this.estado === 'pie') this.acechar(jugador, pelea, turno, dt);
@@ -251,8 +293,19 @@ export class Enemigo implements Luchador {
       boca: this.boca,
       agachar,
       volando: this.estado === 'vuelo',
+      mano: this.clase !== 'escudo' || !this.enPie ? undefined : this.cubierto ? CUBIERTO : APARTADO,
     });
+    this.encender();
     this.ocupar();
+  }
+
+  /** El disparo crece en la mano antes de salir. */
+  private encender() {
+    const prepara = this.clase === 'tirador' && this.estado === 'ataca' && this.tiempo < DISPARO.activo[0];
+    this.carga.scale.setScalar(prepara ? 0.2 + 0.8 * (this.tiempo / DISPARO.activo[0]) : 0.0001);
+    if (!prepara) return;
+    this.muneco.hoja(this.carga.position, this.corte);
+    this.grupo.worldToLocal(this.carga.position);
   }
 
   /** Vibra en el sitio mientras dura la pausa del impacto; usa el tiempo real, no el del juego. */
@@ -273,24 +326,28 @@ export class Enemigo implements Luchador {
     this.aturdido -= dt;
     if (this.aturdido > 0) return this.frenar(5.5, dt);
     const haciaDonde = ruta.seVe ? Math.atan2(dx, dz) : Math.atan2(ruta.x - this.grupo.position.x, ruta.z - this.grupo.position.z);
-    if (lejos > 0.1) this.encarar(haciaDonde, 6, dt);
+    if (lejos > 0.1) this.encarar(haciaDonde, this.tipo.gira, dt);
     if (!pelea) return this.frenar(6, dt);
 
     this.rodeo -= dt;
     let rumbo = haciaDonde;
     if (this.rodeo > 0) rumbo += this.lado * 1.35;
-    const quiere = THREE.MathUtils.clamp((lejos - (turno ? GUARDIA : CORRO)) * 3, -1.3, lejos > PERDIDO ? ALCANZAR : lejos > LEJOS ? CORRER : ANDAR);
+    const quiere = THREE.MathUtils.clamp((lejos - (turno ? this.tipo.guardia : this.tipo.corro)) * 3, lejos < AGOBIO && this.clase === 'tirador' ? -ANDAR * 1.3 : -1.3, lejos > PERDIDO && this.clase !== 'tirador' ? ALCANZAR : (lejos > LEJOS ? CORRER : ANDAR) * this.tipo.paso);
     const suave = 1 - Math.exp(-7 * dt);
     // Sin turno da vueltas alrededor, y de vez en cuando cambia de sentido.
     if (Math.random() < dt * 0.35) this.lado *= -1;
-    const vuelta = !turno && lejos < CORRO + 1.5 ? this.lado * RODEAR : 0;
+    const vuelta = !turno && lejos < this.tipo.corro + 1.5 ? this.lado * RODEAR * this.tipo.paso : 0;
     this.velocidad.x += (Math.sin(rumbo) * quiere + Math.cos(rumbo) * vuelta - this.velocidad.x) * suave;
     this.velocidad.z += (Math.cos(rumbo) * quiere - Math.sin(rumbo) * vuelta - this.velocidad.z) * suave;
 
     if (!turno || !ruta.seVe) return;
-    if (lejos < ALCANCE + 0.5) this.espera -= dt;
-    if (this.espera > 0 || lejos > ALCANCE || Math.abs(jugador.y - this.grupo.position.y) > 0.9) return;
-    this.elegido = ATAQUES_ENEMIGO[Math.random() < 0.62 ? 0 : 1];
+    const { alcance } = this.tipo;
+    const tira = this.clase === 'tirador';
+    if (lejos < alcance + 0.5) this.espera -= dt;
+    if (this.espera > 0 || lejos > alcance || (!tira && Math.abs(jugador.y - this.grupo.position.y) > 0.9)) return;
+    this.seguidos = 1;
+    // El rápido solo da tajos ligeros.
+    this.elegido = tira ? DISPARO : ATAQUES_ENEMIGO[this.clase === 'rapido' || Math.random() < 0.62 ? 0 : 1];
     this.ataques++;
     this.pasar('ataca');
   }
@@ -305,11 +362,18 @@ export class Enemigo implements Luchador {
       this.frenar(9, dt);
     }
     if (cruza(activo[0] - AVISO)) this.alAvisar?.();
-    if (cruza(activo[0])) this.alCortar?.(derriba);
-    if (cruza(seLanza)) this.impulso = THREE.MathUtils.clamp(Math.hypot(dx, dz) - 1.15, 0, PASO_MAXIMO) / (impacto - seLanza);
+    if (cruza(activo[0]) && this.clase === 'tirador') this.alDisparar?.(this.grupo.localToWorld(this.corte.copy(this.carga.position)));
+    else if (cruza(activo[0])) this.alCortar?.(derriba);
+    if (cruza(seLanza)) this.impulso = this.clase === 'tirador' ? 0 : THREE.MathUtils.clamp(Math.hypot(dx, dz) - 1.15, 0, PASO_MAXIMO) / (impacto - seLanza);
     if (this.tiempo >= seLanza) {
       const v = this.tiempo < impacto ? this.impulso * this.ritmo : 0;
       this.velocidad.set(Math.sin(this.grupo.rotation.y) * v, 0, Math.cos(this.grupo.rotation.y) * v);
+    }
+    // Encadena otro si el jugador sigue a mano.
+    if (this.seguidos < this.tipo.seguidos && this.tiempo > activo[1] + 0.12 && Math.hypot(dx, dz) < this.tipo.alcance + 0.6) {
+      this.seguidos++;
+      this.ataques++;
+      return this.pasar('ataca');
     }
     if (this.tiempo < fin) return;
     this.pasar('pie');
@@ -317,7 +381,7 @@ export class Enemigo implements Luchador {
   }
 
   private esperar() {
-    this.espera = ESPERA[0] + Math.random() * ESPERA[1];
+    this.espera = (ESPERA[0] + Math.random() * ESPERA[1]) * this.tipo.espera;
   }
 
   private frenar(fuerza: number, dt: number) {

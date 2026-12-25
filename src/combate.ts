@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { seVen } from './calle';
+import type { Disparos } from './disparos';
 import type { Efectos, Estela } from './efectos';
 import type { Enemigo } from './enemigo';
 import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 import { radioOnda } from './fuego';
 import * as sonido from './sonido';
-import type { Tajo } from './tajos';
+import { DISPARO, type Tajo } from './tajos';
 
 export interface Golpe {
   /** Hacia dónde sale empujado; horizontal y de largo 1. */
@@ -36,7 +37,10 @@ export interface Luchador {
   /** Cuántos tajos ha empezado. */
   readonly ataques: number;
   hoja(base: THREE.Vector3, punta: THREE.Vector3): void;
-  golpear(golpe: Golpe): void;
+  /** Tiene un escudo por delante. */
+  readonly cubierto?: boolean;
+  /** Dice si lo ha parado con el escudo, o si el golpe se lo ha apartado: en los dos casos, sin daño. */
+  golpear(golpe: Golpe): 'parado' | 'abierto' | undefined;
 }
 
 /** El cuerpo, para los golpes: una cápsula de pie. */
@@ -48,10 +52,14 @@ const EN_EL_AIRE = { bajo: 0.35, alto: 1.3, radio: 0.4 };
 const TROZOS = 10;
 /** Vida que recupera el jugador al vencer a un enemigo. */
 const PREMIO = 4;
-/** Esquiva perfecta: a qué distancia vale, cuánto dura la cámara lenta, y puntos de estilo que da. */
-const PERFECTA = { distancia: 3.4, dura: 1.2, puntos: 80 };
+/** Esquiva perfecta: a qué distancia vale (de un enemigo o de un disparo), cuánto dura la cámara lenta, y puntos de estilo que da. */
+const PERFECTA = { distancia: 3.4, disparo: 2.4, dura: 1.2, puntos: 80 };
 /** Bola de fuego: daño sin cargar y cargada del todo, y qué parte llega a los de alrededor. Cargada, lanza hacia arriba. */
 const FUEGO = { dano: [14, 44], onda: 0.6, sube: 7.4 };
+/** Disparo devuelto a quien lo lanzó. */
+const DEVUELTO = { dano: 40, puntos: 40 };
+/** Puntos de estilo por apartar un escudo. */
+const APARTAR = 20;
 /** Puntos de estilo por vencer a uno. */
 const VENCER = 25;
 
@@ -148,27 +156,58 @@ export class Combate {
     private readonly enemigos: readonly Enemigo[],
     private readonly efectos: Efectos,
     private readonly estilo: Estilo,
+    disparos: Disparos,
   ) {
     this.delJugador = new Filo(jugador, enemigos, efectos.nuevaEstela(0.55, 0.8, 1.1));
     this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], efectos.nuevaEstela(1.2, 0.35, 0.2)));
     enemigos.forEach((enemigo, i) => {
       enemigo.alCaer = sonido.caida;
       enemigo.alAvisar = () => {
-        efectos.avisar(this.deEnemigos[i].punta);
+        const { base, punta } = this.deEnemigos[i];
+        efectos.avisar(enemigo.clase === 'tirador' ? base : punta);
         sonido.aviso();
       };
       enemigo.alCortar = sonido.tajo;
+      enemigo.alDisparar = (sitio) => {
+        disparos.lanzar(enemigo, sitio);
+        sonido.disparo();
+      };
     });
     jugador.alCaer = sonido.caida;
     jugador.alEsquivar = () => {
       sonido.esquiva();
-      if (this.lento > 0 || !enemigos.some((e) => e.amenaza(jugador.grupo.position, PERFECTA.distancia))) return;
+      if (this.lento > 0 || !(disparos.amenaza(jugador.grupo.position, PERFECTA.disparo) || enemigos.some((e) => e.amenaza(jugador.grupo.position, PERFECTA.distancia)))) return;
       this.lento = PERFECTA.dura;
       estilo.sumar(PERFECTA.puntos);
       sonido.perfecta();
       this.alEsquivarPerfecto?.();
     };
     estilo.alSubir = sonido.subir;
+    disparos.alDar = (sitio, rumbo, fuerza) => {
+      const { dano, empuje, pausa, temblor } = DISPARO;
+      const direccion = rumbo.clone().setY(0).normalize();
+      jugador.golpear({ direccion, corte: direccion, empuje, dano: Math.round(dano * fuerza), derriba: false });
+      this.efectos.impacto(sitio, rumbo, false);
+      this.efectos.temblar(temblor);
+      this.pausa = pausa;
+      this.lamentar(false);
+    };
+    disparos.alDevolver = (sitio) => {
+      this.efectos.impacto(sitio, new THREE.Vector3(0, 1, 0), false);
+      this.pausa = 0.06;
+      estilo.sumar(DEVUELTO.puntos);
+      sonido.devuelve();
+    };
+    disparos.alVolver = (sitio, rumbo, tocado) => {
+      const direccion = rumbo.clone().setY(0).normalize();
+      const respuesta = tocado.golpear({ direccion, corte: direccion, empuje: 5, dano: DEVUELTO.dano, derriba: true });
+      this.efectos.impacto(sitio, rumbo, true);
+      if (respuesta) return this.parar(respuesta);
+      this.pausa = 0.08;
+      sonido.impacto(true);
+      estilo.golpe('devuelto', DEVUELTO.dano, true);
+      this.premiar(tocado);
+    };
   }
 
   /** `dt` es el tiempo del jugador, y `dtEnemigos`, el suyo. */
@@ -176,6 +215,7 @@ export class Combate {
     const mio = this.delJugador;
     mio.actualizar(dt, () => sonido.tajo(this.jugador.tajo?.derriba ?? false), (rival, punto) => {
       const fuerte = this.impactar(mio, rival, punto);
+      if (fuerte === undefined) return;
       sonido.impacto(fuerte);
       const { nombre, dano } = this.jugador.tajo!;
       this.estilo.golpe(nombre, dano, this.movimiento !== this.jugador.movimientos);
@@ -184,12 +224,26 @@ export class Combate {
     });
     for (const filo of this.deEnemigos) {
       filo.actualizar(dtEnemigos, () => {}, (rival, punto) => {
-        sonido.herida(this.impactar(filo, rival, punto));
-        this.efectos.herir();
-        this.estilo.recibir();
-        this.lento = 0;
+        this.lamentar(this.impactar(filo, rival, punto) ?? false);
       });
     }
+  }
+
+  /** Le han dado al jugador. */
+  private lamentar(fuerte: boolean) {
+    sonido.herida(fuerte);
+    this.efectos.herir();
+    this.estilo.recibir();
+    this.lento = 0;
+  }
+
+  /** El golpe ha dado en el escudo. */
+  private parar(respuesta: 'parado' | 'abierto') {
+    const abierto = respuesta === 'abierto';
+    this.pausa = abierto ? 0.11 : 0.05;
+    this.efectos.temblar(abierto ? 0.07 : 0.02);
+    sonido.escudo(abierto);
+    if (abierto) this.estilo.sumar(APARTAR);
   }
 
   private premiar(rival: Luchador) {
@@ -213,7 +267,11 @@ export class Combate {
       if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
       direccion.normalize();
       const dano = rival === tocado ? lleno : Math.round(lleno * FUEGO.onda);
-      rival.golpear({ direccion, corte: direccion, empuje: llena ? 1.6 : 3 + 3 * carga, dano, derriba: llena, vertical: llena ? FUEGO.sube : undefined, lanza: llena });
+      const respuesta = rival.golpear({ direccion, corte: direccion, empuje: llena ? 1.6 : 3 + 3 * carga, dano, derriba: llena, vertical: llena ? FUEGO.sube : undefined, lanza: llena });
+      if (respuesta) {
+        this.parar(respuesta);
+        continue;
+      }
       this.estilo.golpe('fuego', dano, nuevo);
       nuevo = false;
       muere ||= rival.vida === 0;
@@ -225,7 +283,7 @@ export class Combate {
     sonido.fuegoEstalla(carga);
   }
 
-  /** Da el golpe, con su pausa, sus chispas y su temblor. Dice si ha sido de los fuertes. */
+  /** Da el golpe, con su pausa, sus chispas y su temblor. Dice si ha sido de los fuertes; nada, si lo ha parado un escudo. */
   private impactar({ dueno, punta, puntaPrevia }: Filo, rival: Luchador, punto: THREE.Vector3) {
     const tajo = dueno.tajo!;
     const corte = punta.clone().sub(puntaPrevia);
@@ -236,7 +294,12 @@ export class Combate {
     const direccion = rival.grupo.position.clone().sub(dueno.grupo.position).setY(0);
     if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
     direccion.normalize().addScaledVector(corte, 0.25).normalize();
-    rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: Math.round(tajo.dano * (dueno.fuerza ?? 1)), derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza });
+    const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: Math.round(tajo.dano * (dueno.fuerza ?? 1)), derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza });
+    if (respuesta) {
+      this.efectos.impacto(punto, direccion.negate(), respuesta === 'abierto');
+      this.parar(respuesta);
+      return undefined;
+    }
 
     const mortal = rival.vida === 0;
     const fuerte = tajo.derriba || mortal;

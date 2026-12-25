@@ -241,6 +241,20 @@ export const ATAQUES_ENEMIGO: readonly Tajo[] = [
   },
 ];
 
+/** El tirador: echa la mano atrás, con el disparo en ella, y lo suelta al llegar a `activo`. */
+export const DISPARO: Tajo = {
+  nombre: 'disparo',
+  claves: [
+    [0, -0.2, -0.3, 0.12, 0.6, -0.35, 0, 0.05, 0.03, 0],
+    [0.4, -0.38, 0.2, -0.22, -0.35, -0.6, -0.7, -0.05, 0.08, -0.4],
+    [0.85, -0.36, 0.28, -0.26, -0.42, -0.6, -0.9, -0.08, 0.12, -0.4],
+    [0.95, 0.02, 0.1, 0.52, 0, 0, 0.35, 0.2, 0.12, 1],
+    [1.3, 0.05, -0.05, 0.46, 0.1, 0.1, 0.45, 0.18, 0.1, 1],
+  ],
+  filo: 0, activo: [0.92, 0.94], impacto: 0.95, encadena: 9, fin: 1.4,
+  dano: 12, empuje: 3, derriba: false, pausa: 0.07, temblor: 0.05,
+};
+
 /** Postura en el momento `t`: curva suave que pasa por todas las claves. */
 export function posturaEn(claves: readonly Clave[], t: number): number[] {
   const n = claves.length;

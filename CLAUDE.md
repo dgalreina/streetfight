@@ -15,7 +15,8 @@ Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; comb
 hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
-turnos para atacar; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o el
+turnos para atacar; tipos.ts, los tipos de enemigo (soldado, escudo, rápido y tirador) y en qué oleada sale cada uno;
+disparos.ts, lo que lanza el tirador, que se devuelve de un tajo; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o el
 más cercano con el botón Fijar o Q), al que siguen cámara y golpes; si cae, pasa al siguiente más cercano.
 Mantener magia carga una bola de fuego (aro en el botón) que sale al soltar: fuego.ts; cargada del todo, lanza hacia arriba.
 Movimientos sin botón propio: correr y atacar (estocada), voltereta y atacar (giratorio), brinco

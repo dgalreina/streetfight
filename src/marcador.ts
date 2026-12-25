@@ -10,6 +10,9 @@ const GUARDADO = 'streetfight-record';
 /** Uno en cada oleada, para ir descubriendo los movimientos. */
 const CONSEJOS = [
   'Esquiva justo antes del golpe: el tiempo se frena',
+  'Escudo: dale por la espalda con la magia, o apártaselo con un golpe fuerte',
+  'Rápidos: atacan seguido, pero aguantan poco',
+  'Tirador: devuélvele los disparos de un tajo',
   'Corre y ataca: estocada',
   'Mantén magia y suelta: bola de fuego',
   'Voltereta y ataca: golpe giratorio',

@@ -2,8 +2,12 @@ import type { Vector3 } from 'three/webgpu';
 import { recorrido, seVen, sitioCerca, tramo } from './calle';
 import type { Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
+import { componer } from './tipos';
 
-const COLORES = [0x3f5f8a, 0x4d7a52, 0x74508c, 0x8a7a3a, 0x3d8086];
+/** Los que puede haber a la vez, como mucho. */
+const CUANTOS = 5;
+/** Metros que se le perdonan al tirador al repartir turnos, porque ataca de lejos. */
+const DE_LEJOS = 7;
 /** Segundos entre que cae el último y llega la oleada siguiente. */
 const VUELTA = 1.2;
 /** Respiro entre el ataque de uno y el del siguiente, y lo que se espera a que uno se decida. */
@@ -20,7 +24,7 @@ const HUECO = 0.75;
 /** Cómo es cada oleada: cuántos vienen, cuántos atacan a la vez, y su vida, rapidez y fuerza. */
 function dificultad(oleada: number) {
   return {
-    cuantos: Math.min(COLORES.length, oleada === 1 ? 2 : 2 + Math.ceil((oleada - 1) / 2)),
+    cuantos: Math.min(CUANTOS, oleada === 1 ? 2 : 2 + Math.ceil((oleada - 1) / 2)),
     aLaVez: oleada < 3 ? 1 : oleada < 7 ? 2 : 3,
     vida: Math.min(140, 60 + 8 * (oleada - 1)),
     ritmo: Math.min(1.4, 1 + 0.045 * (oleada - 1)),
@@ -54,7 +58,7 @@ export class Cuadrilla {
   private desandado = 0;
 
   constructor(bloques: readonly Bloque[]) {
-    this.enemigos = COLORES.map((color) => new Enemigo(bloques, color));
+    this.enemigos = Array.from({ length: CUANTOS }, () => new Enemigo(bloques));
     for (const e of this.enemigos) e.retirar();
   }
 
@@ -116,7 +120,7 @@ export class Cuadrilla {
     let menor = Infinity;
     for (const e of this.enemigos) {
       if (!e.dispuesto || this.turnos.some((t) => t.enemigo === e)) continue;
-      const nota = e.grupo.position.distanceTo(jugador) + Math.random() * 3.5;
+      const nota = e.grupo.position.distanceTo(jugador) + Math.random() * 3.5 - (e.clase === 'tirador' ? DE_LEJOS : 0);
       if (nota < menor) [menor, elegido] = [nota, e];
     }
     if (!elegido) return;
@@ -141,12 +145,13 @@ export class Cuadrilla {
   /** Salen por delante del jugador, y alguno por detrás, donde los vea venir. */
   private empezar(jugador: Vector3) {
     const { cuantos, vida, ritmo, fuerza } = dificultad(this.oleada);
+    const clases = componer(this.oleada, cuantos);
     this.turnos = [];
     this.relevo = 0.8;
     this.vuelta = 0;
     this.vencida = false;
     this.enemigos.forEach((e, k) => {
-      if (k >= cuantos) return e.retirar();
+      if (k >= clases.length) return e.retirar();
       const hacia = k % DETRAS === DETRAS - 1 ? -this.sentido : this.sentido;
       let [x, z] = [jugador.x, jugador.z];
       for (let i = 0; i < 40; i++) {
@@ -154,7 +159,7 @@ export class Cuadrilla {
         const libre = this.enemigos.slice(0, k).every(({ grupo: { position: p } }) => Math.hypot(p.x - x, p.z - z) > 1.5);
         if (libre && Math.hypot(x - jugador.x, z - jugador.z) > 6 && seVen(jugador, { x, z })) break;
       }
-      e.reiniciar(x, z, Math.atan2(jugador.x - x, jugador.z - z), vida, ritmo, fuerza);
+      e.reiniciar(x, z, Math.atan2(jugador.x - x, jugador.z - z), vida, ritmo, fuerza, clases[k]);
     });
     this.alEmpezar?.(this.oleada);
   }
