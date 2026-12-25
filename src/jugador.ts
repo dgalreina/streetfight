@@ -43,6 +43,11 @@ const MAGIA = { dura: 0.17, recarga: 0.9, alcance: 16, junto: 1.25, espalda: 1.9
 /** Altura a la que se queda, como mucho, si se usa en el aire contra alguien que está en el suelo. */
 const SOBREVUELO = 0.9;
 
+/** Bola de fuego: segundos hasta cargarla del todo, lo que dura el gesto y en qué momento sale de la mano. */
+const FUEGO = { carga: 0.9, gesto: 0.32, sale: 0.07, alcance: 24 };
+/** La mano izquierda al cargar y al lanzar: x, y, z desde el hombro, y giro del tronco. */
+const MANO = { carga: [0.3, 0.02, 0.06, 0.4], lanza: [-0.1, 0.06, 0.52, -0.45] } as const;
+
 /** Qué golpe sigue a otro si se pulsa a tiempo... */
 function siguiente(tajo?: Tajo): Tajo {
   for (const serie of [TAJOS, PATADAS]) {
@@ -82,6 +87,11 @@ export class Jugador implements Luchador {
   /** Se teletransporta: al salir y al llegar. */
   alSalir?: () => void;
   alLlegar?: () => void;
+  /** Prende el fuego en la mano, y otra vez al llenarse; y lo lanza. */
+  alCargar?: (lleno: boolean) => void;
+  alLanzar?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, carga: number, blanco?: Luchador) => void;
+  /** Cuánto lleva cargado el fuego, de 0 a 1. */
+  carga = 0;
   readonly grupo = new THREE.Group();
   enSuelo = true;
   /** Velocidad vertical; positiva hacia arriba. */
@@ -139,6 +149,11 @@ export class Jugador implements Luchador {
   private ultimo?: Tajo;
   private desdeMagia = Infinity;
   private recarga = 0;
+  /** Fuego ya soltado que aún no ha salido: su carga, cuánto hace que se pidió y por dónde va el gesto. */
+  private fuerzaFuego = 0;
+  private desdeFuego = Infinity;
+  private gesto = Infinity;
+  private rumboFuego = 0;
   private destino?: Luchador;
   private brillo = 0;
   private readonly origen = new THREE.Vector3();
@@ -171,6 +186,7 @@ export class Jugador implements Luchador {
     this.vida = Math.max(0, this.vida - dano);
     const cae = derriba || this.vida === 0;
     if (this.tajo) this.soltar();
+    this.apagar();
     this.ultimo = undefined;
     this.desdeLanzar = Infinity;
     this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = this.desdeContra = Infinity;
@@ -202,6 +218,7 @@ export class Jugador implements Luchador {
     this.respiro = 1;
     this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = Infinity;
     this.recarga = 0;
+    this.apagar();
     this.modelo.visible = true;
     this.pasar('libre');
   }
@@ -212,6 +229,17 @@ export class Jugador implements Luchador {
     this.muneco.grupo.position.x = this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0;
     this.brillo = Math.max(0, this.brillo - dt / 0.3);
     this.muneco.destellar(this.temblor ** 2, 0, this.brillo);
+  }
+
+  /** Pierde el fuego que tuviera entre manos. */
+  private apagar() {
+    this.carga = 0;
+    this.desdeFuego = this.gesto = Infinity;
+  }
+
+  /** Dónde está la mano de la magia. */
+  palma(sitio: THREE.Vector3) {
+    return this.muneco.palma(sitio);
   }
 
   private pasar(estado: Jugador['estado']) {
@@ -225,7 +253,9 @@ export class Jugador implements Luchador {
     this.respiro -= dt;
     this.descanso -= dt;
     this.desdeEsquiva = leerEsquiva() ? 0 : this.desdeEsquiva + dt;
-    this.desdeMagia = leerMagia() ? 0 : this.desdeMagia + dt;
+    const magia = leerMagia();
+    this.desdeMagia = magia.toque ? 0 : this.desdeMagia + dt;
+    this.prender(magia, dt);
     this.recarga -= dt;
     if ((this.estado === 'libre' || this.estado === 'esquiva') && this.recarga <= 0 && this.desdeMagia <= MARGEN_ESQUIVA) this.desaparecer();
     if (this.estado === 'libre' && this.enSuelo && this.descanso <= 0 && this.desdeEsquiva <= MARGEN_ESQUIVA) this.esquivar();
@@ -244,6 +274,55 @@ export class Jugador implements Luchador {
     else if (this.estado === 'suelo') this.tumbado = Math.min(1, this.tumbado + dt / 0.15);
     else if (this.estado === 'levanta') this.tumbado = 1 - THREE.MathUtils.smoothstep(this.reloj / LEVANTARSE, 0, 0.8);
     else this.tumbado = 0;
+  }
+
+  /** Carga el fuego mientras se mantiene el botón, y lo lanza al soltarlo. */
+  private prender({ carga, suelta }: { carga: boolean; suelta: boolean }, dt: number) {
+    this.desdeFuego += dt;
+    if (carga && (this.estado === 'libre' || this.estado === 'esquiva')) {
+      const antes = this.carga;
+      this.carga = Math.min(1, antes + dt / FUEGO.carga);
+      if (antes === 0 && this.carga > 0) this.alCargar?.(false);
+      if (antes < 1 && this.carga === 1) this.alCargar?.(true);
+    } else if (suelta && this.carga > 0) {
+      this.fuerzaFuego = this.carga;
+      this.desdeFuego = 0;
+      this.carga = 0;
+    } else if (!carga) this.carga = 0;
+
+    // Si se suelta en plena voltereta, sale al acabarla.
+    if (this.estado === 'libre' && this.desdeFuego <= ESQUIVA.dura) {
+      if (this.tajo) this.soltar();
+      this.desdeFuego = Infinity;
+      this.gesto = 0;
+      this.apuntar();
+      this.grupo.rotation.y = this.rumboFuego;
+      // En el aire, el lanzamiento lo sostiene un momento.
+      if (!this.enSuelo) this.subida = Math.max(this.subida, 2.2);
+    }
+    const antes = this.gesto;
+    this.gesto += dt;
+    if (antes >= FUEGO.sale || this.gesto < FUEGO.sale) return;
+    const blanco = this.apuntar();
+    const sitio = this.palma(new THREE.Vector3());
+    const rumbo = new THREE.Vector3(Math.sin(this.rumboFuego), 0, Math.cos(this.rumboFuego));
+    if (blanco) rumbo.copy(blanco.grupo.position).setY(blanco.grupo.position.y + 0.95).sub(sitio).normalize();
+    this.alLanzar?.(sitio, rumbo, this.fuerzaFuego, blanco);
+  }
+
+  /** Decide a quién va el fuego y hacia dónde hay que mirar. */
+  private apuntar() {
+    const blanco = this.fijado && this.fijado.vida > 0 ? this.fijado : this.senalado(FUEGO.alcance);
+    const { x, z } = this.grupo.position;
+    if (blanco) this.rumboFuego = Math.atan2(blanco.grupo.position.x - x, blanco.grupo.position.z - z);
+    else this.rumboFuego = this.rumboPedido();
+    return blanco;
+  }
+
+  /** Hacia donde se empuja el control o, si no se toca, hacia donde mira la cámara. */
+  private rumboPedido() {
+    const { x, z } = this.pedida;
+    return Math.hypot(x, z) > 0.1 ? Math.atan2(x, z) : this.giroCamara + Math.PI;
   }
 
   /** Lo que se dibuja del personaje. */
@@ -275,15 +354,15 @@ export class Jugador implements Luchador {
   }
 
   /** Sin nadie fijado, el que esté más hacia donde se empuja el control o, si no, hacia donde mira la cámara. */
-  private senalado() {
-    const { x, z } = this.pedida;
-    const giro = Math.hypot(x, z) > 0.1 ? Math.atan2(x, z) : this.giroCamara + Math.PI;
+  private senalado(alcance = MAGIA.alcance) {
+    const giro = this.rumboPedido();
+    const aqui = this.grupo.position;
     let elegido: Luchador | undefined;
     let menor = Infinity;
     for (const e of this.enemigos) {
-      const [dx, dz] = [e.grupo.position.x - this.origen.x, e.grupo.position.z - this.origen.z];
+      const [dx, dz] = [e.grupo.position.x - aqui.x, e.grupo.position.z - aqui.z];
       const lejos = Math.hypot(dx, dz);
-      if (e.vida === 0 || lejos > MAGIA.alcance) continue;
+      if (e.vida === 0 || lejos > alcance) continue;
       const angulo = Math.atan2(dx, dz) - giro;
       const nota = lejos + 6 * Math.abs(Math.atan2(Math.sin(angulo), Math.cos(angulo)));
       if (nota < menor) [menor, elegido] = [nota, e];
@@ -453,6 +532,9 @@ export class Jugador implements Luchador {
       .clampLength(0, 1)
       .multiplyScalar(deprisa ? CORRER : ANDAR);
     this.seguirEstado(dt);
+    // Mientras lanza el fuego, casi se para.
+    const lanza = this.gesto < FUEGO.gesto && this.estado === 'libre';
+    if (lanza) this.pedida.multiplyScalar(0.25);
     this.atacar(dt, this.pedida.lengthSq() > 0);
     if (this.estado === 'magia') return this.viajar();
     const libre = this.estado === 'libre';
@@ -494,8 +576,8 @@ export class Jugador implements Luchador {
     let giro = 0;
     const cara = this.caraAlFijado();
     const vuela = this.estado === 'vuelo' && this.velocidad.lengthSq() > 0.1;
-    if (this.tajo || vuela || (libre && (this.pedida.lengthSq() > 0 || cara))) {
-      const rumbo = this.tajo ? this.rumboTajo : vuela ? Math.atan2(this.velocidad.x * this.boca, this.velocidad.z * this.boca) : cara ? cara.rumbo : Math.atan2(this.pedida.x, this.pedida.z);
+    if (this.tajo || vuela || lanza || (libre && (this.pedida.lengthSq() > 0 || cara))) {
+      const rumbo = this.tajo ? this.rumboTajo : vuela ? Math.atan2(this.velocidad.x * this.boca, this.velocidad.z * this.boca) : lanza ? this.rumboFuego : cara ? cara.rumbo : Math.atan2(this.pedida.x, this.pedida.z);
       const actual = this.grupo.rotation.y;
       // Diferencia llevada a [-π, π] para girar siempre por el lado corto.
       const diferencia = Math.atan2(Math.sin(rumbo - actual), Math.cos(rumbo - actual));
@@ -516,6 +598,7 @@ export class Jugador implements Luchador {
       boca: this.boca,
       agachar: this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0,
       volando: this.estado === 'vuelo',
+      mano: lanza ? MANO.lanza : this.carga > 0 ? MANO.carga : undefined,
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
     });
   }

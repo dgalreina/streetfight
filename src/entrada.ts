@@ -16,7 +16,19 @@ let salto = false;
 let ataque = false;
 let esquiva = false;
 let fijar = false;
-let magia = false;
+/** Magia: un toque corto teletransporta; si se mantiene más que UMBRAL (milisegundos), carga el fuego, que sale al soltar. */
+let magiaDesde: number | undefined;
+let magiaToque = false;
+let magiaSuelta = false;
+const UMBRAL = 200;
+const cargaFuego = () => magiaDesde !== undefined && performance.now() - magiaDesde >= UMBRAL;
+const pulsarMagia = () => (magiaDesde = performance.now());
+const soltarMagia = () => {
+  if (magiaDesde === undefined) return;
+  if (cargaFuego()) magiaSuelta = true;
+  else magiaToque = true;
+  magiaDesde = undefined;
+};
 /** Toque corto en la pantalla, sin arrastrar: sirve para señalar a un enemigo. */
 let toque: { x: number; y: number } | undefined;
 const TOQUE = { recorrido: 12, dura: 300 };
@@ -60,6 +72,7 @@ const DIBUJOS = {
   saltar: '<path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/>',
   atacar: '<path d="M20 4 9.5 14.5M20 4l-1 4-8 8M20 4l-4 1-8 8M6 12l6 6M9 15l-5 5"/>',
   esquivar: '<path d="M4 7h9M2.5 12h8M4 17h9M14 6l6 6-6 6"/>',
+  fijar: '<circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
   magia: '<path d="M12 2.5 14 10l7.5 2-7.5 2-2 7.5-2-7.5L2.5 12 10 10z"/>',
 };
 
@@ -68,6 +81,8 @@ function ponerBoton(clase: keyof typeof DIBUJOS, texto: string, pulsar: () => vo
   const boton = document.createElement('div');
   boton.className = `boton ${clase}`;
   boton.innerHTML = `<svg viewBox="0 0 24 24">${DIBUJOS[clase]}</svg><span>${texto}</span>`;
+  // El aro que se llena al mantener pulsado.
+  if (clase === 'magia') boton.insertAdjacentHTML('beforeend', '<svg class="aro" viewBox="0 0 80 80"><circle cx="40" cy="40" r="36"/><circle cx="40" cy="40" r="36" pathLength="1"/></svg>');
   document.body.appendChild(boton);
   boton.addEventListener('contextmenu', (e) => e.preventDefault());
   boton.addEventListener('pointerdown', (e) => {
@@ -95,6 +110,8 @@ function impedirAmpliar() {
  * El joystick no se fía de los avisos de «dedo levantado», que en el iPhone a veces se pierden y lo dejaban
  * pillado: cada evento táctil trae la lista de dedos que hay de verdad en la pantalla, y manda esa lista.
  */
+const enMagia = ({ target }: Touch) => target instanceof Element && target.closest('.magia') !== null;
+
 function seguirDedos(lienzo: HTMLCanvasElement) {
   const revisar = (e: TouchEvent) => {
     const dedos = [...e.touches];
@@ -105,10 +122,13 @@ function seguirDedos(lienzo: HTMLCanvasElement) {
     const pulgar = dedos.find((d) => joystick.esDedo(d.identifier));
     if (pulgar) joystick.mover(pulgar.clientX, pulgar.clientY);
     else joystick.soltar();
+    // Lo mismo con el botón de magia: si ya no hay ningún dedo en él, se ha soltado.
+    if (e.type !== 'touchstart' && [...e.changedTouches].some(enMagia) && !dedos.some(enMagia)) soltarMagia();
     // Sin dedos en la pantalla, tampoco puede quedar ninguno moviendo la cámara ni manteniendo atacar.
     if (dedos.length > 0) return;
     for (const [id, { boton }] of arrastres) if (boton === -1) arrastres.delete(id);
     dejar();
+    if (e.type !== 'touchstart') soltarMagia();
   };
   for (const tipo of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) window.addEventListener(tipo, revisar, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => document.hidden && joystick.soltar());
@@ -127,7 +147,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
       ataque = true;
       mantener();
     }
-    if (e.code === 'KeyL' && !e.repeat) magia = true;
+    if (e.code === 'KeyL' && !e.repeat) pulsarMagia();
     if (e.code === 'KeyQ' && !e.repeat) fijar = true;
     if (e.code === 'KeyK' && !e.repeat) esquiva = true;
     teclas.add(e.code);
@@ -135,9 +155,11 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   window.addEventListener('keyup', (e) => {
     teclas.delete(e.code);
     if (e.code === 'KeyJ') dejar();
+    if (e.code === 'KeyL') soltarMagia();
   });
   window.addEventListener('blur', () => {
     teclas.clear();
+    magiaDesde = undefined;
     dejar();
     arrastres.clear();
     joystick.soltar();
@@ -151,7 +173,8 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
     mantener();
   };
   ponerBoton('atacar', 'Atacar', atacar, dejar);
-  ponerBoton('magia', 'Magia', () => (magia = true));
+  ponerBoton('magia', 'Magia', pulsarMagia, soltarMagia);
+  ponerBoton('fijar', 'Fijar', () => (fijar = true));
   ponerBoton('esquivar', 'Esquivar', () => (esquiva = true));
 
   lienzo.addEventListener('pointerdown', (e) => {
@@ -234,11 +257,11 @@ export function leerFijar() {
   return pedido;
 }
 
-/** Si se ha pedido teletransportarse desde la última lectura. */
+/** Botón de magia: si ha sido un toque corto, si se está cargando el fuego y si se acaba de soltar para lanzarlo. */
 export function leerMagia() {
-  const pedido = magia;
-  magia = false;
-  return pedido;
+  const lectura = { toque: magiaToque, carga: cargaFuego(), suelta: magiaSuelta };
+  magiaToque = magiaSuelta = false;
+  return lectura;
 }
 
 /** Si se ha pedido esquivar desde la última lectura. */

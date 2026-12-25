@@ -4,7 +4,7 @@ Juego 3D de acción y combate al estilo de Devil May Cry. Es un proyecto aparte
 de «Primaveras y Otoños» (../palacio-zhou), en el que se trabaja en paralelo.
 
 ## Estado
-Funciona una escena de prueba: un ruedo, un muñeco articulado con espada que anda, corre y
+Funciona una escena de prueba: una llanura sin límites (el suelo y la luz siguen al jugador), un muñeco articulado con espada que anda, corre y
 salta, y un combo de tres tajos contra otros muñecos. Manteniendo atacar los lanza al
 aire, y allí hay otro combo de tres. Cada enemigo recibe los golpes, retrocede, cae, se
 levanta. Vienen por oleadas cada vez más difíciles, con récord guardado. El enemigo persigue, avisa (se pone rojo y le brilla la espada)
@@ -15,8 +15,9 @@ Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; comb
 hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
-turnos para atacar; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o con Q),
-al que siguen cámara y golpes.
+turnos para atacar; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o el
+más cercano con el botón Fijar o Q), al que siguen cámara y golpes; si cae, pasa al siguiente más cercano.
+Mantener magia carga una bola de fuego (aro en el botón) que sale al soltar: fuego.ts; cargada del todo, lanza hacia arriba.
 Movimientos sin botón propio: correr y atacar (estocada), voltereta y atacar (giratorio), brinco
 atrás y atacar (estocada), dos tajos, pausa y otro (ráfaga), mantener en el aire (picado), un tajo,
 pausa y seguir (patadas). La magia teletransporta junto al enemigo señalado, también en el aire:
@@ -30,7 +31,7 @@ Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa 
 TypeScript, Vite y Three.js (WebGPURenderer), como en ../palacio-zhou. Es provisional
 mientras no se decida entre navegador y motor.
 - src: el juego. main.ts arranca; jugador.ts, el protagonista; muneco.ts, los muñecos
-  provisionales; tajos.ts, combate.ts, enemigo.ts, efectos.ts y sonido.ts, el combate; escena.ts, el ruedo y sus bloques; entrada.ts y joystick.ts, los
+  provisionales; tajos.ts, combate.ts, enemigo.ts, efectos.ts y sonido.ts, el combate; escena.ts, la llanura y sus bloques; entrada.ts y joystick.ts, los
   controles; camara.ts y colisiones.ts; vivo.ts, piel y pelo (aún sin usar).
 - blender: los scripts para hacer personajes (ver blender/LEEME.md).
 - public/modelos: los GLB exportados. personajes: un JSON por luchador.

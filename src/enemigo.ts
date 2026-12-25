@@ -15,6 +15,9 @@ const CORRER = 4.6;
 /** Con más distancia que esta, corre; y la que guarda mientras espera su momento. */
 const LEJOS = 5.5;
 const GUARDIA = 1.8;
+/** Si se queda muy atrás, aprieta el paso para alcanzar al jugador. */
+const PERDIDO = 13;
+const ALCANZAR = 8.5;
 /** Sin turno para atacar, se queda más lejos y da vueltas. */
 const CORRO = 3.6;
 const RODEAR = 1.2;
@@ -272,7 +275,7 @@ export class Enemigo implements Luchador {
     this.rodeo -= dt;
     let rumbo = Math.atan2(dx, dz);
     if (this.rodeo > 0) rumbo += this.lado * 1.35;
-    const quiere = THREE.MathUtils.clamp((lejos - (turno ? GUARDIA : CORRO)) * 3, -1.3, lejos > LEJOS ? CORRER : ANDAR);
+    const quiere = THREE.MathUtils.clamp((lejos - (turno ? GUARDIA : CORRO)) * 3, -1.3, lejos > PERDIDO ? ALCANZAR : lejos > LEJOS ? CORRER : ANDAR);
     const suave = 1 - Math.exp(-7 * dt);
     // Sin turno da vueltas alrededor, y de vez en cuando cambia de sentido.
     if (Math.random() < dt * 0.35) this.lado *= -1;

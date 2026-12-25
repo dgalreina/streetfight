@@ -11,6 +11,7 @@ const GUARDADO = 'streetfight-record';
 const CONSEJOS = [
   'Esquiva justo antes del golpe: el tiempo se frena',
   'Corre y ataca: estocada',
+  'Mantén magia y suelta: bola de fuego',
   'Voltereta y ataca: golpe giratorio',
   'Mantén atacar: lo lanzas hacia arriba',
   'Dos tajos, una pausa y otro: ráfaga',
@@ -55,6 +56,8 @@ export class Marcador {
   private vida = -1;
   private notaVista = -1;
   private magiaVista = true;
+  private cargaVista = 0;
+  private readonly boton = document.querySelector<HTMLElement>('.boton.magia');
   private cuentaVista = '';
   private terminado = false;
   private desde = 0;
@@ -89,7 +92,7 @@ export class Marcador {
   }
 
   actualizar() {
-    const { vida, vidaMaxima, vencido, magiaLista } = this.jugador;
+    const { vida, vidaMaxima, vencido, magiaLista, carga } = this.jugador;
     if (vida !== this.vida) {
       this.vida = vida;
       this.barra.style.setProperty('--vida', String(vida / vidaMaxima));
@@ -100,7 +103,13 @@ export class Marcador {
 
     if (magiaLista !== this.magiaVista) {
       this.magiaVista = magiaLista;
-      document.querySelector('.boton.magia')?.classList.toggle('gastado', !magiaLista);
+      this.boton?.classList.toggle('gastado', !magiaLista);
+    }
+    if (carga !== this.cargaVista) {
+      this.cargaVista = carga;
+      this.boton?.style.setProperty('--carga', carga.toFixed(3));
+      this.boton?.classList.toggle('cargando', carga > 0);
+      this.boton?.classList.toggle('llena', carga === 1);
     }
     const { nota } = this.estilo;
     if (nota !== this.notaVista) {

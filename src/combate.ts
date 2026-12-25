@@ -3,6 +3,7 @@ import type { Efectos, Estela } from './efectos';
 import type { Enemigo } from './enemigo';
 import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
+import { radioOnda } from './fuego';
 import * as sonido from './sonido';
 import type { Tajo } from './tajos';
 
@@ -48,6 +49,8 @@ const TROZOS = 10;
 const PREMIO = 4;
 /** Esquiva perfecta: a qué distancia vale, cuánto dura la cámara lenta, y puntos de estilo que da. */
 const PERFECTA = { distancia: 3.4, dura: 1.2, puntos: 80 };
+/** Bola de fuego: daño sin cargar y cargada del todo, y qué parte llega a los de alrededor. Cargada, lanza hacia arriba. */
+const FUEGO = { dano: [14, 44], onda: 0.6, sube: 7.4 };
 /** Puntos de estilo por vencer a uno. */
 const VENCER = 25;
 
@@ -141,7 +144,7 @@ export class Combate {
 
   constructor(
     private readonly jugador: Jugador,
-    enemigos: readonly Enemigo[],
+    private readonly enemigos: readonly Enemigo[],
     private readonly efectos: Efectos,
     private readonly estilo: Estilo,
   ) {
@@ -176,9 +179,7 @@ export class Combate {
       const { nombre, dano } = this.jugador.tajo!;
       this.estilo.golpe(nombre, dano, this.movimiento !== this.jugador.movimientos);
       this.movimiento = this.jugador.movimientos;
-      if (rival.vida > 0) return;
-      this.estilo.sumar(VENCER);
-      this.jugador.curar(PREMIO);
+      this.premiar(rival);
     });
     for (const filo of this.deEnemigos) {
       filo.actualizar(dtEnemigos, () => {}, (rival, punto) => {
@@ -188,6 +189,39 @@ export class Combate {
         this.lento = 0;
       });
     }
+  }
+
+  private premiar(rival: Luchador) {
+    if (rival.vida > 0) return;
+    this.estilo.sumar(VENCER);
+    this.jugador.curar(PREMIO);
+  }
+
+  /** Estalla una bola de fuego: da de lleno a `tocado` y algo menos a los que estén cerca. */
+  estallar(sitio: THREE.Vector3, rumbo: THREE.Vector3, carga: number, tocado?: Luchador) {
+    const llena = carga === 1;
+    const lleno = Math.round(THREE.MathUtils.lerp(FUEGO.dano[0], FUEGO.dano[1], carga));
+    const centro = new THREE.Vector3();
+    let nuevo = true;
+    let muere = false;
+    for (const rival of this.enemigos) {
+      if (!rival.golpeable) continue;
+      centro.copy(rival.grupo.position).y += 0.9;
+      if (rival !== tocado && centro.distanceTo(sitio) > radioOnda(carga)) continue;
+      const direccion = (rival === tocado ? rumbo.clone() : centro.clone().sub(sitio)).setY(0);
+      if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
+      direccion.normalize();
+      const dano = rival === tocado ? lleno : Math.round(lleno * FUEGO.onda);
+      rival.golpear({ direccion, corte: direccion, empuje: llena ? 1.6 : 3 + 3 * carga, dano, derriba: llena, vertical: llena ? FUEGO.sube : undefined, lanza: llena });
+      this.estilo.golpe('fuego', dano, nuevo);
+      nuevo = false;
+      muere ||= rival.vida === 0;
+      this.premiar(rival);
+    }
+    if (!nuevo) this.pausa = muere ? 0.16 : 0.05 + 0.07 * carga;
+    this.efectos.impacto(sitio, rumbo.clone().negate(), carga > 0.5);
+    this.efectos.temblar(0.04 + 0.1 * carga);
+    sonido.fuegoEstalla(carga);
   }
 
   /** Da el golpe, con su pausa, sus chispas y su temblor. Dice si ha sido de los fuertes. */

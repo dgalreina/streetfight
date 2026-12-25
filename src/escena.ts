@@ -1,35 +1,34 @@
 import * as THREE from 'three/webgpu';
 import type { Bloque } from './colisiones';
 
-/** Medio lado del ruedo de prueba, en metros. */
-const LADO = 20;
-const MURO = { alto: 1.2, grueso: 0.5 };
-
-/** Lo que frena el paso: los muros y unas cajas para probar las colisiones. */
+/** Unas cajas cerca del inicio, para probar las colisiones. El espacio no tiene límites. */
 export const bloques: Bloque[] = [
-  { x0: -LADO, x1: LADO, y0: 0, y1: MURO.alto, z0: -LADO - MURO.grueso, z1: -LADO },
-  { x0: -LADO, x1: LADO, y0: 0, y1: MURO.alto, z0: LADO, z1: LADO + MURO.grueso },
-  { x0: -LADO - MURO.grueso, x1: -LADO, y0: 0, y1: MURO.alto, z0: -LADO, z1: LADO },
-  { x0: LADO, x1: LADO + MURO.grueso, y0: 0, y1: MURO.alto, z0: -LADO, z1: LADO },
   { x0: -7, x1: -5, y0: 0, y1: 1, z0: -6, z1: -4 },
   { x0: 5, x1: 8, y0: 0, y1: 0.3, z0: -3, z1: 0 },
 ];
 
-/** Los muros se podrían saltar: por encima siguen, sin verse y sin estorbar a la cámara. */
-export const limites: Bloque[] = bloques.slice(0, 4).map((muro) => ({ ...muro, y1: 50, dejaVer: true }));
+/** Lado del suelo que se dibuja: su borde queda tapado por la niebla. */
+const SUELO = 160;
+/** El suelo salta de raya gorda en raya gorda, y no se nota que acompaña al jugador. */
+const RAYA = 10;
+/** La luz lo acompaña a pasos más cortos, para que las sombras no se queden atrás ni tiemblen. */
+const PASO_SOL = 4;
 
-/** Ruedo provisional, solo para moverse mientras se decide el escenario de verdad. */
+/** Llanura provisional, sin fin, solo para moverse mientras se decide el escenario de verdad. */
 export function crearEscena() {
   const escena = new THREE.Scene();
   escena.background = new THREE.Color(0x20242c);
-  escena.fog = new THREE.Fog(0x20242c, 28, 60);
+  escena.fog = new THREE.Fog(0x20242c, 18, 60);
 
-  const suelo = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.9 }));
+  const suelo = new THREE.Mesh(new THREE.PlaneGeometry(SUELO, SUELO), new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.9 }));
   suelo.rotation.x = -Math.PI / 2;
   suelo.receiveShadow = true;
-  const cuadricula = new THREE.GridHelper(LADO * 2, LADO * 2, 0x8a8f99, 0x5d616a);
-  cuadricula.position.y = 0.005;
-  escena.add(suelo, cuadricula);
+  const fina = new THREE.GridHelper(SUELO, SUELO, 0x5d616a, 0x5d616a);
+  fina.position.y = 0.005;
+  const gorda = new THREE.GridHelper(SUELO, SUELO / RAYA, 0x9aa0ab, 0x9aa0ab);
+  gorda.position.y = 0.007;
+  const llanura = new THREE.Group().add(suelo, fina, gorda);
+  escena.add(llanura);
 
   const piedra = new THREE.MeshStandardMaterial({ color: 0x7a6f63, roughness: 0.85 });
   for (const b of bloques) {
@@ -40,7 +39,8 @@ export function crearEscena() {
   }
 
   const sol = new THREE.DirectionalLight(0xfff0dc, 3);
-  sol.position.set(8, 14, 6);
+  const desde = new THREE.Vector3(8, 14, 6);
+  sol.position.copy(desde);
   sol.castShadow = true;
   sol.shadow.mapSize.set(4096, 4096);
   const s = sol.shadow.camera;
@@ -48,6 +48,14 @@ export function crearEscena() {
   s.right = s.top = 29;
   s.near = -25;
   s.far = 60;
-  escena.add(sol, new THREE.HemisphereLight(0xaebfd8, 0x4a4038, 1.2));
-  return escena;
+  escena.add(sol, sol.target, new THREE.HemisphereLight(0xaebfd8, 0x4a4038, 1.2));
+
+  const cerca = (v: number, cada: number) => Math.round(v / cada) * cada;
+  /** El suelo y la luz van con el jugador. */
+  const seguir = ({ x, z }: THREE.Vector3) => {
+    llanura.position.set(cerca(x, RAYA), 0, cerca(z, RAYA));
+    sol.target.position.set(cerca(x, PASO_SOL), 0, cerca(z, PASO_SOL));
+    sol.position.copy(sol.target.position).add(desde);
+  };
+  return { escena, seguir };
 }

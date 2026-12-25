@@ -97,6 +97,59 @@ canvas {
   --y: -50px;
 }
 
+.magia.cargando {
+  --tono: 255 150 60;
+  opacity: 1;
+  z-index: 1;
+}
+
+.boton > .aro {
+  position: absolute;
+  inset: -10px;
+  width: auto;
+  height: auto;
+  opacity: 0;
+  transform: rotate(-90deg);
+  stroke: rgb(0 0 0 / 0.45);
+  stroke-width: 7;
+  stroke-linecap: butt;
+}
+
+.cargando > .aro {
+  opacity: 1;
+}
+
+.aro > circle + circle {
+  stroke: #ff9a3c;
+  stroke-width: 5;
+  stroke-dasharray: var(--carga, 0) 1;
+}
+
+.llena > .aro > circle + circle {
+  stroke: #ffe9a8;
+}
+
+.magia.llena {
+  background: rgb(var(--tono) / 0.75);
+  box-shadow: 0 0 22px 6px rgb(255 140 40 / 0.8);
+}
+
+/* Más pequeño, arriba a la derecha de los cuatro. */
+.fijar {
+  --tono: 255 233 184;
+  --x: 60px;
+  --y: -70px;
+  width: 44px;
+  height: 44px;
+  font-size: 9px;
+  gap: 0;
+}
+
+.fijar > svg {
+  width: 19px;
+  height: 19px;
+}
+
 .atacar {
   --tono: 255 130 150;
   --x: -50px;

@@ -92,6 +92,22 @@ export function magiaLlega() {
   for (const f of [1568, 2093, 2637]) nota('triangle', f, f, 0.06, 0.45);
 }
 
+/** Fuego: prende en la mano, y avisa cuando está cargado del todo. */
+export function fuegoCarga(lleno: boolean) {
+  soplo('bandpass', lleno ? 900 : 300, lleno ? 2400 : 900, 0.8, lleno ? 0.45 : 0.3, 0.05, lleno ? 0.3 : 0.7);
+  if (lleno) for (const f of [784, 1175]) nota('triangle', f, f, 0.14, 0.35);
+}
+
+export function fuegoSale(carga: number) {
+  soplo('bandpass', 1600, 260, 0.7, 0.55 + 0.35 * carga, 0.03, 0.45);
+  nota('sine', 260, 90, 0.35, 0.25);
+}
+
+export function fuegoEstalla(carga: number) {
+  soplo('lowpass', 2800, 90, 0.7, 0.8 + 0.2 * carga, 0.004, 0.4 + 0.5 * carga);
+  nota('sine', 120, 30, 0.8 + 0.2 * carga, 0.35 + 0.35 * carga);
+}
+
 /** El tiempo se frena. */
 export function perfecta() {
   nota('sine', 880, 220, 0.4, 0.7);

@@ -2,14 +2,16 @@ import * as THREE from 'three/webgpu';
 import type { Enemigo } from './enemigo';
 
 /** Más lejos que esto no se fija a nadie, y el que se aleja más se suelta. */
-const ALCANCE = 14;
-const SUELTA = 18;
+const ALCANCE = 30;
+const SUELTA = 36;
 /** Margen alrededor del cuerpo, en píxeles, para acertar con el dedo. */
 const DEDO = 34;
 
 /** Enemigo al que sigue la cámara y al que van los golpes. */
 export class Fijado {
   objetivo?: Enemigo;
+  /** Ha caído el fijado y no quedaba nadie más: se fijará al primero que llegue. */
+  private pendiente = false;
   private readonly mira = document.createElement('div');
   private readonly sitio = new THREE.Vector3();
 
@@ -21,9 +23,16 @@ export class Fijado {
     document.body.appendChild(this.mira);
   }
 
-  /** Fija al que esté más de frente a la cámara, o lo suelta si ya había uno. */
-  alternar(giroCamara: number) {
-    this.objetivo = this.objetivo ? undefined : this.mejor((e) => this.lejos(e) + 5 * Math.abs(this.desvio(e, giroCamara)));
+  /** Fija al más cercano; si ya era ese, lo suelta. */
+  alternar() {
+    const cercano = this.mejor((e) => this.lejos(e));
+    this.objetivo = cercano === this.objetivo ? undefined : cercano;
+    this.pendiente = false;
+  }
+
+  soltar() {
+    this.objetivo = undefined;
+    this.pendiente = false;
   }
 
   /** Fija al enemigo que se ha tocado en la pantalla; si ya estaba fijado, lo suelta. */
@@ -45,7 +54,9 @@ export class Fijado {
       // Si dos se tapan, gana el de delante.
       return falta > Math.max(DEDO, largo * 0.17) ? Infinity : falta + this.lejos(e) * 4;
     });
-    if (tocado) this.objetivo = tocado === this.objetivo ? undefined : tocado;
+    if (!tocado) return;
+    this.objetivo = tocado === this.objetivo ? undefined : tocado;
+    this.pendiente = false;
   }
 
   /** Pasa al siguiente hacia ese lado de la pantalla: 1, derecha; -1, izquierda. */
@@ -60,10 +71,14 @@ export class Fijado {
     if (otro) this.objetivo = otro;
   }
 
-  /** Si el fijado cae, pasa al más cercano. */
+  /** Si el fijado cae, pasa al más cercano; si era el último, al primero de la oleada siguiente. */
   actualizar() {
     const { objetivo } = this;
-    if (objetivo && (objetivo.vida === 0 || this.lejos(objetivo) > SUELTA)) this.objetivo = this.mejor((e) => this.lejos(e));
+    if (objetivo?.vida === 0) this.pendiente = true;
+    if (objetivo && (objetivo.vida === 0 || this.lejos(objetivo) > SUELTA)) this.objetivo = undefined;
+    if (!this.pendiente) return;
+    this.objetivo = this.mejor((e) => this.lejos(e));
+    this.pendiente = !this.objetivo;
   }
 
   /** Coloca la marca en pantalla. */

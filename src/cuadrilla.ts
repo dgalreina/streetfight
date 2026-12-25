@@ -131,8 +131,7 @@ export class Cuadrilla {
         const giro = base + (Math.random() - 0.5) * (0.5 + i * 0.1);
         const lejos = 6.5 + Math.random() * 2.5;
         [x, z] = [jugador.x + Math.sin(giro) * lejos, jugador.z + Math.cos(giro) * lejos];
-        const dentro = Math.max(Math.abs(x), Math.abs(z)) < 18;
-        if (dentro && !this.bloques.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1)) break;
+        if (!this.bloques.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1)) break;
       }
       e.reiniciar(x, z, Math.atan2(jugador.x - x, jugador.z - z), vida, ritmo, fuerza);
     });

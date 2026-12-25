@@ -7,7 +7,8 @@ import { Estilo } from './estilo';
 import { Fijado } from './fijar';
 import * as sonido from './sonido';
 import { iniciarEntrada, leerFijar, leerToque } from './entrada';
-import { bloques, crearEscena, limites } from './escena';
+import { bloques, crearEscena } from './escena';
+import { Fuego } from './fuego';
 import { Jugador } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
@@ -20,13 +21,12 @@ document.body.appendChild(renderer.domElement);
 iniciarEntrada(renderer.domElement);
 await renderer.init();
 
-const escena = crearEscena();
-const fijos = [...bloques, ...limites];
-const cuadrilla = new Cuadrilla(fijos);
+const { escena, seguir } = crearEscena();
+const cuadrilla = new Cuadrilla(bloques);
 const { enemigos } = cuadrilla;
 for (const { grupo } of enemigos) escena.add(grupo);
 
-const solidos = [...fijos, ...enemigos.map((e) => e.cuerpo)];
+const solidos = [...bloques, ...enemigos.map((e) => e.cuerpo)];
 const jugador = new Jugador(solidos, enemigos);
 jugador.grupo.rotation.y = Math.PI;
 escena.add(jugador.grupo);
@@ -37,6 +37,8 @@ const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
   jugador.reiniciar();
   estilo.reiniciar();
   camara.giro = 0;
+  fijado.soltar();
+  fuego.reiniciar();
   cuadrilla.reiniciar(jugador.grupo.position);
 });
 const combate = new Combate(jugador, enemigos, efectos, estilo);
@@ -55,6 +57,14 @@ jugador.alLlegar = () => {
   magia.llegar();
   sonido.magiaLlega();
 };
+const fuego = new Fuego(escena, bloques, enemigos);
+jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
+  fuego.lanzar(sitio, rumbo, carga, blanco);
+  sonido.fuegoSale(carga);
+};
+jugador.alCargar = sonido.fuegoCarga;
+fuego.alEstallar = (sitio, rumbo, carga, tocado) => combate.estallar(sitio, rumbo, carga, tocado);
+const palma = new THREE.Vector3();
 const fijado = new Fijado(jugador.grupo, enemigos);
 camara.alCambiar = (lado) => fijado.cambiar(lado, camara.giro);
 
@@ -66,7 +76,7 @@ window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, seguir, escena } });
 
 /** A qué velocidad van los enemigos tras una esquiva perfecta. */
 const LENTITUD = 0.22;
@@ -80,7 +90,7 @@ renderer.setAnimationLoop(() => {
   combate.pausa = Math.max(0, combate.pausa - dt);
   combate.lento = Math.max(0, combate.lento - dt);
   const pasoEnemigos = combate.lento > 0 ? paso * LENTITUD : paso;
-  if (leerFijar()) fijado.alternar(camara.giro);
+  if (leerFijar()) fijado.alternar();
   const toque = leerToque();
   if (toque) fijado.tocar(toque, camara.camara);
   fijado.actualizar();
@@ -90,12 +100,15 @@ renderer.setAnimationLoop(() => {
   jugador.vibrar(dt);
   cuadrilla.vibrar(dt);
   combate.actualizar(paso, pasoEnemigos);
+  fuego.avanzar(paso);
+  seguir(jugador.grupo.position);
   estilo.actualizar(paso);
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position);
   efectos.actualizar(camara.camara, dt);
+  fuego.dibujar(camara.camara, dt, jugador.carga > 0 ? jugador.palma(palma) : undefined, jugador.carga);
   fijado.dibujar(camara.camara);
   marcador.actualizar();
   renderer.render(escena, camara.camara);
