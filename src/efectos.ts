@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { seVen } from './calle';
 import { vibrarMando } from './entrada';
 import type { Enemigo } from './enemigo';
 
@@ -120,16 +121,27 @@ export class Chispas {
   }
 }
 
+/** Segundos que se ve el «!». */
+const SUSTO = 1;
+
 /** Barra de vida que flota sobre la cabeza. */
 class Barra {
   private readonly caja = document.createElement('div');
   private readonly sitio = new THREE.Vector3();
   private alto = 2.05;
+  /** Un «?» si anda buscando al jugador, y un «!» un momento cuando lo descubre. */
+  private readonly alerta = document.createElement('div');
+  private susto = 0;
 
-  constructor(private readonly enemigo: Enemigo) {
+  constructor(readonly enemigo: Enemigo) {
     this.caja.className = 'vida';
     this.caja.innerHTML = '<i></i><b></b>';
-    document.body.appendChild(this.caja);
+    this.alerta.className = 'alerta';
+    document.body.append(this.caja, this.alerta);
+  }
+
+  descubrir() {
+    this.susto = SUSTO;
   }
 
   actualizar(camara: THREE.Camera, dt: number) {
@@ -138,10 +150,19 @@ class Barra {
     this.alto = THREE.MathUtils.damp(this.alto, estado !== 'vuelo' && estado !== 'suelo' ? 2.05 : 0.75, 5, dt);
     this.sitio.y += this.alto;
     this.sitio.project(camara);
-    const seVe = vida > 0 && !escondido && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
+    // Ni la barra ni la señal se ven a través de las casas.
+    const seVe = vida > 0 && !escondido && seVen(camara.position, grupo.position) && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
     this.caja.style.opacity = seVe ? '1' : '0';
     if (seVe) this.caja.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
     this.caja.style.setProperty('--vida', String(vida / vidaMaxima));
+    this.susto = Math.max(0, this.susto - dt);
+    const texto = this.susto > 0 ? '!' : this.enemigo.sabe || this.enemigo.tranquilo ? '' : '?';
+    this.alerta.style.opacity = seVe && texto ? '1' : '0';
+    if (!seVe || !texto) return;
+    this.alerta.textContent = texto;
+    this.alerta.classList.toggle('visto', texto === '!');
+    const salto = 1 + 0.6 * Math.max(0, this.susto / SUSTO - 0.75) * 4;
+    this.alerta.style.transform = `${this.caja.style.transform} translateY(-10px) scale(${salto})`;
   }
 }
 
@@ -187,6 +208,11 @@ export class Efectos {
   avisar(sitio: THREE.Vector3) {
     this.aviso.position.copy(sitio);
     this.destello = 1;
+  }
+
+  /** Un «!» sobre el que acaba de descubrir al jugador. */
+  descubrir(quien: Enemigo) {
+    this.barras.find((b) => b.enemigo === quien)?.descubrir();
   }
 
   /** Borde rojo en la pantalla: le han dado al jugador. */

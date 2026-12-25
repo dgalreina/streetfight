@@ -15,9 +15,12 @@ Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; comb
 hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
 mando.ts es el cabecilla (cresta roja): elige táctica (rodear, emboscada tras los muretes, tirador en alto,
-muro tras el escudo), manda a cada uno a su sitio con `orden` y da la señal; si cae, 5 s de desorden y otro toma el mando.
-Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con eco de calle. Cada enemigo tiene al
-azar uno de cinco caracteres (burlón, malhablado, serio, cabreado, cobarde) con su voz y sus frases, en voces/personalidades.json;
+muro tras el escudo), manda a cada uno a su sitio con `orden` y da la señal; si cae, 5 s de desorden y toma el mando el otro jefe, si queda.
+Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con eco de calle. La banda son cinco,
+definidos con el usuario el 25-12-2026: el Risas (burlón, gorro de bufón, amaga), el Bocas (malhablado, cadena de oro, ataca seguido y se queda vendido), el
+Mudo (serio, pañuelo, castiga los tajos al aire), el Mecha (se le enciende la cabeza y pega más cuanta menos vida) y el Primo (cobarde, casco enorme, busca la
+espalda). Manda siempre el Mudo o el Mecha, y el escudo lo lleva el otro; si caen los dos, nadie manda. Cómo pelean está en caracteres.ts; lo que llevan, en
+adornos.ts; cómo hablan y qué hay entre ellos, en voces/personalidades.json;
 piques.ts decide cuándo se burlan, insultan o se contestan. No hay nada grabado (así lo quiso probar el usuario el 25-12-2026; lo
 anterior está en el commit «Las frases inventadas llegan también a la web»): todo lo inventa Haiku mientras se juega (servidor/frases.ts)
 y le pone voz Google (servidor/voz.ts: la barata y la buena de Gemini, que actúan, con cupo de 10 por minuto y 100 al día cada una, a medias con
@@ -46,6 +49,11 @@ atrás y atacar (estocada), dos tajos, pausa y otro (ráfaga), mantener en el ai
 pausa y seguir (patadas). La magia teletransporta junto al enemigo señalado, también en el aire:
 está en jugador.ts y lo que se ve, en magia.ts. En táctil, cuatro botones en rombo como en Play.
 Esquivar justo antes del corte da cámara lenta a los enemigos.
+Agacharse (botón Agachar, C o L1) detrás de algo hace que lo pierdan si no lo están viendo. sigilo.ts lleva lo que sabe cada enemigo (`sabe`, `ve`, `pista`): ve por delante,
+oye correr, tajos y magia, y avisa a los que tiene a menos de 10 m; perdido, va a donde lo vio y registra escondites (escondites.ts), repartidos si hay jefe. «!» lo descubre, «?» lo busca.
+El primer tajo a quien lleva 1 s sin saber de él pega el triple y se salta el escudo. Falta la segunda parte: frases y manías de cada uno al buscar.
+Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
+al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada.
 Decidido el 25-12-2026: primero que jugar sea muy divertido, con muñecos; las caras, después.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
 Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa a un motor.

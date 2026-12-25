@@ -1,7 +1,7 @@
 /** Mando de consola (PS5, Xbox…). El navegador no avisa de sus botones: hay que preguntarle en cada fotograma. */
 
 /** Número de cada botón, con los nombres de PlayStation. */
-export const BOTON = { equis: 0, circulo: 1, cuadrado: 2, triangulo: 3, r1: 5, options: 9 };
+export const BOTON = { equis: 0, circulo: 1, cuadrado: 2, triangulo: 3, l1: 4, r1: 5, options: 9 };
 /** Lo que baila una palanca sin tocarla, y desde dónde cuenta como a tope. */
 const ZONA_MUERTA = 0.16;
 const A_TOPE = 0.92;

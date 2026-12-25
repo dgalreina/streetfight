@@ -2,11 +2,15 @@ import * as THREE from 'three/webgpu';
 import { llevar, seVen } from './calle';
 import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './colisiones';
 import type { Golpe, Luchador } from './combate';
-import { leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
+import { leerAgachar, leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
 import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, PATADAS, RAFAGA, TAJOS, type Tajo } from './tajos';
 
 const ANDAR = 2;
+/** Agachado: lo que anda, lo que dobla las piernas, y lo que hay que mantener la carrera para que se levante. */
+const AGACHADO = { paso: 1.7, baja: 0.42, corre: 0.6 };
+/** A cuántos metros se le oye andar de pie, correr, dar tajos y usar la magia. */
+export const RUIDO = { andar: 2.2, correr: 8, tajo: 9, magia: 10, fuego: 14 };
 const CORRER = 8;
 const RADIO = 0.3;
 const GRAVEDAD = 22;
@@ -95,6 +99,10 @@ export class Jugador implements Luchador {
   carga = 0;
   readonly grupo = new THREE.Group();
   enSuelo = true;
+  /** Va agachado: no hace ruido y cabe detrás de un murete. */
+  agachado = false;
+  private encogido = 0;
+  private corriendo = 0;
   /** Velocidad vertical; positiva hacia arriba. */
   subida = 0;
   private readonly muneco = new Muneco(0xb03a2e, true);
@@ -174,6 +182,19 @@ export class Jugador implements Luchador {
     return this.estado === 'libre' || this.estado === 'herido';
   }
 
+  /** A cuántos metros se le oye. */
+  get ruido() {
+    if (this.invisible) return 0;
+    if (this.tajo) return RUIDO.tajo;
+    const v = this.velocidad.length();
+    if (this.agachado || !this.enSuelo || v < 1) return 0;
+    return v > CARRERA ? RUIDO.correr : RUIDO.andar;
+  }
+
+  get invisible() {
+    return this.estado === 'magia';
+  }
+
   /** Vencido y ya tendido. */
   get vencido() {
     return this.vida === 0 && this.estado === 'suelo' && this.reloj > 0.7;
@@ -217,6 +238,7 @@ export class Jugador implements Luchador {
     this.vida = VIDA;
     this.subida = this.tumbado = 0;
     this.enSuelo = true;
+    this.agachado = false;
     this.respiro = 1;
     this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = Infinity;
     this.recarga = 0;
@@ -541,13 +563,15 @@ export class Jugador implements Luchador {
     this.pedida
       .set(lado * cos - frente * sen, 0, -lado * sen - frente * cos)
       .clampLength(0, 1)
-      .multiplyScalar(deprisa ? CORRER : ANDAR);
+      .multiplyScalar(this.agachado ? AGACHADO.paso : deprisa ? CORRER : ANDAR);
+    this.corriendo = deprisa && this.pedida.lengthSq() > 0 ? this.corriendo + dt : 0;
     this.seguirEstado(dt);
     // Mientras lanza el fuego, casi se para.
     const lanza = this.gesto < FUEGO.gesto && this.estado === 'libre';
     if (lanza) this.pedida.multiplyScalar(0.25);
     this.atacar(dt, this.pedida.lengthSq() > 0);
     if (this.estado === 'magia') return this.viajar();
+    this.agacharse(dt);
     const libre = this.estado === 'libre';
     const tajo = this.tajo;
     if (tajo && this.blanco?.golpeable && this.tiempo < tajo.impacto * 0.85) {
@@ -607,11 +631,19 @@ export class Jugador implements Luchador {
       tajo: this.tajo && { cual: this.tajo, tiempo: this.tiempo },
       tumbado: this.tumbado,
       boca: this.boca,
-      agachar: this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0,
+      agachar: this.encogido + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
       volando: this.estado === 'vuelo',
       mano: lanza ? MANO.lanza : this.carga > 0 ? MANO.carga : undefined,
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
     });
+  }
+
+  /** El botón lo agacha y lo levanta; y se levanta solo si hace algo que no se puede hacer agachado. */
+  private agacharse(dt: number) {
+    const puede = this.estado === 'libre' && this.enSuelo && !this.tajo && this.gesto >= FUEGO.gesto;
+    if (leerAgachar()) this.agachado = puede && !this.agachado;
+    else if (!puede || this.corriendo > AGACHADO.corre) this.agachado = false;
+    this.encogido = THREE.MathUtils.damp(this.encogido, this.agachado ? AGACHADO.baja : 0, 14, dt);
   }
 
   /** Rumbo hacia el enemigo fijado, si toca andar mirándolo: corriendo se mira hacia donde se corre. */

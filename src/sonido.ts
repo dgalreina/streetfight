@@ -114,6 +114,12 @@ export function aviso() {
   nota('sine', 2640, 2600, 0.12, 0.22);
 }
 
+/** Lo han descubierto. */
+export function descubierto() {
+  nota('triangle', 520, 880, 0.3, 0.12);
+  nota('triangle', 880, 1240, 0.26, 0.28);
+}
+
 /** Teletransporte: se va hacia lo agudo y llega con un golpe de aire. */
 export function magiaSale() {
   soplo('bandpass', 500, 4200, 1.6, 0.6, 0.06, 0.24);

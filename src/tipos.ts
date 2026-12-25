@@ -39,8 +39,9 @@ const ESTRENOS: Clase[][] = [
   ['soldado', 'tirador', 'soldado', 'escudo'],
 ];
 /** Después, siempre hay estos, y el resto sale al azar. */
-const FIJOS: Clase[] = ['escudo', 'rapido', 'tirador'];
-const AZAR: Clase[] = ['soldado', 'soldado', 'escudo', 'rapido', 'tirador'];
+const FIJOS: Clase[] = ['soldado', 'escudo', 'rapido', 'tirador'];
+/** Escudo, solo uno: lo llevan los que mandan, y son dos (caracteres.ts). */
+const AZAR: Clase[] = ['soldado', 'soldado', 'rapido', 'tirador'];
 
 export function componer(oleada: number, cuantos: number): Clase[] {
   const estreno = ESTRENOS[oleada - 1];

@@ -1,0 +1,41 @@
+/**
+ * Los cinco de la banda: cómo se llaman, cómo pelean y quién puede mandar. Su número es el orden, el mismo que en
+ * voces/personalidades.json, donde está cómo hablan. Lo que llevan puesto está en adornos.ts.
+ */
+export const CARACTERES = ['Risas', 'Bocas', 'Mudo', 'Mecha', 'Primo'] as const;
+export const [RISAS, BOCAS, MUDO, MECHA, PRIMO] = [0, 1, 2, 3, 4];
+/** Solo estos dos mandan o llevan el escudo. */
+export const JEFES: readonly number[] = [MUDO, MECHA];
+
+/** Lo que cambia respecto a lo normal de su tipo (tipos.ts). Los números sin unidad multiplican. */
+export interface Modo {
+  fuerza: number;
+  /** Lo que tarda entre un ataque y otro. */
+  espera: number;
+  /** Metros de más que guarda sin turno para atacar. */
+  aparte: number;
+  /** Metros que se le perdonan (o se le cargan) al repartir turnos: con menos, le toca más. */
+  turno: number;
+  /** Con qué probabilidad amaga antes de atacar de verdad. */
+  amaga: number;
+  /** Segundos que se queda vendido después de atacar. */
+  vendido: number;
+  /** Se va enfadando según pierde vida. */
+  explota?: boolean;
+  /** Busca la espalda del jugador. */
+  traidor?: boolean;
+  /** Aprovecha los fallos del jugador. */
+  acecha?: boolean;
+}
+
+const NORMAL: Modo = { fuerza: 1, espera: 1, aparte: 0, turno: 0, amaga: 0, vendido: 0 };
+
+export const MODOS: readonly Modo[] = [
+  { ...NORMAL, amaga: 0.4 },
+  { ...NORMAL, fuerza: 0.85, espera: 0.5, turno: -2, vendido: 0.55 },
+  { ...NORMAL, fuerza: 1.1, espera: 1.5, turno: 1, acecha: true },
+  { ...NORMAL, explota: true },
+  { ...NORMAL, fuerza: 0.9, aparte: 1.6, turno: 5, traidor: true },
+];
+/** Lo que se le suma al Mecha cuando está a punto de caer: rapidez al atacar, fuerza, paso; y lo que se le acorta la espera. */
+export const FURIA = { ritmo: 0.3, fuerza: 0.35, paso: 0.35, espera: 0.55, encadena: 0.6 };

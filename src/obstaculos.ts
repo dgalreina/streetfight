@@ -39,7 +39,13 @@ function tarima(s: number, lado: number, largo: number, ancho: number, peldanos:
   }
 }
 
-// El principio, hasta el metro 26, queda despejado.
+// Donde se empieza queda despejado, con un par de escondites a cada lado.
+caja(-15, 4.2, 0.2);
+caja(-16.2, 4.3);
+murete(-22, -3, 3.4);
+murete(15, -3.4, 3.2);
+caja(21, 4, 0.3);
+caja(22.2, 4.1);
 murete(30, -3.2);
 murete(37, 3.2);
 caja(52, 5);

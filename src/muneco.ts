@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { adornar } from './adornos';
+import { MECHA } from './caracteres';
 import { posturaEn, type Tajo } from './tajos';
 
 const { lerp, smoothstep, damp, clamp } = THREE.MathUtils;
@@ -55,6 +57,10 @@ const OVILLO = 0.42;
 const CODO = new THREE.Vector3(-0.7, -0.6, -0.1);
 
 const CODO_IZQUIERDO = new THREE.Vector3(0.7, -0.6, -0.1);
+
+/** De qué color se le pone la cabeza al Mecha, y cuánto antes de enfadarse. */
+const ROJO = new THREE.Color(0xff2408);
+export const COLORADO = 0.3;
 
 const QUIETO: Estado = { rapidez: 0, enSuelo: true, subida: 0, giro: 0 };
 
@@ -117,6 +123,10 @@ export class Muneco {
   private readonly piernas: Miembro[];
   private readonly piel: THREE.MeshStandardMaterial;
   private readonly junta: THREE.MeshStandardMaterial;
+  /** La de la cabeza, que al Mecha se le va encendiendo. */
+  private readonly cara: THREE.MeshStandardMaterial;
+  private enfado = 0;
+  private readonly adornos = new Map<number, THREE.Group | undefined>();
   private fase = 0;
   private tiempo = Math.random() * 6;
   private aire = 0;
@@ -145,6 +155,8 @@ export class Muneco {
     this.piel = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
     this.junta = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.3), roughness: 0.5 });
 
+    this.cara = this.piel.clone();
+
     this.grupo.add(this.cadera);
     this.cadera.add(this.pelvis);
     this.elipsoide(this.pelvis, 0, 0.03, 0, 0.155, 0.11, 0.11);
@@ -158,8 +170,8 @@ export class Muneco {
     this.cuello.position.y = 0.32;
     this.pecho.add(this.cuello);
     this.hueso(this.cuello, 0.05, 0.062, -0.1);
-    this.elipsoide(this.cuello, 0, 0.175, 0.01, 0.085, 0.118, 0.1);
-    this.elipsoide(this.cuello, 0, 0.16, 0.112, 0.014, 0.024, 0.02); // La nariz: se ve hacia dónde mira.
+    this.elipsoide(this.cuello, 0, 0.175, 0.01, 0.085, 0.118, 0.1, this.cara);
+    this.elipsoide(this.cuello, 0, 0.16, 0.112, 0.014, 0.024, 0.02, this.cara); // La nariz: se ve hacia dónde mira.
     this.hacerPenacho();
 
     // Primero el lado izquierdo (+X) y luego el derecho.
@@ -203,6 +215,24 @@ export class Muneco {
   pintar(color: number) {
     this.piel.color.set(color);
     this.junta.color.set(color).multiplyScalar(0.3);
+    this.encender(this.enfado);
+  }
+
+  /** Le pone lo que lleva ese personaje (caracteres.ts). */
+  vestir(quien: number) {
+    if (!this.adornos.has(quien)) {
+      const adorno = adornar(quien);
+      this.adornos.set(quien, adorno);
+      if (adorno) this.cuello.add(adorno);
+    }
+    for (const [de, adorno] of this.adornos) if (adorno) adorno.visible = de === quien;
+    this.encender(quien === MECHA ? COLORADO : 0);
+  }
+
+  /** Lo colorada que tiene la cabeza, de 0 a 1. */
+  encender(enfado: number) {
+    this.enfado = enfado;
+    this.cara.color.copy(this.piel.color).lerp(ROJO, Math.min(1, enfado * 1.3));
   }
 
   /** Recibe un golpe que lo empuja hacia (`x`, `z`), en sus propios ejes, y lo gira según `lado`. */
@@ -214,7 +244,9 @@ export class Muneco {
 
   /** Lo enciende de blanco y de rojo: 0, nada; 1, del todo. */
   destellar(blanco: number, rojo = 0, azul = 0) {
-    for (const material of [this.piel, this.junta]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5 + azul * 0.4, blanco * 0.5 + azul * 1.2);
+    for (const material of [this.piel, this.junta, this.cara]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5 + azul * 0.4, blanco * 0.5 + azul * 1.2);
+    this.cara.emissive.r += 0.9 * this.enfado ** 2;
+    this.cara.emissive.g += 0.08 * this.enfado ** 2;
   }
 
   /** Dónde están la guarda y la punta de la espada. */
@@ -412,8 +444,8 @@ export class Muneco {
     this.poner(padre, new THREE.Mesh(new THREE.SphereGeometry(radio, 20, 14), this.junta), 0, 0, 0);
   }
 
-  private elipsoide(padre: THREE.Object3D, x: number, y: number, z: number, rx: number, ry: number, rz: number) {
-    this.poner(padre, new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20).scale(rx, ry, rz), this.piel), x, y, z);
+  private elipsoide(padre: THREE.Object3D, x: number, y: number, z: number, rx: number, ry: number, rz: number, material = this.piel) {
+    this.poner(padre, new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20).scale(rx, ry, rz), material), x, y, z);
   }
 
   /** Tramo que se estrecha, desde la articulación hacia abajo (o hacia arriba si `largo` es negativo). */

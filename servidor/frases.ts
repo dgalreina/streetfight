@@ -2,18 +2,30 @@ import Anthropic from '@anthropic-ai/sdk';
 import personalidades from '../voces/personalidades.json' with { type: 'json' };
 import { MOMENTOS, type Encargo, type Momento, type Ocurrencia } from '../src/guion.ts';
 import { PeticionMala } from './mando.ts';
-import { hablar, sitio, type Claves } from './voz.ts';
+import { hablar, sitio, type Claves, type Papel } from './voz.ts';
 
 // Haiku se inventa lo que van a decir los enemigos y Google le pone voz, unos segundos antes de que haga falta.
 
 const MODELO = 'claude-haiku-5-5';
-const RESPUESTA = 2000;
+const RESPUESTA = 3000;
 const ESPERA = 10_000;
 /** Frases por encargo, y letras de cada una, como mucho. */
 const PEDIDAS = 12;
 const LARGO = 100;
 /** Las que se pasan de aquí se tiran: en plena pelea no da tiempo a oírlas. */
-const LARGUISIMA = 75;
+const LARGUISIMA = 80;
+/** En una charla hay más calma: letras por intervención, y cuántas, como poco y como mucho. Si el Mudo dice más palabras que estas, no es él. */
+const DE_CHARLA = { largo: 110, minimo: 3, maximo: 7, mudo: 5 };
+/** De qué hablan cuando van tranquilos. */
+const TEMAS = [
+  'qué van a cenar', 'una deuda pendiente', 'lo mal que duerme uno de los dos', 'el fútbol del domingo', 'una boda a la que los han invitado', 'la madre de uno de ellos',
+  'un perro que ha adoptado uno', 'lo que cobran por este trabajo', 'una dieta que no funciona', 'un dolor de muelas', 'las botas nuevas, que aprietan', 'qué harían si les tocara la lotería',
+  'una serie que está viendo uno', 'si los gatos dan mala suerte', 'una cita que salió fatal', 'quién ronca más', 'un gimnasio al que nadie va', 'la vez que se equivocaron de víctima',
+  'el alquiler, que ha subido', 'cambiar de oficio', 'una tortilla: con o sin cebolla', 'un tatuaje mal escrito', 'el casco del Primo', 'el cumpleaños de alguien que se les ha olvidado',
+  'si hay vida en otros planetas', 'una multa de aparcamiento', 'un sueño rarísimo', 'cómo limpiar la sangre de la ropa', 'unas vacaciones en Benidorm', 'un cuñado insoportable',
+];
+/** El Mudo no gasta más de tres palabras, así que a él no se le dan ideas. */
+const MUDO = 2;
 /** De lo ya dicho, cuánto se le recuerda. */
 const RECUERDA = 60;
 /** Por dónde puede tirar cada frase: sin esto, a Haiku se le ocurre siempre lo mismo. */
@@ -26,6 +38,7 @@ const GIROS = [
 const CON_GIRO: readonly Momento[] = ['empieza', 'pulla', 'falla', 'fallafuego', 'acierta', 'compi', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'victoria'];
 
 const CUANDO: Record<Momento, string> = {
+  charla: 'CHARLA de camino, tranquilos, sin haber visto aún al guerrero',
   empieza: 'es el cabecilla y aparece el guerrero: abre la pelea',
   rodear: 'es el cabecilla y ORDENA a los suyos rodearlo en círculo',
   emboscada: 'es el cabecilla y ORDENA a los suyos esconderse detrás de los muros y cajas mientras uno lo entretiene',
@@ -49,27 +62,35 @@ const CUANDO: Record<Momento, string> = {
   compi: 'el guerrero acaba de tumbar a un compañero',
   pierden: 'van perdiendo, casi todos malheridos',
   animado: 'al guerrero le queda muy poca vida',
-  pulla: 'hay un momento de calma y se mete con él, porque sí o por algo que haya pasado en la pelea',
+  pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado',
 };
 
-const INSTRUCCIONES = `Escribes lo que gritan los enemigos de un videojuego de peleas con espadas, para mayores de edad. Son una banda de cinco matones de barrio contra un único guerrero, el jugador. Hablan español de España, de la calle.
+const INSTRUCCIONES = `Escribes lo que gritan los enemigos de un videojuego de peleas con espadas, para mayores de edad. Son «la banda», cinco matones de barrio que se conocen de toda la vida, contra un único guerrero, el jugador. Hablan español de España, de la calle.
 
 Los personajes:
-${personalidades.map((p, i) => `${i}. ${p.nombre}: ${p.como} Así habla: ${p.ejemplos.map((e) => `«${e}»`).join(' ')}`).join('\n')}
+${personalidades.map((p, i) => `${i}. El ${p.nombre}: ${p.como} Así habla: ${p.ejemplos.map((e) => `«${e}»`).join(' ')}`).join('\n')}
 
 Cómo escribes:
 - Cada frase la grita alguien en plena pelea: cortísima, de 2 a 8 palabras y nunca más de 50 letras. Natural, con gracia y fiel a su personaje. Mejor una idea que dos. Primero que se entienda y tenga sentido en ese momento (quién ha dado y quién ha recibido); luego, la gracia.
+- Entre ellos se llaman por el nombre de vez en cuando (Risas, Bocas, Mudo, Mecha, Primo), sobre todo para mandar, picarse o contestarse, y tiran de lo que hay entre ellos. Nadie se llama a sí mismo por su nombre: el Risas nunca dice «Risas», ni el Primo «Primo». Solo nombran a los presentes. Las pullas van dirigidas al guerrero. El guerrero no sabe cómo se llaman, así que no se presentan.
 - Inventa: no copies los ejemplos. Lo ya dicho está gastado, lo dijera quien lo dijera: ni las mismas palabras ni la misma broma, tampoco en las órdenes. Evita los chistes manidos.
 - Se les oye pensar: en las órdenes y las pullas sueltan en voz alta lo que han notado de cómo pelea el guerrero, y qué piensan hacer con eso (por ejemplo, si no para de rodar: «Siempre rueda... ¡cerradle el paso!»).
 - Aprovecha lo que ha pasado en la pelea cuando venga a cuento, sobre todo en las pullas, pero sin dar cifras exactas. No des por hecho nada que no se te haya contado.
 - La frase sonará un poco más tarde, justo en el momento indicado: escríbela para ese momento. Solo las pullas pueden hablar de algo que ha pasado hace poco; las demás tienen que valer igual dentro de unos minutos.
 - Si un encargo trae un giro entre paréntesis, tira por ahí a tu manera, sin nombrarlo, siempre que pegue con el personaje y el momento.
 - Las órdenes tienen que entenderse: queda claro qué deben hacer los demás.
-- Al guerrero le hablan de tú. Pueden soltar tacos e insultos, sobre todo el malhablado, pero nada de meterse con la raza, el origen, el sexo, la orientación o la discapacidad de nadie.
+- Al guerrero le hablan de tú. Pueden soltar tacos e insultos, sobre todo el Bocas, pero nada de meterse con la raza, el origen, el sexo, la orientación o la discapacidad de nadie.
 - texto: solo lo que se oye. Si se ríe o suspira, pon <laugh> o <sigh> en su sitio, y no lo escribas con letras.
 - actua: en menos de ocho palabras, cómo lo dice (por ejemplo: «aguantándose la risa», «a voz en grito», «entre dientes»).
 - responde: cuando pegue, más o menos en la mitad de las pullas y comentarios y nunca en las órdenes, señales, avisos ni quejas, el número del personaje que le contesta, de los que pueden: le manda callar, le sigue la broma, le lleva la contraria. Si nadie contesta, -1.
-- respuesta y actua_respuesta: lo que contesta, aún más corto (de 1 a 5 palabras), y cómo. Vacíos si nadie contesta.`;
+- respuesta y actua_respuesta: lo que contesta, aún más corto (de 1 a 5 palabras), y cómo. Vacíos si nadie contesta.
+
+Las charlas, si te piden alguna, van aparte, en charlas, y son otra cosa:
+- Dos de la banda van andando por la calle, sin prisa, y hablan de sus cosas. No gritan, no hay pelea y no mencionan al guerrero.
+- De 4 a 6 intervenciones en total, turnándose, de 2 a 14 palabras cada una. En quien va siempre el nombre del que habla.
+- Es un diálogo de verdad: cada uno contesta a lo que acaba de decir el otro, la historia es de uno solo y el otro pregunta, opina o se burla, y la última es un remate con gracia. Relee quién ha contado qué antes de escribir la siguiente.
+- Se nota cómo es cada uno y qué hay entre ellos. Pueden llamar al otro por su nombre, nunca a sí mismos.
+- El Mudo también charla con TRES palabras como mucho cada vez, secas («Qué asco.», «Con cebolla.», «No duermo.»): ahí el peso lo lleva el otro, que rellena los silencios.`;
 
 const FORMA = {
   type: 'object',
@@ -90,8 +111,28 @@ const FORMA = {
         additionalProperties: false,
       },
     },
+    charlas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          encargo: { type: 'integer' },
+          turnos: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { quien: { type: 'string', enum: personalidades.map((p) => p.nombre) }, texto: { type: 'string' }, actua: { type: 'string' } },
+              required: ['quien', 'texto', 'actua'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['encargo', 'turnos'],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ['frases'],
+  required: ['frases', 'charlas'],
   additionalProperties: false,
 };
 
@@ -105,7 +146,10 @@ function leer(datos: unknown): Encargo {
   const pide = d.pide.slice(0, PEDIDAS).map((p: any) => {
     const quien = entero(p?.quien, personalidades.length - 1);
     if (quien === undefined || !MOMENTOS.includes(p.momento)) throw new PeticionMala('Encargo desconocido');
-    return { quien, momento: p.momento as Momento };
+    if (p.momento !== 'charla') return { quien, momento: p.momento as Momento };
+    const con = entero(p.con, personalidades.length - 1);
+    if (con === undefined || con === quien) throw new PeticionMala('Charla sin pareja');
+    return { quien, momento: 'charla' as Momento, con };
   });
   if (!pide.length) throw new PeticionMala('Encargo vacío');
   return {
@@ -113,7 +157,7 @@ function leer(datos: unknown): Encargo {
     presentes: d.presentes.slice(0, 5).filter((p: unknown) => entero(p, personalidades.length - 1) !== undefined),
     pasado: d.pasado.slice(-12).map((t: unknown) => linea(t, 90)),
     dichas: d.dichas.slice(-RECUERDA).map((t: unknown) => linea(t, LARGO)),
-    situacion: linea(d.situacion, 200),
+    situacion: linea(d.situacion, 300),
   };
 }
 
@@ -126,8 +170,8 @@ const contar = ({ pide, presentes, pasado, dichas, situacion }: Encargo) =>
     pasado.length ? `Lo último que ha pasado, de lo más antiguo a lo más reciente: ${pasado.join('; ')}.` : 'Acaba de empezar.',
     `Presentes: ${presentes.map((p) => personalidades[p].nombre).join(', ')}. Pueden contestar: ${contestan(pide, presentes).map((p) => `${p} (${personalidades[p].nombre})`).join(', ') || 'nadie'}.`,
     dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
-    'Escribe una frase para cada encargo:',
-    ...pide.map(({ quien, momento }, i) => `${i}. ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}): ${CUANDO[momento]}.${CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
+    'Escribe una frase para cada encargo, sin saltarte ninguno y sin pasar de 50 letras (unas ocho palabras), salvo en las charlas, que van en charlas y no en frases:',
+    ...pide.map(({ quien, momento, con }, i) => con !== undefined ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${personalidades[con].nombre}, en charlas. Empieza él y hablan de ${TEMAS[Math.floor(Math.random() * TEMAS.length)]}.${[quien, con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${CUANDO[momento]}.${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
   ].join('\n');
 
 export interface Gasto {
@@ -141,6 +185,8 @@ export interface Gasto {
 }
 
 const palabras = (texto: string) => new Set(texto.toLowerCase().replace(/<[^>]*>/g, ' ').match(/\p{L}+/gu));
+/** Se llama a sí mismo por su nombre: suena a que habla otro. */
+const seNombra = (quien: number, texto: string) => palabras(texto).has(personalidades[quien].nombre.toLowerCase());
 /** Si se parece demasiado a algo ya dicho. Un «¡Voy!» sí se puede repetir. */
 function gastada(texto: string, dichas: readonly Set<string>[]) {
   const suyas = palabras(texto);
@@ -158,8 +204,10 @@ export async function* inventar(datos: unknown, claves: Claves, corte: AbortSign
   const { caben, espera } = claves.chirp ? { caben: Infinity, espera: 0 } : sitio();
   if (caben < 1) return yield { gasto: { entra: 0, sale: 0, voz: 0, buena: 0, chirp: 0 }, espera };
   // Cada personaje es una petición de voz.
-  const caras = [...new Set(encargo.pide.map((p) => p.quien))].slice(0, caben);
-  encargo.pide = encargo.pide.filter((p) => caras.includes(p.quien));
+  const quienes = ({ quien, con }: Encargo['pide'][number]) => (con === undefined ? [quien] : [quien, con]);
+  const caras = [...new Set(encargo.pide.flatMap(quienes))].slice(0, caben);
+  encargo.pide = encargo.pide.filter((p) => quienes(p).every((q) => caras.includes(q)));
+  if (!encargo.pide.length) return yield { gasto: { entra: 0, sale: 0, voz: 0, buena: 0, chirp: 0 }, espera };
   const cliente = new Anthropic({ ...(claves.haiku && { apiKey: claves.haiku }), logLevel: 'off', timeout: ESPERA, maxRetries: 0 });
   const respuesta = await cliente.messages.create(
     {
@@ -175,29 +223,39 @@ export async function* inventar(datos: unknown, claves: Claves, corte: AbortSign
   if (respuesta.stop_reason !== 'end_turn') throw new Error(`Frases sin acabar: ${respuesta.stop_reason}`);
   const gasto: Gasto = { entra: respuesta.usage.input_tokens, sale: respuesta.usage.output_tokens, voz: 0, buena: 0, chirp: 0 };
 
-  const { frases } = JSON.parse(respuesta.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as { frases: Record<string, any>[] };
+  const { frases, charlas } = JSON.parse(respuesta.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as { frases: Record<string, any>[]; charlas: { encargo: number; turnos: { quien: string; texto: string; actua: string }[] }[] };
 
   let fallo: string | undefined;
   const contestanAqui = contestan(encargo.pide, encargo.presentes);
   /** Lo que dice cada personaje, seguido. */
-  const papeles = new Map(caras.map((quien) => [quien, [] as { texto: string; actua: string }[]]));
-  const anotar = (quien: number, texto: string, actua: unknown) => papeles.get(quien)!.push({ texto, actua: linea(actua, 80) }) - 1;
+  const papeles = new Map(caras.map((quien) => [quien, [] as Papel[]]));
+  const anotar = (quien: number, texto: string, actua: unknown, tranquilo = false) => papeles.get(quien)!.push({ texto, actua: linea(actua, 80), tranquilo }) - 1;
   const vistas = new Set<number>();
   const usadas = encargo.dichas.map(palabras);
+  const hablan = charlas.flatMap(({ encargo: i, turnos }) => {
+    const pedida = encargo.pide[i];
+    if (pedida?.con === undefined || vistas.has(i)) return [];
+    const suyos = turnos.slice(0, DE_CHARLA.maximo).map((t) => ({ quien: personalidades.findIndex((p) => p.nombre === t.quien), texto: linea(t.texto, LARGO * 2), actua: t.actua }));
+    const vale = ({ quien, texto }: (typeof suyos)[number]) => texto && texto.length <= DE_CHARLA.largo && [pedida.quien, pedida.con].includes(quien) && !seNombra(quien, texto) && (quien !== MUDO || texto.split(' ').length <= DE_CHARLA.mudo);
+    if (suyos.length < DE_CHARLA.minimo || suyos[0].quien !== pedida.quien || !suyos.every(vale)) return [];
+    vistas.add(i);
+    return [{ pedida, turnos: suyos.map(({ quien, texto, actua }) => ({ quien, texto, cual: anotar(quien, texto, actua, true) })) }];
+  });
   const dichas = frases.flatMap((f) => {
     const pedida = encargo.pide[f.encargo];
     const texto = linea(f.texto, LARGO);
-    if (!pedida || vistas.has(f.encargo) || !texto || texto.replace(/<[^>]*>/g, '').length > LARGUISIMA || gastada(texto, usadas)) return [];
+    if (!pedida || pedida.con !== undefined || vistas.has(f.encargo) || !texto || texto.replace(/<[^>]*>/g, '').length > LARGUISIMA || seNombra(pedida.quien, texto) || gastada(texto, usadas)) return [];
     vistas.add(f.encargo);
     usadas.push(palabras(texto));
     const contesta = linea(f.respuesta, LARGO);
-    const hay = contesta && f.responde !== pedida.quien && contestanAqui.includes(f.responde);
+    const hay = contesta && f.responde !== pedida.quien && !seNombra(f.responde, contesta) && contestanAqui.includes(f.responde);
     return [
       {
-        ...pedida,
-        texto,
-        cual: anotar(pedida.quien, texto, f.actua),
-        replica: hay ? { quien: f.responde as number, texto: contesta, cual: anotar(f.responde, contesta, f.actua_respuesta) } : undefined,
+        pedida,
+        turnos: [
+          { quien: pedida.quien, texto, cual: anotar(pedida.quien, texto, f.actua) },
+          ...(hay ? [{ quien: f.responde as number, texto: contesta, cual: anotar(f.responde, contesta, f.actua_respuesta) }] : []),
+        ],
       },
     ];
   });
@@ -216,12 +274,15 @@ export async function* inventar(datos: unknown, claves: Claves, corte: AbortSign
     ]),
   );
   const enMarcha = new Map(
-    dichas.map(({ quien, momento, texto, cual, replica }, i) => [
+    [...hablan, ...dichas].map(({ pedida, turnos }, i) => [
       i,
       (async (): Promise<{ i: number; hecha?: Ocurrencia }> => {
-        const audio = (await voces.get(quien)!)[cual];
-        const suya = replica && (await voces.get(replica.quien)!)[replica.cual];
-        return { i, hecha: audio ? { quien, momento, texto, audio, ...(suya && { replica: { quien: replica.quien, texto: replica.texto, audio: suya } }) } : undefined };
+        const sonidos = await Promise.all(turnos.map(async ({ quien, cual }) => (await voces.get(quien)!)[cual]));
+        // Cada una lleva dentro la que le contesta; donde falte el sonido, se acaba.
+        let dicha: Ocurrencia['replica'];
+        const hasta = sonidos.findIndex((audio) => !audio);
+        for (const [j, { quien, texto }] of [...turnos.entries()].slice(0, hasta < 0 ? undefined : hasta).reverse()) dicha = { quien, texto, audio: sonidos[j], ...(dicha && { replica: dicha }) };
+        return { i, hecha: dicha && { ...pedida, ...dicha } };
       })(),
     ]),
   );

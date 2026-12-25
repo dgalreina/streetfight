@@ -1,11 +1,13 @@
 /** El cabecilla: reparte órdenes de viva voz para que los demás rodeen al jugador, le tiendan emboscadas o busquen un alto. */
-import type { Vector3 } from 'three/webgpu';
+import type { Object3D, Vector3 } from 'three/webgpu';
 import { alturaCalle, seVen, tocaPared } from './calle';
+import { escondites } from './escondites';
 import { alturaSuelo, dentroDeBloque, distanciaLibre, type Bloque } from './colisiones';
+import { CARACTERES, JEFES, MECHA, PRIMO } from './caracteres';
 import { Consejero, type Consejo, type Hecho, type Parte } from './consejo';
 import type { Enemigo } from './enemigo';
 import type { Reparto } from './guion';
-import { CARACTERES, type Voces } from './voces';
+import type { Voces } from './voces';
 
 export type Tactica = 'rodear' | 'emboscada' | 'altura' | 'muro';
 
@@ -45,6 +47,8 @@ const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
 const ANTELACION = 2.5;
 const RECUERDA = 6;
 const CUENTA: Record<Tactica, string> = { rodear: 'rodear al guerrero', emboscada: 'esconderse para una emboscada', altura: 'al tirador subirse a un alto', muro: 'avanzar detrás del escudo' };
+/** Los que no mandan. */
+const TROPA = [...CARACTERES.keys()].filter((voz) => !JEFES.includes(voz));
 const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3 };
 
 type Planes = Partial<Record<Tactica, (cebo?: number) => void>>;
@@ -67,12 +71,14 @@ export class Mando {
   private celebrado = false;
   private readonly consejero = new Consejero();
   /** El jugador, para contarle a Haiku cómo pelea y cómo va. */
-  rival?: { readonly vida: number; readonly vidaMaxima: number; readonly estado: string };
+  rival?: { readonly grupo: Object3D; readonly vida: number; readonly vidaMaxima: number; readonly estado: string };
   private oleada = 1;
   /** Con cuántos empezó la oleada. */
   private vinieron = 1;
-  /** El carácter de quien mandará en la próxima oleada. */
-  private siguiente = Math.floor(Math.random() * CARACTERES.length);
+  /** Quién mandará en la próxima oleada. */
+  private siguiente = alAzar(JEFES);
+  /** Quién irá seguro con él: así pueden traer pensada una charla entre los dos. */
+  private acompana = alAzar(TROPA);
   private hechos: Parte['hechos'] = {};
   private pasadas: Parte['pasadas'] = [];
   /** La última orden y la vida que tenía cada bando al darla. */
@@ -94,7 +100,7 @@ export class Mando {
     return this.enemigos.filter((e) => e.vida > 0);
   }
 
-  /** Empieza una oleada: elige quién manda y reparte los caracteres, sin que haya dos iguales. */
+  /** Empieza una oleada: decide quién es quién, sin que haya dos iguales. Manda uno de los dos jefes, y el escudo lo lleva el otro. */
   empezar(oleada: number) {
     this.voces.callar();
     this.consejero.olvidar();
@@ -106,37 +112,52 @@ export class Mando {
     this.desorden = this.aparta = this.sinAvisar = 0;
     this.dicho = this.celebrado = false;
     this.falta = PRIMERA;
+    const [primero, ...resto] = this.porRango;
+    const escudo = resto.find((e) => e.clase === 'escudo');
+    // Al que manda le toca ser el que ya se sabía, para que traiga pensado qué decir; a los demás, al azar.
+    const voces = barajar([...CARACTERES.keys()].filter((voz) => voz !== this.siguiente && voz !== this.acompana));
+    voces.push(this.acompana);
+    const quitar = (voz: number) => voces.splice(voces.indexOf(voz), 1)[0];
+    if (primero) primero.voz = this.siguiente;
+    if (escudo) escudo.voz = quitar(JEFES.find((voz) => voz !== this.siguiente)!);
+    for (const e of this.enemigos) if (e !== primero && e !== escudo) e.voz = voces.pop()!;
     this.nombrar();
-    // Al que manda le toca el carácter que ya se sabía, para que traiga pensado qué decir; a los demás, al azar.
-    const voces = barajar([...CARACTERES.keys()].filter((voz) => voz !== this.siguiente));
-    for (const e of this.enemigos) e.voz = e === this.cabecilla ? this.siguiente : voces.pop()!;
-    this.siguiente = alAzar([...CARACTERES.keys()].filter((voz) => voz !== this.siguiente));
+    this.siguiente = alAzar(JEFES);
+    this.acompana = alAzar(TROPA);
     this.cabecilla?.ascender();
     if (oleada > 1) this.voces.guion.contar(`el guerrero ha acabado con toda la oleada ${oleada - 1} y llegan refuerzos`);
-    if (this.cabecilla) this.voces.decir(this.cabecilla, 'empieza', 0.7);
   }
 
-  /** Quiénes hablan ahora, para tenerles frases preparadas. Los demás van por orden: el primero es quien heredaría el mando. */
+  /** Acaban de dar con el jugador. */
+  saludar() {
+    this.falta = PRIMERA;
+    if (this.cabecilla?.vida) this.voces.decir(this.cabecilla, 'empieza', 0.25, true);
+  }
+
+  /** Quiénes hablan ahora, para tenerles frases preparadas. */
   get reparto(): Reparto {
     const { cabecilla } = this;
     const demas = this.porRango.filter((e) => e !== cabecilla).map((e) => e.voz);
-    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, demas, siguiente: this.siguiente };
+    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, heredero: demas.find((voz) => JEFES.includes(voz)), demas, siguiente: this.siguiente, acompana: this.acompana, calma: this.vivos.length > 0 && this.vivos.every((e) => e.tranquilo) };
   }
 
   /** Cómo va la pelea, en palabras. */
   get situacion() {
     const { suya, nuestra } = this.fuerzas;
     const nivel = (v: number) => (v > 75 ? 'casi toda la' : v > 45 ? 'más o menos la mitad de la' : v > 20 ? 'poca' : 'poquísima');
-    const mandan = this.cabecilla?.vida ? `El cabecilla es el ${CARACTERES[this.cabecilla.voz]}.` : 'No tienen cabecilla ahora mismo.';
-    return `Oleada ${this.oleada}. Al guerrero le queda ${nivel(suya)} vida; a la banda, ${nivel(nuestra)} vida. Quedan ${this.vivos.length} de ${this.vinieron} en pie. ${mandan}`;
+    const mandan = this.cabecilla?.vida ? `Manda el ${CARACTERES[this.cabecilla.voz]}.` : 'Ahora mismo no manda nadie.';
+    const furia = this.vivos.find((e) => e.voz === MECHA)?.furia;
+    const mecha = furia === undefined ? '' : ` El Mecha está ${furia < 0.25 ? 'tranquilo, de momento' : furia < 0.6 ? 'calentándose' : 'a punto de explotar'}.`;
+    return `Oleada ${this.oleada}. Al guerrero le queda ${nivel(suya)} vida; a la banda, ${nivel(nuestra)} vida. Quedan ${this.vivos.length} de ${this.vinieron} en pie. ${mandan}${mecha}`;
   }
 
   private get porRango() {
     return this.vivos.sort((a, b) => MANDAN[a.clase] - MANDAN[b.clase]);
   }
 
+  /** Solo pueden mandar los jefes: si no queda ninguno, no manda nadie. */
   private nombrar() {
-    [this.cabecilla] = this.porRango;
+    this.cabecilla = this.porRango.find((e) => JEFES.includes(e.voz));
     for (const e of this.enemigos) e.manda = e === this.cabecilla;
   }
 
@@ -164,12 +185,18 @@ export class Mando {
       if (this.desorden < DESORDEN - 2) this.soltar(); // Se les pasa el susto, pero cada uno va por su lado.
       if (this.desorden > 0) return;
       this.nombrar();
-      if (vivos.length > 1) this.voces.decir(this.cabecilla!, 'relevo', 0, true);
+      if (vivos.length > 1 && this.cabecilla) this.voces.decir(this.cabecilla, 'relevo', 0, true);
       this.falta = DESCANSO[0] / 2;
     }
     if (this.aparta > 0) {
       this.aparta -= dt;
       if (this.aparta <= 0) this.soltar();
+      return;
+    }
+    // Si le han perdido la pista, no hay táctica que valga: a buscarlo (sigilo.ts).
+    if (!vivos.some((e) => e.sabe)) {
+      this.soltar();
+      this.falta = Math.max(this.falta, 1.5);
       return;
     }
     if (this.tactica) return this.seguir(this.tactica, jugador, dt);
@@ -181,13 +208,14 @@ export class Mando {
   /** El jugador tiene el fuego a punto. */
   avisarFuego(jugador: Vector3) {
     const { vivos, cabecilla } = this;
-    if (this.sinAvisar > 0 || this.desorden > 0 || vivos.length < 2 || !cabecilla?.vida) return;
+    if (this.sinAvisar > 0 || this.desorden > 0 || vivos.length < 2 || !cabecilla?.vida || !cabecilla.sabe) return;
     this.sinAvisar = APARTARSE.cada;
     this.soltar();
     this.aparta = APARTARSE.dura;
     this.voces.decir(cabecilla, 'fuego', 0, true);
     // Cada uno a un lado, de través al jugador.
     vivos.forEach((e, i) => {
+      if (!e.sabe) return;
       const { x, z } = e.grupo.position;
       const [dx, dz] = [x - jugador.x, z - jugador.z];
       const d = Math.hypot(dx, dz) || 1;
@@ -198,7 +226,7 @@ export class Mando {
 
   /** El jugador se ha teletransportado. */
   desconcertar() {
-    const { vivos } = this;
+    const vivos = this.vivos.filter((e) => e.sabe);
     if (this.desconcierto > 0 || !vivos.length || Math.random() < 0.4) return;
     this.desconcierto = 9;
     this.voces.decir(this.voces.alguno(vivos, 'magia'), 'magia', 0.25);
@@ -288,6 +316,7 @@ export class Mando {
     if (vivos.length < 2) return;
     this.voces.decir(this.voces.alguno(vivos, 'caido'), 'caido', 0.4, true);
     for (const e of vivos) {
+      if (!e.sabe) continue;
       const { x, z } = e.grupo.position;
       const rumbo = Math.atan2(x - jugador.x, z - jugador.z) + (Math.random() - 0.5) * 1.6;
       e.orden = { sitio: this.alrededor(jugador, rumbo, 6.5) };
@@ -316,7 +345,7 @@ export class Mando {
   /** Lo que se puede hacer ahora mismo; nada, si aún no están cerca. */
   private planear(jugador: Vector3): Planes | undefined {
     const { vivos, cabecilla } = this;
-    if (!cabecilla || vivos.some((e) => !seVen(e.grupo.position, jugador)) || cabecilla.grupo.position.distanceTo(jugador) > ALCANCE) return;
+    if (!cabecilla || vivos.some((e) => !e.sabe || !seVen(e.grupo.position, jugador)) || cabecilla.grupo.position.distanceTo(jugador) > ALCANCE) return;
     const demas = vivos.filter((e) => e !== cabecilla);
     const planes: Planes = { rodear: () => demas.forEach((e) => (e.orden = { sitio: e.grupo.position })) };
 
@@ -325,7 +354,7 @@ export class Mando {
       planes.emboscada = (elegido) => {
         // Uno se queda peleando; si son más de dos, no es el cabecilla. Se esconden primero los más heridos.
         const pedido = vivos.find((e) => this.enemigos.indexOf(e) === elegido);
-        const cebo = pedido ? pedido : demas.length > 1 ? (demas.find((e) => e.clase === 'escudo' || e.clase === 'soldado') ?? demas[0]) : cabecilla;
+        const cebo = pedido ? pedido : demas.length > 1 ? (demas.find((e) => e.voz === PRIMO) ?? demas.find((e) => e.clase === 'escudo' || e.clase === 'soldado') ?? demas[0]) : cabecilla;
         const heridos = vivos.filter((e) => e !== cebo).sort((a, b) => a.vida / a.vidaMaxima - b.vida / b.vidaMaxima);
         for (const e of heridos) {
           const sitio = huecos.shift();
@@ -445,25 +474,15 @@ export class Mando {
   private escondites(jugador: Vector3) {
     const ojos = { x: jugador.x, y: jugador.y + OJOS, z: jugador.z };
     const sitios: { x: number; z: number; lejos: number }[] = [];
-    for (const b of this.cercanos(jugador)) {
-      if (b.y0 > 0 || b.y1 < 1 || b.y1 > 1.5) continue;
-      const [cx, cz, mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2];
-      const [cos, sen] = [Math.cos(b.giro ?? 0), Math.sin(b.giro ?? 0)];
-      const caras: [number, number][] = [];
-      for (const signo of [1, -1]) {
-        for (let u = 0; u <= mx - 0.4; u += 1.2) caras.push([u, signo * (mz + 0.6)], ...(u ? [[-u, signo * (mz + 0.6)] as [number, number]] : []));
-        for (let u = 0; u <= mz - 0.4; u += 1.2) caras.push([signo * (mx + 0.6), u], ...(u ? [[signo * (mx + 0.6), -u] as [number, number]] : []));
-      }
-      for (const [u, v] of caras) {
-        const p = { x: cx + u * cos + v * sen, y: 0.5, z: cz + v * cos - u * sen };
-        const lejos = Math.hypot(p.x - jugador.x, p.z - jugador.z);
-        if (lejos < 3 || lejos > LEJOS || !seVen(jugador, p) || tocaPared(p, 0.45) || dentroDeBloque(this.bloques, p, 0.35)) continue;
-        const y = alturaCalle(p) + AGACHADO;
-        const d = Math.hypot(lejos, y - ojos.y);
-        const hacia = { x: (p.x - ojos.x) / d, y: (y - ojos.y) / d, z: (p.z - ojos.z) / d };
-        if (distanciaLibre(this.bloques, ojos, hacia, d, 0) > d - 0.2) continue;
-        if (sitios.every((s) => Math.hypot(s.x - p.x, s.z - p.z) > 0.9)) sitios.push({ x: p.x, z: p.z, lejos });
-      }
+    for (const { x, z, bloque } of escondites(this.bloques)) {
+      if (bloque.y1 > 1.5) continue;
+      const lejos = Math.hypot(x - jugador.x, z - jugador.z);
+      if (lejos < 3 || lejos > LEJOS || !seVen(jugador, { x, z })) continue;
+      const y = alturaCalle({ x, z }) + AGACHADO;
+      const d = Math.hypot(lejos, y - ojos.y);
+      const hacia = { x: (x - ojos.x) / d, y: (y - ojos.y) / d, z: (z - ojos.z) / d };
+      if (distanciaLibre(this.bloques, ojos, hacia, d, 0) > d - 0.2) continue;
+      if (sitios.every((s) => Math.hypot(s.x - x, s.z - z) > 0.9)) sitios.push({ x, z, lejos });
     }
     return sitios.sort((a, b) => a.lejos - b.lejos);
   }

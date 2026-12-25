@@ -134,8 +134,9 @@ canvas {
   box-shadow: 0 0 22px 6px rgb(255 140 40 / 0.8);
 }
 
-/* Más pequeño, arriba a la derecha de los cuatro. */
-.fijar {
+/* Más pequeños, arriba a los lados de los cuatro. */
+.fijar,
+.agachar {
   --tono: 255 233 184;
   --x: 60px;
   --y: -70px;
@@ -145,7 +146,18 @@ canvas {
   gap: 0;
 }
 
-.fijar > svg {
+.agachar {
+  --tono: 190 215 200;
+  --x: -60px;
+}
+
+/* Sigue agachado: otra pulsación lo levanta. */
+.agachado > .agachar {
+  background: rgb(var(--tono) / 0.6);
+}
+
+.fijar > svg,
+.agachar > svg {
   width: 19px;
   height: 19px;
 }
@@ -208,6 +220,23 @@ canvas {
 
 .vida > b {
   background: #d8402c;
+}
+
+/* Sobre la cabeza del enemigo: lo ha descubierto, o anda buscándolo. */
+.alerta {
+  position: fixed;
+  left: 0;
+  top: 0;
+  color: #ffd24a;
+  font: 900 30px/1 system-ui, sans-serif;
+  text-shadow: 0 0 4px rgb(0 0 0 / 0.9), 0 2px 3px rgb(0 0 0 / 0.8);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.alerta.visto {
+  color: #ff5a3c;
+  font-size: 40px;
 }
 
 /* La del jugador: la misma barra, fija arriba y más grande. */

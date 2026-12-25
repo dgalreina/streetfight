@@ -11,7 +11,7 @@ import * as sonido from './sonido';
 import { iniciarEntrada, leerFijar, leerPalancas, leerToque } from './entrada';
 import { crearEscena } from './escena';
 import { Fuego } from './fuego';
-import { Jugador } from './jugador';
+import { Jugador, RUIDO } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
 import { Medidas } from './medidas';
@@ -50,7 +50,10 @@ const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
 });
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
-combate.alPasar = (suceso, quien) => cuadrilla.piques.ocurre(suceso, quien);
+combate.alPasar = (suceso, quien) => {
+  cuadrilla.piques.ocurre(suceso, quien);
+  if (suceso === 'falla') cuadrilla.aprovechar(jugador.grupo.position);
+};
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900);
 /** Vida que se recupera al superar una oleada. */
 const DESCANSO = 20;
@@ -59,15 +62,32 @@ cuadrilla.alEmpezar = (oleada) => {
   if (!portada.abierta) marcador.oleada(oleada);
 };
 cuadrilla.alVencer = () => jugador.curar(DESCANSO);
-cuadrilla.mando.rival = jugador;
+cuadrilla.mando.rival = cuadrilla.presa = jugador;
 cuadrilla.reiniciar(jugador.grupo.position);
+const { sigilo } = cuadrilla;
+sigilo.alDescubrir = (quien) => {
+  efectos.descubrir(quien);
+  sonido.descubierto();
+  if (!quien.tranquilo) cuadrilla.voces.guion.contar('han vuelto a encontrar al guerrero, que se había escondido');
+};
+sigilo.alPerder = () => cuadrilla.voces.guion.contar('el guerrero se ha escondido y no saben dónde está');
+combate.alTocar = (quien) => sigilo.sentir(quien, jugador.grupo.position);
+combate.alSorprender = () => {
+  marcador.anunciar('¡Por sorpresa!', '', 900);
+  cuadrilla.voces.guion.contar('el guerrero ha salido de su escondite y ha pillado a uno por sorpresa');
+};
 const magia = new EfectoMagia(escena, jugador.cuerpo);
+/** De dónde sale el teletransporte. */
+const partida = new THREE.Vector3();
 jugador.alSalir = () => {
   magia.salir();
+  partida.copy(jugador.grupo.position);
+  sigilo.sonar(partida, RUIDO.magia);
   sonido.magiaSale();
 };
 jugador.alLlegar = () => {
   magia.llegar();
+  sigilo.saltar(partida, jugador.grupo.position, jugador);
   cuadrilla.mando.desconcertar();
   cuadrilla.mando.anotar('teletransporte');
   sonido.magiaLlega();
@@ -75,6 +95,7 @@ jugador.alLlegar = () => {
 const fuego = new Fuego(escena, bloques, enemigos);
 jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
   fuego.lanzar(sitio, rumbo, carga, blanco);
+  sigilo.sonar(jugador.grupo.position, RUIDO.magia);
   sonido.fuegoSale(carga);
   cuadrilla.mando.anotar('fuego');
 };
@@ -82,7 +103,10 @@ jugador.alCargar = (lleno) => {
   sonido.fuegoCarga(lleno);
   if (lleno) cuadrilla.mando.avisarFuego(jugador.grupo.position);
 };
-fuego.alEstallar = (sitio, rumbo, carga, tocado) => combate.estallar(sitio, rumbo, carga, tocado);
+fuego.alEstallar = (sitio, rumbo, carga, tocado) => {
+  combate.estallar(sitio, rumbo, carga, tocado);
+  sigilo.sonar(sitio, RUIDO.fuego);
+};
 const palma = new THREE.Vector3();
 const fijado = new Fijado(jugador.grupo, enemigos);
 camara.alCambiar = (lado) => fijado.cambiar(lado, camara.giro);
@@ -137,6 +161,7 @@ renderer.setAnimationLoop(() => {
   fijado.actualizar();
   jugador.fijado = fijado.objetivo;
   jugador.actualizar(camara.giro, paso);
+  document.body.classList.toggle('agachado', jugador.agachado);
   cuadrilla.actualizar(jugador.grupo.position, jugador.vida > 0, pasoEnemigos);
   jugador.vibrar(dt);
   cuadrilla.vibrar(dt);

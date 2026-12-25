@@ -7,12 +7,12 @@ import { apuntar, type Cuenta } from './gasto';
 
 /** Los momentos para los que se inventan frases, de más a menos urgentes. */
 export const MOMENTOS = [
-  'rodear', 'falla', 'ahora', 'pulla', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
+  'charla', 'rodear', 'falla', 'ahora', 'pulla', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
   'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria',
 ] as const;
 export type Momento = (typeof MOMENTOS)[number];
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
-const URGENTES: readonly Momento[] = MOMENTOS.slice(0, 5);
+const URGENTES: readonly Momento[] = MOMENTOS.slice(0, 6);
 const JUNTAS = 5;
 /** Los que solo le tocan al cabecilla. */
 const DEL_JEFE: readonly Momento[] = ['empieza', 'rodear', 'emboscada', 'muro', 'altura', 'ahora', 'fuego'];
@@ -25,7 +25,7 @@ const CADUCAN: Partial<Record<Momento, [renueva: number, tira: number]>> = { pul
 
 export interface Encargo {
   /** `quien` es el carácter: su número en voces/personalidades.json. */
-  pide: { quien: number; momento: Momento }[];
+  pide: { quien: number; momento: Momento; /** Con quién, si es una charla. */ con?: number }[];
   presentes: number[];
   /** Cómo va la pelea y lo último que ha pasado, en palabras. */
   situacion: string;
@@ -38,12 +38,13 @@ interface Dicha {
   texto: string;
   /** WAV en base64. */
   audio: string;
+  /** Lo que le contesta otro, y así hasta que acaben. */
+  replica?: Dicha;
 }
 
 export interface Ocurrencia extends Dicha {
   momento: Momento;
-  /** Lo que le contesta otro. */
-  replica?: Dicha;
+  con?: number;
 }
 
 export interface Lista {
@@ -55,8 +56,14 @@ export interface Lista {
 /** Quiénes hay ahora y quién manda, y quién mandará en la oleada siguiente. */
 export interface Reparto {
   jefe?: number;
+  /** Si no hay quien mande, quién va a tomar el mando; nada, si no queda ninguno que pueda. */
+  heredero?: number;
   demas: number[];
   siguiente: number;
+  /** Quién irá seguro con él. */
+  acompana: number;
+  /** Vienen de camino, sin haber visto al jugador. */
+  calma: boolean;
 }
 
 const servidor = (): string => import.meta.env.VITE_FRASES ?? (import.meta.env.DEV ? '/api/frases' : '');
@@ -80,6 +87,10 @@ function recordar(): [momento: string, texto: string][] {
     return []; // Navegación privada o dato estropeado.
   }
 }
+
+/** Bajo qué nombre se guarda una charla: hace falta que estén los dos. */
+const claveCharla = (a: number, b: number) => `${a}+${b} charla`;
+const claveDe = ({ quien, momento, con }: Encargo['pide'][number]) => (con === undefined ? `${quien} ${momento}` : claveCharla(quien, con));
 
 const binario = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
 
@@ -124,6 +135,20 @@ export class Guion {
     return lista;
   }
 
+  tieneCharla(a: number, b: number) {
+    return this.listas.has(claveCharla(a, b)) || this.archivo.tiene(claveCharla(a, b));
+  }
+
+  sacarCharla(a: number, b: number): Lista | undefined {
+    const clave = claveCharla(a, b);
+    const nueva = this.listas.get(clave);
+    if (!nueva) return this.archivo.sacar(clave);
+    const { desde: _, ...lista } = nueva;
+    this.listas.delete(clave);
+    this.archivo.guardar(clave, lista);
+    return lista;
+  }
+
   /** Apunta algo que ha pasado, por si da para una pulla. */
   contar(que: string) {
     if (this.pasado.at(-1) === que) return;
@@ -137,8 +162,9 @@ export class Guion {
     this.espera -= dt;
     if (this.espera > 0) return;
     const faltan = this.faltan(reparto);
-    const caras = [...new Set(faltan.map((f) => f.quien))].slice(0, this.caras);
-    const pide = faltan.filter((f) => caras.includes(f.quien)).slice(0, POR_ENCARGO[this.sinEstrenar ? 0 : 1]);
+    const quienes = ({ quien, con }: Encargo['pide'][number]) => (con === undefined ? [quien] : [quien, con]);
+    const caras = [...new Set(faltan.flatMap(quienes))].slice(0, this.caras);
+    const pide = faltan.filter((f) => quienes(f).every((q) => caras.includes(q))).slice(0, POR_ENCARGO[this.sinEstrenar ? 0 : 1]);
     // Se junta trabajo, salvo que falte algo de lo que más se usa.
     if (!pide.length || (pide.length < JUNTAS && !URGENTES.includes(pide[0].momento))) return;
     this.espera = JUNTAR;
@@ -160,14 +186,29 @@ export class Guion {
   }
 
   /** Lo que podría hacer falta y no está, primero lo más urgente. */
-  private faltan({ jefe, demas, siguiente }: Reparto) {
+  /** Una charla para los que vienen de camino, si no traen ninguna, y otra para los de la oleada siguiente. */
+  private charlas(todos: number[], { siguiente, acompana, calma }: Reparto): Encargo['pide'] {
+    const lista = (a: number, b: number) => this.tieneCharla(a, b) || this.tieneCharla(b, a);
+    const quieren: [number, number][] = [];
+    if (calma && todos.length > 1 && !todos.some((a) => todos.some((b) => a < b && lista(a, b)))) {
+      const a = Math.floor(Math.random() * todos.length);
+      const b = (a + 1 + Math.floor(Math.random() * (todos.length - 1))) % todos.length;
+      quieren.push([todos[a], todos[b]]);
+    } else if (!lista(siguiente, acompana)) quieren.push(Math.random() < 0.5 ? [siguiente, acompana] : [acompana, siguiente]);
+    return quieren.map(([quien, con]) => ({ quien, con, momento: 'charla' }));
+  }
+
+  private faltan(reparto: Reparto) {
+    const { jefe, heredero, demas, siguiente } = reparto;
     const todos = jefe === undefined ? demas : [jefe, ...demas];
-    const manda = jefe === undefined || !demas.length ? siguiente : jefe;
+    const manda = (demas.length ? jefe ?? heredero : undefined) ?? siguiente;
     const quieren = MOMENTOS.flatMap((momento): Encargo['pide'] => {
       const a = (quienes: number[]) => quienes.filter((quien) => !this.fresca(`${quien} ${momento}`, momento, 0)).map((quien) => ({ quien, momento }));
-      if (momento === 'empieza') return a([siguiente]);
+      if (momento === 'charla') return this.charlas(todos, reparto);
+      // Lo dice al dar con el jugador: hasta entonces hace falta el de esta oleada.
+      if (momento === 'empieza') return a([reparto.calma && jefe !== undefined ? jefe : siguiente]);
       if (DEL_JEFE.includes(momento)) return a([manda]);
-      if (momento === 'relevo') return a(demas.slice(0, 1));
+      if (momento === 'relevo') return a(heredero === undefined ? [] : [heredero]);
       if (momento === 'solo') return todos.length < 3 ? a(todos) : [];
       if (DE_CADA_UNO.includes(momento)) return a(todos);
       // De lo demás basta con que haya uno que tenga algo que decir.
@@ -179,7 +220,7 @@ export class Guion {
   }
 
   private async encargar(encargo: Encargo) {
-    for (const { quien, momento } of encargo.pide) this.pedidas.add(`${quien} ${momento}`);
+    for (const p of encargo.pide) this.pedidas.add(claveDe(p));
     const desde = performance.now();
     try {
       const respuesta = await fetch(servidor(), {
@@ -225,8 +266,9 @@ export class Guion {
       if (entrega.espera) this.espera = entrega.espera;
       return entrega.espera !== undefined;
     }
-    const { quien, momento, audio, texto, replica } = entrega;
-    this.listas.set(`${quien} ${momento}`, { desde, quien, audio: binario(audio), ...(replica && { replica: { quien: replica.quien, audio: binario(replica.audio) } }) });
+    const { momento, texto, replica } = entrega;
+    const montar = (d: Dicha): Lista => ({ quien: d.quien, audio: binario(d.audio), ...(d.replica && { replica: montar(d.replica) }) });
+    this.listas.set(claveDe(entrega), { desde, ...montar(entrega) });
     this.dichas.push([momento, texto], ...(replica ? [['respuesta', replica.texto] as [string, string]] : []));
     this.dichas.splice(0, Math.max(0, this.dichas.length - DICHO.guarda));
     try {

@@ -13,8 +13,6 @@ export interface Hablante {
   habla: number;
 }
 
-/** Los caracteres, por el orden de voces/personalidades.json. */
-export const CARACTERES = ['burlón', 'malhablado', 'serio', 'cabreado', 'cobarde'] as const;
 /** Por cuánto se cambia el tono de cada uno: más de 1, más agudo. */
 const TONOS = [1.05, 0.92, 0.88, 0.96, 1.1];
 const VOLUMEN = 0.8;
@@ -32,7 +30,7 @@ const CADUCA = 3.5;
 const CADUCA_YA = 0.6;
 const AL_MOMENTO: readonly Momento[] = ['falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva'];
 /** Charla: se deja a medias si pasa algo. */
-const CHARLA: readonly Momento[] = ['pulla', 'pierden', 'animado'];
+const CHARLA: readonly Momento[] = ['charla', 'pulla', 'pierden', 'animado'];
 /** Por debajo de esto es silencio: las grabaciones traen medio segundo al principio y algo al final. */
 const SILENCIO = 0.03;
 
@@ -102,6 +100,19 @@ export class Voces {
   decir(quien: Hablante, momento: Momento, espera = 0, corta = false) {
     if (corta) this.callar();
     this.cola.push({ quien, momento, espera });
+  }
+
+  /** Empieza una charla entre los dos, si la tienen pensada. */
+  charlar(a: Hablante, b: Hablante) {
+    const lista = this.guion.sacarCharla(a.voz, b.voz);
+    if (lista) this.cola.push({ quien: a, momento: 'charla', espera: 0, lista });
+    return lista !== undefined;
+  }
+
+  /** Se callan de golpe si estaban charlando de camino. */
+  dejarCharla() {
+    this.cola = this.cola.filter((d) => d.momento !== 'charla');
+    if (this.suena?.momento === 'charla') this.parar();
   }
 
   callar() {

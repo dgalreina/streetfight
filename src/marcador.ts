@@ -13,6 +13,7 @@ const CONSEJOS = [
   'Escudo: dale por la espalda con la magia, o apártaselo con un golpe fuerte',
   'Rápidos: atacan seguido, pero aguantan poco',
   'Tirador: devuélvele los disparos de un tajo',
+  'Agáchate tras un murete sin que te vean: te pierden, y puedes atacar por sorpresa',
   'Corre y ataca: estocada',
   'Mantén magia y suelta: bola de fuego',
   'Voltereta y ataca: golpe giratorio',

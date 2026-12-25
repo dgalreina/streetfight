@@ -21,6 +21,8 @@ export interface Golpe {
   derriba: boolean;
   vertical?: number;
   lanza?: boolean;
+  /** No lo ha visto venir: ni el escudo le vale. */
+  sorpresa?: boolean;
 }
 
 /** Lo que tienen en común el jugador y los enemigos. */
@@ -44,6 +46,9 @@ export interface Luchador {
   /** Dice si lo ha parado con el escudo, o si el golpe se lo ha apartado: en los dos casos, sin daño. */
   golpear(golpe: Golpe): 'parado' | 'abierto' | undefined;
 }
+
+/** El primer tajo a quien no sabe que estás ahí: por cuánto se multiplica, y puntos de estilo. */
+const SORPRESA = { dano: 3, puntos: 120 };
 
 /** El cuerpo, para los golpes: una cápsula de pie. */
 const DE_PIE = { bajo: 0.3, alto: 1.62, radio: 0.21 };
@@ -159,6 +164,10 @@ export class Combate {
   lento = 0;
   /** Avisa de una esquiva perfecta. */
   alEsquivarPerfecto?: () => void;
+  /** Pilla a uno por sorpresa. */
+  alSorprender?: () => void;
+  /** Le han dado a un enemigo: ya sabe dónde está el jugador. */
+  alTocar?: (quien: Enemigo) => void;
   /** Avisa de lo que da que hablar; `quien` es el enemigo al que le ha pasado. */
   alPasar?: (suceso: Suceso, quien?: Enemigo) => void;
   private movimiento = 0;
@@ -290,6 +299,7 @@ export class Combate {
       centro.copy(rival.grupo.position).y += 0.9;
       if (rival !== tocado && (centro.distanceTo(sitio) > radioOnda(carga) || !seVen(centro, sitio))) continue;
       toca = true;
+      this.alTocar?.(rival);
       const direccion = (rival === tocado ? rumbo.clone() : centro.clone().sub(sitio)).setY(0);
       if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
       direccion.normalize();
@@ -322,16 +332,24 @@ export class Combate {
     const direccion = rival.grupo.position.clone().sub(dueno.grupo.position).setY(0);
     if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
     direccion.normalize().addScaledVector(corte, 0.25).normalize();
-    const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: Math.round(tajo.dano * (dueno.fuerza ?? 1)), derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza });
+    const enemigo = dueno === this.jugador ? (rival as Enemigo) : undefined;
+    const sorpresa = enemigo?.desprevenido ?? false;
+    const dano = Math.round(tajo.dano * (dueno.fuerza ?? 1) * (sorpresa ? SORPRESA.dano : 1));
+    const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano, derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza, sorpresa });
+    if (enemigo) this.alTocar?.(enemigo);
     if (respuesta) {
       this.efectos.impacto(punto, direccion.negate(), respuesta === 'abierto');
       this.parar(respuesta);
       return undefined;
     }
 
+    if (sorpresa) {
+      this.estilo.sumar(SORPRESA.puntos);
+      this.alSorprender?.();
+    }
     const mortal = rival.vida === 0;
-    const fuerte = tajo.derriba || mortal;
-    this.pausa = mortal ? 0.16 : tajo.pausa;
+    const fuerte = tajo.derriba || mortal || sorpresa;
+    this.pausa = mortal || sorpresa ? 0.16 : tajo.pausa;
     this.efectos.impacto(punto, chispas, fuerte);
     this.efectos.temblar(mortal ? 0.13 : tajo.temblor);
     return fuerte;

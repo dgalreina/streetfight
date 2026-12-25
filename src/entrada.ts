@@ -22,6 +22,7 @@ let salto = false;
 let ataque = false;
 let esquiva = false;
 let fijar = false;
+let agachar = false;
 /** Magia: un toque corto teletransporta; si se mantiene más que UMBRAL (milisegundos), carga el fuego, que sale al soltar. */
 let magiaDesde: number | undefined;
 let magiaToque = false;
@@ -79,6 +80,7 @@ const DIBUJOS = {
   atacar: '<path d="M20 4 9.5 14.5M20 4l-1 4-8 8M20 4l-4 1-8 8M6 12l6 6M9 15l-5 5"/>',
   esquivar: '<path d="M4 7h9M2.5 12h8M4 17h9M14 6l6 6-6 6"/>',
   fijar: '<circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  agachar: '<path d="M12 3v9M7.5 8 12 12.5 16.5 8M4 20v-3.5h16V20"/>',
   magia: '<path d="M12 2.5 14 10l7.5 2-7.5 2-2 7.5-2-7.5L2.5 12 10 10z"/>',
 };
 
@@ -155,6 +157,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
     }
     if (e.code === 'KeyL' && !e.repeat) pulsarMagia();
     if (e.code === 'KeyQ' && !e.repeat) fijar = true;
+    if (e.code === 'KeyC' && !e.repeat) agachar = true;
     if (e.code === 'KeyK' && !e.repeat) esquiva = true;
     teclas.add(e.code);
   });
@@ -181,6 +184,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
   ponerBoton('atacar', 'Atacar', atacar, dejar);
   ponerBoton('magia', 'Magia', pulsarMagia, soltarMagia);
   ponerBoton('fijar', 'Fijar', () => (fijar = true));
+  ponerBoton('agachar', 'Agachar', () => (agachar = true));
   ponerBoton('esquivar', 'Esquivar', () => (esquiva = true));
 
   lienzo.addEventListener('pointerdown', (e) => {
@@ -236,6 +240,7 @@ export function leerPalancas(dt: number, jugando: boolean) {
     if (boton === BOTON.equis) salto = true;
     if (boton === BOTON.circulo) esquiva = true;
     if (boton === BOTON.r1) fijar = true;
+    if (boton === BOTON.l1) agachar = true;
     if (boton === BOTON.triangulo) pulsarMagia();
     if (boton === BOTON.cuadrado) {
       ataque = true;
@@ -292,6 +297,13 @@ export function leerToque() {
 export function leerFijar() {
   const pedido = fijar;
   fijar = false;
+  return pedido;
+}
+
+/** Si se ha pedido agacharse o levantarse. */
+export function leerAgachar() {
+  const pedido = agachar;
+  agachar = false;
   return pedido;
 }
 

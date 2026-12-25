@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { camino } from './calle';
+import { FURIA, MODOS } from './caracteres';
 import type { Golpe, Luchador } from './combate';
 import { alturaSuelo, desplazar, ESCALON, type Bloque } from './colisiones';
 import type { Orden } from './mando';
-import { Muneco, pasos } from './muneco';
+import { COLORADO, Muneco, pasos } from './muneco';
 import { ATAQUES_ENEMIGO, DISPARO, type Tajo } from './tajos';
 import { TIPOS, type Clase, type Tipo } from './tipos';
 import type { Hablante } from './voces';
@@ -58,11 +59,28 @@ const SALE = 0.9;
 /** Lo que se encoge al esconderse, y la mano izquierda del cabecilla al dar órdenes. */
 const ESCONDIDO = 0.5;
 const SENALA = [-0.05, 0.12, 0.5, -0.35] as const;
+/** Buscando al jugador: lo que corre a donde lo ha visto u oído, y lo que anda mirando escondites, tranquilo y nervioso. */
+const RASTREA = { corre: 4.4, anda: 1.9, nervioso: 4 };
+/** Tiene que llevar perdido al jugador este rato para que un golpe lo pille por sorpresa. */
+const DESPREVENIDO = 1;
 /** El cabecilla aguanta más. */
 const MANDO = 1.35;
 const EN_SUELO = 0.8;
 const LEVANTARSE = 0.75;
 const DESAPARECER = 2.6;
+
+/** A dónde va el que no sabe dónde está el jugador. Lo decide sigilo.ts. */
+export interface Rastro {
+  sitio: { x: number; z: number };
+  deprisa?: boolean;
+  /** Va de paseo, a esta velocidad, en metros por segundo. */
+  paso?: number;
+  /** Se queda parado, mirando hacia allí. */
+  quieto?: boolean;
+  llegado?: boolean;
+  /** Lo que gira la cabeza al mirar alrededor, en radianes. */
+  vuelta?: number;
+}
 
 /** Enemigo de prueba: persigue, avisa y ataca; recibe golpes, retrocede, cae y se levanta. */
 export class Enemigo implements Luchador, Hablante {
@@ -72,15 +90,30 @@ export class Enemigo implements Luchador, Hablante {
   vidaMaxima = VIDA;
   /** Lo rápido que prepara y suelta los ataques. */
   private ritmo = 1;
-  /** Por cuánto se multiplica el daño que hace. */
-  fuerza = 1;
+  private pega = 1;
   vida = VIDA;
   estado: 'pie' | 'ataca' | 'salta' | 'vuelo' | 'suelo' | 'levanta' | 'fuera' = 'pie';
   ataques = 0;
   clase: Clase = 'soldado';
   private tipo: Tipo = TIPOS.soldado;
-  voz = 0;
+  private quien = 0;
+  /** Le queda por hacer un amago, y si el ataque de ahora lo es. */
+  private amago = false;
+  /** Hacia qué lado tiene que dar la vuelta para ponerse a la espalda del jugador; 0 si ya está. */
+  espalda = 0;
   habla = 0;
+  /** Dónde cree que está el jugador; si lo sabe de verdad (lo ve, o se lo dicen), si lo está viendo, y por dónde lo busca. */
+  readonly pista = new THREE.Vector3();
+  sabe = true;
+  ve = true;
+  rastro?: Rastro;
+  /** Viene andando con los suyos y aún no sospecha nada. */
+  tranquilo = false;
+  /** De 0 a 1, lo harto que está de buscar. */
+  nervios = 0;
+  /** Segundos que lleva sin saber dónde está el jugador. */
+  private aCiegas = 0;
+  private frente = 0;
   /** Lo que le ha mandado el cabecilla. Se le olvida si lo hieren. */
   orden?: Orden;
   /** Ya ha dicho que está en su sitio. */
@@ -133,6 +166,34 @@ export class Enemigo implements Luchador, Hablante {
     return (this.enPie || this.estado === 'salta' || this.enElAire) && this.vida > 0;
   }
 
+  /** Quién es de la banda (caracteres.ts): de ahí salen su voz, lo que lleva puesto y cómo pelea. */
+  set voz(quien: number) {
+    this.quien = quien;
+    this.muneco.vestir(quien);
+  }
+
+  get voz() {
+    return this.quien;
+  }
+
+  get modo() {
+    return MODOS[this.quien];
+  }
+
+  /** De 0 a 1, lo fuera de sí que está: solo le pasa al Mecha, según pierde vida. */
+  get furia() {
+    return this.modo.explota && this.vidaMaxima ? 1 - this.vida / this.vidaMaxima : 0;
+  }
+
+  /** Por cuánto se multiplica el daño que hace. */
+  get fuerza() {
+    return this.pega * this.modo.fuerza * (1 + FURIA.fuerza * this.furia);
+  }
+
+  private get prisa() {
+    return this.ritmo * (1 + FURIA.ritmo * this.furia);
+  }
+
   /** Es el que da las órdenes. */
   set manda(si: boolean) {
     this.muneco.penacho.visible = si;
@@ -177,7 +238,17 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Puede recibir el turno de atacar. */
   get dispuesto() {
-    return this.estado === 'pie' && this.aturdido <= 0 && (!this.orden || (this.orden.tira === true && this.orden.llegado === true));
+    return this.estado === 'pie' && this.sabe && this.aturdido <= 0 && (!this.orden || (this.orden.tira === true && this.orden.llegado === true));
+  }
+
+  /** Puede ver y oír: ni por los aires ni en el suelo. */
+  get despierto() {
+    return this.vida > 0 && (this.enPie || this.estado === 'salta');
+  }
+
+  /** Un golpe lo pillaría por sorpresa. */
+  get desprevenido() {
+    return !this.sabe && this.aCiegas > DESPREVENIDO && this.enPie;
   }
 
   get enPie() {
@@ -202,10 +273,15 @@ export class Enemigo implements Luchador, Hablante {
     this.muneco.escudo!.visible = clase === 'escudo';
     this.muneco.acero!.visible = clase !== 'tirador';
     this.carrera = this.abierto = this.seguidos = this.habla = this.encogido = 0;
-    this.orden = undefined;
+    this.orden = this.rastro = undefined;
+    this.nervios = this.aCiegas = 0;
+    this.sabe = this.ve = true;
+    this.tranquilo = false;
     this.manda = this.avisado = false;
     vida = Math.round(vida * this.tipo.vida);
-    this.fuerza = fuerza * this.tipo.fuerza;
+    this.pega = fuerza * this.tipo.fuerza;
+    this.amago = false;
+    this.espalda = 0;
     this.vidaMaxima = vida;
     this.ritmo = ritmo * this.tipo.ritmo;
     this.grupo.visible = true;
@@ -222,6 +298,13 @@ export class Enemigo implements Luchador, Hablante {
     this.ocupar();
   }
 
+  /** Lo pone en otro sitio. */
+  colocar(x: number, z: number, giro: number) {
+    this.grupo.position.set(x, alturaSuelo(this.bloques, { x, y: 0.3, z }), z);
+    this.grupo.rotation.y = giro;
+    this.ocupar();
+  }
+
   /** Lo saca de la pelea. */
   retirar() {
     this.vida = 0;
@@ -232,13 +315,13 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Está a punto de cortar, o cortando ya, a esa distancia o menos. */
   amenaza(sitio: THREE.Vector3, distancia: number) {
-    if (this.estado !== 'ataca' || this.grupo.position.distanceTo(sitio) > distancia) return false;
-    return this.tiempo >= this.elegido.activo[0] - JUSTO * this.ritmo && this.tiempo <= this.elegido.activo[1];
+    if (this.estado !== 'ataca' || this.amago || this.grupo.position.distanceTo(sitio) > distancia) return false;
+    return this.tiempo >= this.elegido.activo[0] - JUSTO * this.prisa && this.tiempo <= this.elegido.activo[1];
   }
 
-  golpear({ direccion, corte, empuje, dano, derriba, vertical, lanza }: Golpe): 'parado' | 'abierto' | undefined {
+  golpear({ direccion, corte, empuje, dano, derriba, vertical, lanza, sorpresa }: Golpe): 'parado' | 'abierto' | undefined {
     this.local.copy(direccion).applyQuaternion(this.corteInverso.copy(this.grupo.quaternion).invert());
-    if (this.cubierto && this.local.z < TAPA) {
+    if (this.cubierto && !sorpresa && this.local.z < TAPA) {
       this.temblor = derriba ? 0.6 : 0.25;
       this.muneco.encajar(0, this.local.z, 0, derriba ? 0.6 : 0.2);
       this.velocidad.copy(direccion).multiplyScalar(derriba ? 3.5 : 1.6);
@@ -287,7 +370,8 @@ export class Enemigo implements Luchador, Hablante {
     const posicion = this.grupo.position;
     const antes = this.tiempo;
     this.abierto = Math.max(0, this.abierto - dt);
-    this.tiempo += this.estado === 'ataca' ? dt * this.ritmo : dt;
+    this.aCiegas = this.sabe ? 0 : this.aCiegas + dt;
+    this.tiempo += this.estado === 'ataca' ? dt * this.prisa : dt;
     const { x, z } = posicion;
     if (this.estado === 'pie') this.acechar(jugador, pelea, turno, dt);
     else if (this.estado === 'ataca') this.atacar(jugador, antes, dt);
@@ -367,7 +451,7 @@ export class Enemigo implements Luchador, Hablante {
       boca: this.boca,
       agachar: agachar + this.encogido,
       volando: this.estado === 'vuelo',
-      mano: !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
+      mano: !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.sabe && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
     });
     this.encender();
     this.ocupar();
@@ -419,6 +503,7 @@ export class Enemigo implements Luchador, Hablante {
     this.muneco.grupo.position.x = this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0;
     // Se va encendiendo de rojo mientras prepara el tajo.
     const carga = this.estado === 'ataca' ? THREE.MathUtils.clamp(this.tiempo / this.elegido.activo[0], 0, 1) * (this.tiempo > this.elegido.activo[1] ? 0 : 1) : 0;
+    if (this.modo.explota) this.muneco.encender(COLORADO + (1 - COLORADO) * this.furia);
     this.muneco.destellar(this.temblor ** 2, carga ** 2);
   }
 
@@ -430,6 +515,7 @@ export class Enemigo implements Luchador, Hablante {
     const lejos = ruta.queda;
     this.aturdido -= dt;
     if (this.aturdido > 0) return this.frenar(5.5, dt);
+    if (pelea && !this.sabe) return this.rastrear(dt);
     const haciaDonde = ruta.seVe ? Math.atan2(dx, dz) : Math.atan2(ruta.x - this.grupo.position.x, ruta.z - this.grupo.position.z);
     if (lejos > 0.1 && !this.orden) this.encarar(haciaDonde, this.tipo.gira, dt);
     if (!pelea) return this.frenar(6, dt);
@@ -447,15 +533,46 @@ export class Enemigo implements Luchador, Hablante {
     this.carrera -= dt;
     let rumbo = haciaDonde;
     if (this.rodeo > 0) rumbo += this.lado * 1.35;
-    const quiere = THREE.MathUtils.clamp((lejos - (turno ? this.tipo.guardia : this.tipo.corro)) * 3, lejos < AGOBIO && this.clase === 'tirador' ? -ANDAR * 1.3 : -1.3, (lejos > PERDIDO || (this.carrera > 0 && turno)) && this.clase !== 'tirador' ? ALCANZAR : (lejos > LEJOS ? CORRER : ANDAR) * this.tipo.paso);
+    const corro = this.tipo.corro + this.modo.aparte;
+    const quiere = THREE.MathUtils.clamp((lejos - (turno ? this.tipo.guardia : corro)) * 3, lejos < AGOBIO && this.clase === 'tirador' ? -ANDAR * 1.3 : -1.3, (lejos > PERDIDO || (this.carrera > 0 && turno)) && this.clase !== 'tirador' ? ALCANZAR : (lejos > LEJOS ? CORRER : ANDAR) * this.tipo.paso * (1 + FURIA.paso * this.furia));
     const suave = 1 - Math.exp(-7 * dt);
     // Sin turno da vueltas alrededor, y de vez en cuando cambia de sentido.
     if (Math.random() < dt * 0.35) this.lado *= -1;
-    const vuelta = !turno && lejos < this.tipo.corro + 1.5 ? this.lado * RODEAR * this.tipo.paso : 0;
+    // El traidor, en cambio, va derecho a la espalda del jugador y allí se queda.
+    const lado = this.modo.traidor ? this.espalda * 2.6 : this.lado;
+    const vuelta = !turno && lejos < corro + 1.5 ? lado * RODEAR * this.tipo.paso : 0;
     this.velocidad.x += (Math.sin(rumbo) * quiere + Math.cos(rumbo) * vuelta - this.velocidad.x) * suave;
     this.velocidad.z += (Math.cos(rumbo) * quiere - Math.sin(rumbo) * vuelta - this.velocidad.z) * suave;
 
     if (turno) this.decidir(jugador, ruta, dt);
+  }
+
+  /** No sabe dónde está el jugador: va a mirar a donde le toca y, al llegar, a un lado y a otro. */
+  private rastrear(dt: number) {
+    const { rastro } = this;
+    const { x, z } = this.grupo.position;
+    if (!rastro) return this.frenar(6, dt);
+    if (rastro.quieto) {
+      this.encarar(Math.atan2(rastro.sitio.x - x, rastro.sitio.z - z), 7, dt);
+      this.frente = this.grupo.rotation.y;
+      return this.frenar(8, dt);
+    }
+    if (rastro.llegado) {
+      this.encarar(this.frente + (rastro.vuelta ?? 0), 8, dt);
+      return this.frenar(8, dt);
+    }
+    const ruta = camino(this.grupo.position, rastro.sitio);
+    const lejos = ruta.queda > PERDIDO;
+    rastro.llegado = rastro.paso === undefined && ruta.queda < 0.7;
+    this.rodeo -= dt;
+    let rumbo = Math.atan2(ruta.x - x, ruta.z - z);
+    if (this.rodeo > 0) rumbo += this.lado * 1.35;
+    const v = rastro.paso ?? (lejos ? ALCANZAR : rastro.deprisa ? RASTREA.corre : THREE.MathUtils.lerp(RASTREA.anda, RASTREA.nervioso, this.nervios));
+    const suave = 1 - Math.exp(-7 * dt);
+    this.velocidad.x += (Math.sin(rumbo) * v - this.velocidad.x) * suave;
+    this.velocidad.z += (Math.cos(rumbo) * v - this.velocidad.z) * suave;
+    this.encarar(rumbo + (rastro.vuelta ?? 0), rastro.paso === undefined ? 7 : 3.5, dt);
+    this.frente = this.grupo.rotation.y;
   }
 
   /** Va corriendo a donde le han mandado; al llegar se queda mirando al jugador. */
@@ -477,15 +594,17 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Con el turno, elige el momento y el ataque. */
   private decidir(jugador: THREE.Vector3, { queda: lejos, seVe }: { queda: number; seVe: boolean }, dt: number) {
-    if (!seVe) return;
     const { alcance } = this.tipo;
     const tira = this.clase === 'tirador';
+    // De lejos hay que verlo; cuerpo a cuerpo basta con que no haya una pared.
+    if (!seVe || (tira && !this.ve)) return;
     if (lejos < alcance + 0.5) this.espera -= dt;
     if (this.espera > 0 || lejos > alcance || (!tira && Math.abs(jugador.y - this.grupo.position.y) > 0.9)) return;
     this.seguidos = 1;
     // El rápido solo da tajos ligeros.
     this.elegido = tira ? DISPARO : ATAQUES_ENEMIGO[this.clase === 'rapido' || Math.random() < 0.62 ? 0 : 1];
-    this.ataques++;
+    this.amago = !tira && Math.random() < this.modo.amaga;
+    if (!this.amago) this.ataques++;
     this.pasar('ataca');
   }
 
@@ -498,16 +617,24 @@ export class Enemigo implements Luchador, Hablante {
       this.encarar(Math.atan2(dx, dz), 9, dt);
       this.frenar(9, dt);
     }
+    // El amago se queda a medias justo antes de que brille la espada: si brilla, va en serio.
+    if (this.amago && this.tiempo >= activo[0] - AVISO - 0.05) {
+      this.amago = false;
+      this.pasar('pie');
+      this.espera = 0.3 + Math.random() * 0.3;
+      return;
+    }
     if (cruza(activo[0] - AVISO)) this.alAvisar?.();
     if (cruza(activo[0]) && this.clase === 'tirador') this.alDisparar?.(this.grupo.localToWorld(this.corte.copy(this.carga.position)));
     else if (cruza(activo[0])) this.alCortar?.(derriba);
     if (cruza(seLanza)) this.impulso = this.clase === 'tirador' ? 0 : THREE.MathUtils.clamp(Math.hypot(dx, dz) - 1.15, 0, PASO_MAXIMO) / (impacto - seLanza);
     if (this.tiempo >= seLanza) {
-      const v = this.tiempo < impacto ? this.impulso * this.ritmo : 0;
+      const v = this.tiempo < impacto ? this.impulso * this.prisa : 0;
       this.velocidad.set(Math.sin(this.grupo.rotation.y) * v, 0, Math.cos(this.grupo.rotation.y) * v);
     }
     // Encadena otro si el jugador sigue a mano.
-    if (this.seguidos < this.tipo.seguidos && this.tiempo > activo[1] + 0.12 && Math.hypot(dx, dz) < this.tipo.alcance + 0.6) {
+    const seguidos = this.tipo.seguidos + (this.furia > FURIA.encadena && this.clase !== 'tirador' ? 1 : 0);
+    if (this.seguidos < seguidos && this.tiempo > activo[1] + 0.12 && Math.hypot(dx, dz) < this.tipo.alcance + 0.6) {
       this.seguidos++;
       this.ataques++;
       return this.pasar('ataca');
@@ -515,10 +642,11 @@ export class Enemigo implements Luchador, Hablante {
     if (this.tiempo < fin) return;
     this.pasar('pie');
     this.esperar();
+    this.aturdido = this.modo.vendido;
   }
 
   private esperar() {
-    this.espera = (ESPERA[0] + Math.random() * ESPERA[1]) * this.tipo.espera;
+    this.espera = (ESPERA[0] + Math.random() * ESPERA[1]) * this.tipo.espera * this.modo.espera * (1 - FURIA.espera * this.furia);
   }
 
   private frenar(fuerza: number, dt: number) {

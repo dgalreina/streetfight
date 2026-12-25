@@ -1,9 +1,10 @@
 import type { Vector3 } from 'three/webgpu';
-import { recorrido, seVen, sitioCerca, tramo } from './calle';
-import { dentroDeBloque, type Bloque } from './colisiones';
+import { recorrido, tramo } from './calle';
+import type { Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
 import { Mando } from './mando';
 import { Piques } from './piques';
+import { Sigilo, type Presa } from './sigilo';
 import { componer } from './tipos';
 import { Voces } from './voces';
 
@@ -15,10 +16,10 @@ const DE_LEJOS = 7;
 const VUELTA = 1.2;
 /** Respiro entre el ataque de uno y el del siguiente, y lo que se espera a que uno se decida. */
 const RELEVO = [0.35, 0.6];
+/** El que acecha los fallos del jugador: hasta qué distancia, cada cuántos segundos, y lo que se le perdona al que lo pilla de espaldas. */
+const ACECHO = { metros: 5, cada: 3.5 };
+const DE_ESPALDAS = 9;
 const PACIENCIA = 4;
-/** A qué distancia salen, por la calle, y cada cuántos sale uno por detrás del jugador. */
-const SALIDA = [8, 6];
-const DETRAS = 4;
 /** Metros seguidos que hay que andar hacia atrás para que cuente como cambio de sentido. */
 const MEDIA_VUELTA = 6;
 /** Lo más cerca que pueden estar dos de ellos. */
@@ -50,6 +51,9 @@ export class Cuadrilla {
   readonly voces = new Voces();
   readonly mando: Mando;
   readonly piques: Piques;
+  readonly sigilo: Sigilo;
+  /** Lo que se le nota al jugador. */
+  presa?: Presa;
   oleada = 1;
   /** Empieza una oleada; y ha caído el último de la anterior. */
   alEmpezar?: (oleada: number) => void;
@@ -58,16 +62,20 @@ export class Cuadrilla {
   private relevo = 1;
   private vuelta = 0;
   private vencida = false;
+  private acecho = 0;
   /** Hacia dónde recorre la calle el jugador, 1 o -1, por dónde va y lo que ha desandado. */
   private sentido = 1;
   private vaPor = 0;
   private desandado = 0;
 
-  constructor(private readonly bloques: readonly Bloque[]) {
+  constructor(bloques: readonly Bloque[]) {
     this.enemigos = Array.from({ length: CUANTOS }, () => new Enemigo(bloques));
     for (const e of this.enemigos) e.retirar();
     this.mando = new Mando(this.enemigos, bloques, this.voces);
     this.piques = new Piques(this.enemigos, this.mando, this.voces);
+    this.sigilo = new Sigilo(this.enemigos, bloques);
+    this.sigilo.alEncontrar = () => this.mando.saludar();
+    this.sigilo.alAlarmarse = () => this.voces.dejarCharla();
     this.voces.buscar = (voz) => this.enemigos.find((e) => e.voz === voz && e.vida > 0 && !e.orden?.agacha);
     this.mando.alEsquivarMucho = () => this.piques.ocurre('esquiva');
   }
@@ -84,10 +92,13 @@ export class Cuadrilla {
   /** `dt` es el tiempo de los enemigos, que va más lento tras una esquiva perfecta. */
   actualizar(jugador: Vector3, pelea: boolean, dt: number) {
     this.orientar(jugador);
+    if (this.presa && pelea) this.sigilo.actualizar(jugador, this.presa, this.mando.cabecilla, dt);
     const primeros = this.mando.actualizar(jugador, pelea, dt);
     if (primeros) this.aLaCarga(jugador, primeros);
+    this.acecho -= dt;
+    this.buscarEspalda(jugador);
     this.repartir(jugador, dt);
-    for (const e of this.enemigos) e.actualizar(jugador, pelea, this.turnos.some((t) => t.enemigo === e), dt);
+    for (const e of this.enemigos) e.actualizar(this.presa ? e.pista : jugador, pelea, this.turnos.some((t) => t.enemigo === e), dt);
     this.separar();
     if (!pelea || !this.enemigos.every((e) => e.vida === 0)) return;
     if (!this.vencida) {
@@ -100,6 +111,28 @@ export class Cuadrilla {
     if (this.vuelta < VUELTA) return;
     this.oleada++;
     this.empezar(jugador);
+  }
+
+  /** El jugador ha dado un tajo al aire: si está cerca el que acecha, va a por él sin esperar turno. */
+  aprovechar(jugador: Vector3) {
+    if (this.acecho > 0) return;
+    const enemigo = this.enemigos.find((e) => e.modo.acecha && e.dispuesto && e.clase !== 'tirador' && e.grupo.position.distanceTo(jugador) < ACECHO.metros);
+    if (!enemigo) return;
+    this.acecho = ACECHO.cada;
+    enemigo.apremiar(0.05);
+    this.turnos = [...this.turnos.filter((t) => t.enemigo !== enemigo), { enemigo, ataques: enemigo.ataques, paciencia: PACIENCIA }];
+  }
+
+  /** Por dónde tiene que ir el traidor para ponerse detrás del jugador. */
+  private buscarEspalda(jugador: Vector3) {
+    const giro = this.mando.rival?.grupo.rotation.y ?? 0;
+    for (const e of this.enemigos) {
+      if (!e.modo.traidor) continue;
+      const { x, z } = e.grupo.position;
+      const a = Math.atan2(x - jugador.x, z - jugador.z) - giro;
+      const visto = Math.atan2(Math.sin(a), Math.cos(a));
+      e.espalda = Math.abs(visto) > 2.4 ? 0 : visto > 0 ? -1 : 1;
+    }
   }
 
   vibrar(dt: number) {
@@ -128,8 +161,8 @@ export class Cuadrilla {
 
   private repartir(jugador: Vector3, dt: number) {
     const { aLaVez: tocan, prisa } = dificultad(this.oleada);
-    // Sin cabecilla no se ponen de acuerdo.
-    const aLaVez = this.mando.desorden > 0 ? 1 : tocan;
+    // Sin nadie que mande no se ponen de acuerdo.
+    const aLaVez = this.mando.desorden > 0 || !this.mando.cabecilla ? 1 : tocan;
     const antes = this.turnos.length;
     this.turnos = this.turnos.filter((t) => {
       t.paciencia -= dt;
@@ -143,9 +176,12 @@ export class Cuadrilla {
     // Le suele tocar al más cercano, pero no siempre al mismo.
     let elegido: Enemigo | undefined;
     let menor = Infinity;
+    const vivos = this.enemigos.filter((e) => e.vida > 0).length;
     for (const e of this.enemigos) {
       if (!e.dispuesto || this.turnos.some((t) => t.enemigo === e)) continue;
-      const nota = e.grupo.position.distanceTo(jugador) + Math.random() * 3.5 - (e.clase === 'tirador' ? DE_LEJOS : 0);
+      // De frente no se atreve, si hay otro que vaya.
+      if (e.modo.traidor && e.espalda !== 0 && vivos > 1) continue;
+      const nota = e.grupo.position.distanceTo(jugador) + Math.random() * 3.5 - (e.clase === 'tirador' ? DE_LEJOS : 0) + e.modo.turno - (e.modo.traidor && e.espalda === 0 ? DE_ESPALDAS : 0);
       if (nota < menor) [menor, elegido] = [nota, e];
     }
     if (!elegido) return;
@@ -167,7 +203,7 @@ export class Cuadrilla {
     });
   }
 
-  /** Salen por delante del jugador, y alguno por detrás, donde los vea venir. */
+  /** Salen por delante del jugador, y alguno por detrás. */
   private empezar(jugador: Vector3) {
     const { cuantos, vida, ritmo, fuerza } = dificultad(this.oleada);
     const clases = componer(this.oleada, cuantos);
@@ -175,19 +211,9 @@ export class Cuadrilla {
     this.relevo = 0.8;
     this.vuelta = 0;
     this.vencida = false;
-    this.enemigos.forEach((e, k) => {
-      if (k >= clases.length) return e.retirar();
-      const hacia = k % DETRAS === DETRAS - 1 ? -this.sentido : this.sentido;
-      let [x, z] = [jugador.x, jugador.z];
-      for (let i = 0; i < 40; i++) {
-        ({ x, z } = sitioCerca(jugador, SALIDA[0] + Math.random() * SALIDA[1], hacia));
-        if (dentroDeBloque(this.bloques, { x, y: 0.1, z }, 0.6)) continue;
-        const libre = this.enemigos.slice(0, k).every(({ grupo: { position: p } }) => Math.hypot(p.x - x, p.z - z) > 1.5);
-        if (libre && Math.hypot(x - jugador.x, z - jugador.z) > 6 && seVen(jugador, { x, z })) break;
-      }
-      e.reiniciar(x, z, Math.atan2(jugador.x - x, jugador.z - z), vida, ritmo, fuerza, clases[k]);
-    });
+    this.enemigos.forEach((e, k) => (k < clases.length ? e.reiniciar(jugador.x, jugador.z, 0, vida, ritmo, fuerza, clases[k]) : e.retirar()));
     this.mando.empezar(this.oleada);
+    this.sigilo.empezar(jugador, this.sentido);
     this.alEmpezar?.(this.oleada);
   }
 }

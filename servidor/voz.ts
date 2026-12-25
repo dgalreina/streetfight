@@ -36,6 +36,8 @@ function plazo(mensaje: string) {
 }
 
 const BASE = 'Español de España, acento de Madrid, en plena pelea callejera, natural y nada de locutor. ';
+/** Cuando aún no han visto a nadie. */
+const DE_CHARLA = 'Español de España, acento de Madrid, charlando de camino con un compañero, natural, relajado y sin gritar. ';
 const ESPERA = 12_000;
 
 export interface Claves {
@@ -48,6 +50,8 @@ export interface Claves {
 export interface Papel {
   texto: string;
   actua: string;
+  /** Charla de camino, en vez de gritar en plena pelea. */
+  tranquilo?: boolean;
 }
 
 export class VozCaida extends Error {
@@ -82,7 +86,7 @@ async function actuar(frases: readonly Papel[], personaje: number, clave: string
       signal: AbortSignal.any([corte, AbortSignal.timeout(ESPERA)]),
       body: JSON.stringify({
         model: MODELOS[modelo],
-        input: [{ type: 'user_input', content: frases.map(({ texto, actua }) => ({ type: 'text', text: texto, annotations: [{ type: 'speech_metadata', style: `${BASE}${estilo}. ${actua}` }] })) }],
+        input: [{ type: 'user_input', content: frases.map(({ texto, actua, tranquilo }) => ({ type: 'text', text: texto, annotations: [{ type: 'speech_metadata', style: `${tranquilo ? DE_CHARLA : BASE}${estilo}. ${actua}` }] })) }],
         response_format: { type: 'audio' },
         generation_config: { speech_config: [{ voice: voz }] },
       }),

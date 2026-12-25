@@ -11,6 +11,8 @@ const RAPIDEZ = 11;
 const DEVUELTO = 24;
 const VIDA = 3;
 const RADIO = 0.15;
+/** Alto del jugador para los disparos, de pie y agachado. */
+const ALTO = [1.62, 0.95];
 /** Hasta dónde alcanza la espada para devolverlo. */
 const ALCANCE = 1.9;
 const TRAMO = 0.15;
@@ -61,7 +63,8 @@ export class Disparos {
     if (!d) return;
     Object.assign(d, { dueno, vida: VIDA, fuerza: dueno.fuerza, devuelto: false });
     d.sitio.copy(sitio);
-    d.rumbo.copy(this.jugador.grupo.position).setY(this.jugador.grupo.position.y + 1).sub(sitio).normalize();
+    // Apunta a donde cree que está.
+    d.rumbo.copy(dueno.pista).setY(dueno.pista.y + (this.jugador.agachado ? 0.6 : 1)).sub(sitio).normalize();
     this.pintar(d, MALO);
   }
 
@@ -106,7 +109,7 @@ export class Disparos {
         const tocado = this.enemigos.find((e) => e.golpeable && this.toca(d, e.grupo.position));
         if (tocado) this.alVolver?.(d.sitio, d.rumbo, tocado);
         if (tocado) this.apagar(d);
-      } else if (jugador.golpeable && this.toca(d, jugador.grupo.position)) {
+      } else if (jugador.golpeable && this.toca(d, jugador.grupo.position, ALTO[jugador.agachado ? 1 : 0])) {
         this.alDar?.(d.sitio, d.rumbo, d.fuerza, d.dueno);
         this.apagar(d);
       }
@@ -131,8 +134,8 @@ export class Disparos {
     halo.material.color.copy(color).multiplyScalar(0.5);
   }
 
-  private toca({ sitio }: Disparo, { x, y, z }: THREE.Vector3) {
-    const alto = THREE.MathUtils.clamp(sitio.y, y + 0.3, y + 1.62);
+  private toca({ sitio }: Disparo, { x, y, z }: THREE.Vector3, mide = ALTO[0]) {
+    const alto = THREE.MathUtils.clamp(sitio.y, y + 0.3, y + mide);
     return Math.hypot(sitio.x - x, sitio.y - alto, sitio.z - z) < 0.24 + RADIO;
   }
 }

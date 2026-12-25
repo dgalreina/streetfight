@@ -80,7 +80,7 @@ export class Fijado {
     if (objetivo?.vida === 0) this.pendiente = true;
     if (objetivo && (objetivo.vida === 0 || this.lejos(objetivo) > SUELTA)) this.objetivo = undefined;
     if (!this.pendiente) return;
-    this.objetivo = this.mejor((e) => this.cercania(e));
+    this.objetivo = this.mejor((e) => (seVen(e.grupo.position, this.jugador.position) ? this.lejos(e) : Infinity));
     this.pendiente = !this.objetivo;
   }
 
