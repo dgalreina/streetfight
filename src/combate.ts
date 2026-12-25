@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Efectos, Estela } from './efectos';
 import type { Enemigo } from './enemigo';
+import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 import * as sonido from './sonido';
 import type { Tajo } from './tajos';
@@ -21,6 +22,8 @@ export interface Golpe {
 export interface Luchador {
   readonly grupo: THREE.Group;
   readonly vida: number;
+  /** Por cuánto se multiplica el daño que hace. */
+  readonly fuerza?: number;
   /** Se le puede dar ahora mismo. */
   readonly golpeable: boolean;
   /** Va por los aires, medio tumbado: ocupa menos de alto y más de ancho. */
@@ -36,11 +39,17 @@ export interface Luchador {
 
 /** El cuerpo, para los golpes: una cápsula de pie. */
 const DE_PIE = { bajo: 0.3, alto: 1.62, radio: 0.21 };
+/** Un pie es más gordo que una hoja: se le da este margen. */
+const PIE = 0.1;
 const EN_EL_AIRE = { bajo: 0.35, alto: 1.3, radio: 0.4 };
 /** Trozos en que se reparte el recorrido de la hoja entre dos imágenes. */
 const TROZOS = 10;
 /** Vida que recupera el jugador al vencer a un enemigo. */
-const PREMIO = 15;
+const PREMIO = 4;
+/** Esquiva perfecta: a qué distancia vale, cuánto dura la cámara lenta, y puntos de estilo que da. */
+const PERFECTA = { distancia: 3.4, dura: 1.2, puntos: 80 };
+/** Puntos de estilo por vencer a uno. */
+const VENCER = 25;
 
 const { clamp } = THREE.MathUtils;
 
@@ -66,6 +75,7 @@ class Filo {
   private readonly basePrevia = new THREE.Vector3();
   private readonly tocados = new Set<Luchador>();
   private ataque = 0;
+  private anterior?: Tajo;
 
   constructor(
     readonly dueno: Luchador,
@@ -83,6 +93,11 @@ class Filo {
     if (this.dueno.ataques !== this.ataque) {
       this.ataque = this.dueno.ataques;
       this.tocados.clear();
+      // La hoja puede haber cambiado de sitio de golpe (de la espada al pie): no hay camino que recorrer.
+      this.basePrevia.copy(this.base);
+      this.puntaPrevia.copy(this.punta);
+      if (this.dueno.tajo !== this.anterior) this.estela.cortar();
+      this.anterior = this.dueno.tajo;
       alEmpezar();
     }
     const corta = this.dueno.cortando;
@@ -101,11 +116,12 @@ class Filo {
   private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE) {
     const abajo = new THREE.Vector3(x, y + cuerpo.bajo, z);
     const arriba = new THREE.Vector3(x, y + cuerpo.alto, z);
+    const radio = cuerpo.radio + (this.dueno.tajo?.pierna ? PIE : 0);
     const [p, q, punto] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 1; i <= TROZOS; i++) {
       p.lerpVectors(this.basePrevia, this.base, i / TROZOS);
       q.lerpVectors(this.puntaPrevia, this.punta, i / TROZOS);
-      if (separacion(p, q, abajo, arriba, punto) <= cuerpo.radio) return punto;
+      if (separacion(p, q, abajo, arriba, punto) <= radio) return punto;
     }
     return undefined;
   }
@@ -115,6 +131,11 @@ class Filo {
 export class Combate {
   /** Segundos que le quedan al juego congelado por el último impacto. */
   pausa = 0;
+  /** Segundos de cámara lenta que les quedan a los enemigos. */
+  lento = 0;
+  /** Avisa de una esquiva perfecta. */
+  alEsquivarPerfecto?: () => void;
+  private movimiento = 0;
   private readonly delJugador: Filo;
   private readonly deEnemigos: Filo[];
 
@@ -122,6 +143,7 @@ export class Combate {
     private readonly jugador: Jugador,
     enemigos: readonly Enemigo[],
     private readonly efectos: Efectos,
+    private readonly estilo: Estilo,
   ) {
     this.delJugador = new Filo(jugador, enemigos, efectos.nuevaEstela(0.55, 0.8, 1.1));
     this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], efectos.nuevaEstela(1.2, 0.35, 0.2)));
@@ -134,20 +156,36 @@ export class Combate {
       enemigo.alCortar = sonido.tajo;
     });
     jugador.alCaer = sonido.caida;
-    jugador.alEsquivar = sonido.esquiva;
+    jugador.alEsquivar = () => {
+      sonido.esquiva();
+      if (this.lento > 0 || !enemigos.some((e) => e.amenaza(jugador.grupo.position, PERFECTA.distancia))) return;
+      this.lento = PERFECTA.dura;
+      estilo.sumar(PERFECTA.puntos);
+      sonido.perfecta();
+      this.alEsquivarPerfecto?.();
+    };
+    estilo.alSubir = sonido.subir;
   }
 
-  actualizar(dt: number) {
+  /** `dt` es el tiempo del jugador, y `dtEnemigos`, el suyo. */
+  actualizar(dt: number, dtEnemigos: number) {
     const mio = this.delJugador;
     mio.actualizar(dt, () => sonido.tajo(this.jugador.tajo?.derriba ?? false), (rival, punto) => {
       const fuerte = this.impactar(mio, rival, punto);
       sonido.impacto(fuerte);
-      if (rival.vida === 0) this.jugador.curar(PREMIO);
+      const { nombre, dano } = this.jugador.tajo!;
+      this.estilo.golpe(nombre, dano, this.movimiento !== this.jugador.movimientos);
+      this.movimiento = this.jugador.movimientos;
+      if (rival.vida > 0) return;
+      this.estilo.sumar(VENCER);
+      this.jugador.curar(PREMIO);
     });
     for (const filo of this.deEnemigos) {
-      filo.actualizar(dt, () => {}, (rival, punto) => {
+      filo.actualizar(dtEnemigos, () => {}, (rival, punto) => {
         sonido.herida(this.impactar(filo, rival, punto));
         this.efectos.herir();
+        this.estilo.recibir();
+        this.lento = 0;
       });
     }
   }
@@ -163,7 +201,7 @@ export class Combate {
     const direccion = rival.grupo.position.clone().sub(dueno.grupo.position).setY(0);
     if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
     direccion.normalize().addScaledVector(corte, 0.25).normalize();
-    rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: tajo.dano, derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza });
+    rival.golpear({ direccion, corte, empuje: tajo.empuje, dano: Math.round(tajo.dano * (dueno.fuerza ?? 1)), derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza });
 
     const mortal = rival.vida === 0;
     const fuerte = tajo.derriba || mortal;

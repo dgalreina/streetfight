@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { alturaSuelo, desplazar, ESCALON, type Bloque } from './colisiones';
 import type { Golpe, Luchador } from './combate';
-import { leerAtaque, leerEsquiva, leerLanzar, leerMovimiento, leerSalto } from './entrada';
+import { leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
-import { AEREOS, LANZAR, TAJOS, type Tajo } from './tajos';
+import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, PATADAS, RAFAGA, TAJOS, type Tajo } from './tajos';
 
 const ANDAR = 2;
 const CORRER = 8;
@@ -16,22 +16,49 @@ const MARGEN_BORDE = 0.1;
 const MARGEN_PULSACION = 0.14;
 /** Pulsar atacar un poco antes de que toque también cuenta, y el combo sigue si se tarda poco. */
 const MARGEN_ATAQUE = 0.28;
-const MARGEN_COMBO = 0.3;
+const MARGEN_COMBO = 0.45;
+/** Tras la esquiva, lo que se tarda como mucho en pulsar atacar para el golpe especial; y desde qué velocidad sale la estocada. */
+const MARGEN_CONTRA = 0.3;
+const CARRERA = 5;
 const MARGEN_ESQUIVA = 0.2;
 /** Hasta dónde busca un enemigo al que encararse, y a qué distancia se planta de él. */
 const ALCANCE = 4;
 const DISTANCIA = 1.2;
-/** Para lanzarlo se mete más cerca: suele venir de recibir un tajo y aún va hacia atrás. */
-const DISTANCIA_LANZAR = 0.65;
 /** Paso que da en cada tajo: sin nadie delante y como mucho. */
 const PASO = 0.55;
 const PASO_MAXIMO = 1.9;
+const RAPIDEZ_MAXIMA = 18;
 /** En el aire: diferencia de altura a la que aún va a por alguien, y velocidad a la que se deja caer con el último tajo. */
 const ALTURA = 2.6;
 const PICADO = -15;
+const ENCIMA = 0.35;
 /** Con un enemigo fijado y más cerca que esto, anda mirándolo. */
 const CARA_A_CARA = 8;
 const VIDA = 100;
+/**
+ * Teletransporte: lo que dura el viaje, lo que tarda en recargarse, hasta dónde alcanza, a qué distancia
+ * del enemigo aparece, y desde qué cercanía sale a su espalda. Sin enemigos, avanza `solo` metros.
+ */
+const MAGIA = { dura: 0.17, recarga: 0.9, alcance: 16, junto: 1.25, espalda: 1.9, solo: 5, respiro: 0.25 };
+/** Altura a la que se queda, como mucho, si se usa en el aire contra alguien que está en el suelo. */
+const SOBREVUELO = 0.9;
+
+/** Qué golpe sigue a otro si se pulsa a tiempo... */
+function siguiente(tajo?: Tajo): Tajo {
+  for (const serie of [TAJOS, PATADAS]) {
+    const i = tajo ? serie.indexOf(tajo) : -1;
+    if (i >= 0) return serie[i + 1] ?? TAJOS[0];
+  }
+  return tajo === RAFAGA ? TAJOS[2] : TAJOS[0];
+}
+
+/** ...y cuál si antes se deja una pausa. */
+function trasPausa(tajo?: Tajo): Tajo {
+  if (tajo === TAJOS[0]) return PATADAS[0];
+  if (tajo === TAJOS[1]) return RAFAGA;
+  return siguiente(tajo);
+}
+
 /** Voltereta: lo que dura, a qué velocidad empieza, y entre qué momentos no le pueden dar. */
 const ESQUIVA = { dura: 0.42, rapidez: 11, segura: [0.02, 0.34] };
 /** Sin dirección, un brinco hacia atrás. */
@@ -48,10 +75,13 @@ const RESPIRO = { golpe: 0.55, caida: 0.7 };
 export class Jugador implements Luchador {
   readonly vidaMaxima = VIDA;
   vida = VIDA;
-  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' = 'libre';
+  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' | 'magia' = 'libre';
   /** Avisan de que ha dado contra el suelo (con qué velocidad) y de que esquiva. */
   alCaer?: (fuerza: number) => void;
   alEsquivar?: () => void;
+  /** Se teletransporta: al salir y al llegar. */
+  alSalir?: () => void;
+  alLlegar?: () => void;
   readonly grupo = new THREE.Group();
   enSuelo = true;
   /** Velocidad vertical; positiva hacia arriba. */
@@ -65,18 +95,22 @@ export class Jugador implements Luchador {
   private desdePulsacion = Infinity;
   /** Cuántos tajos ha empezado; cambia con cada uno. */
   ataques = 0;
+  /** Cuántos movimientos distintos ha hecho: una ráfaga son varios golpes, pero un solo movimiento. */
+  movimientos = 0;
+  private desdeContra = Infinity;
   /** Enemigo al que van los golpes, si se ha fijado uno. */
   fijado?: Luchador;
   private actual?: Tajo;
   private desdeLanzar = Infinity;
   /** Tajos dados en este salto. */
   private aereos = 0;
-  private indice = -1;
   private tiempo = 0;
   private desdeAtaque = Infinity;
   private desdeTajo = Infinity;
   private rumboTajo = 0;
   private impulso = 0;
+  /** A quién va el tajo: se le sigue apuntando hasta casi dar. */
+  private blanco?: Luchador;
 
   constructor(
     private readonly bloques: readonly Bloque[],
@@ -98,10 +132,17 @@ export class Jugador implements Luchador {
   }
 
   hoja(base: THREE.Vector3, punta: THREE.Vector3) {
-    this.muneco.hoja(base, punta);
+    if (this.actual?.pierna) this.muneco.pie(base, punta);
+    else this.muneco.hoja(base, punta);
   }
 
-  private ultimo = -1;
+  private ultimo?: Tajo;
+  private desdeMagia = Infinity;
+  private recarga = 0;
+  private destino?: Luchador;
+  private brillo = 0;
+  private readonly origen = new THREE.Vector3();
+  private readonly meta = new THREE.Vector3();
   private reloj = 0;
   private respiro = 0;
   private desdeEsquiva = Infinity;
@@ -130,9 +171,9 @@ export class Jugador implements Luchador {
     this.vida = Math.max(0, this.vida - dano);
     const cae = derriba || this.vida === 0;
     if (this.tajo) this.soltar();
-    this.ultimo = -1;
+    this.ultimo = undefined;
     this.desdeLanzar = Infinity;
-    this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = Infinity;
+    this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = this.desdeContra = Infinity;
     this.velocidad.copy(direccion).multiplyScalar(cae ? Math.max(empuje, 5) : empuje);
     this.temblor = 1;
     this.respiro = RESPIRO.golpe;
@@ -148,6 +189,9 @@ export class Jugador implements Luchador {
 
   /** Vuelve al centro, entero. */
   reiniciar() {
+    this.actual = undefined;
+    this.ultimo = undefined;
+    this.desdeTajo = this.desdeLanzar = this.desdeContra = Infinity;
     this.grupo.position.set(0, 0, 0);
     this.grupo.rotation.y = Math.PI;
     this.modelo.position.y = 0;
@@ -157,6 +201,8 @@ export class Jugador implements Luchador {
     this.enSuelo = true;
     this.respiro = 1;
     this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = Infinity;
+    this.recarga = 0;
+    this.modelo.visible = true;
     this.pasar('libre');
   }
 
@@ -164,7 +210,8 @@ export class Jugador implements Luchador {
   vibrar(dt: number) {
     this.temblor = Math.max(0, this.temblor - dt / 0.16);
     this.muneco.grupo.position.x = this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0;
-    this.muneco.destellar(this.temblor ** 2);
+    this.brillo = Math.max(0, this.brillo - dt / 0.3);
+    this.muneco.destellar(this.temblor ** 2, 0, this.brillo);
   }
 
   private pasar(estado: Jugador['estado']) {
@@ -178,9 +225,13 @@ export class Jugador implements Luchador {
     this.respiro -= dt;
     this.descanso -= dt;
     this.desdeEsquiva = leerEsquiva() ? 0 : this.desdeEsquiva + dt;
+    this.desdeMagia = leerMagia() ? 0 : this.desdeMagia + dt;
+    this.recarga -= dt;
+    if ((this.estado === 'libre' || this.estado === 'esquiva') && this.recarga <= 0 && this.desdeMagia <= MARGEN_ESQUIVA) this.desaparecer();
     if (this.estado === 'libre' && this.enSuelo && this.descanso <= 0 && this.desdeEsquiva <= MARGEN_ESQUIVA) this.esquivar();
     else if (this.estado === 'esquiva' && (this.brinco ? this.enSuelo && this.reloj > 0.1 : this.reloj >= ESQUIVA.dura)) {
       this.descanso = DESCANSO;
+      this.desdeContra = 0;
       this.pasar('libre');
     } else if (this.estado === 'herido' && this.reloj >= HERIDO) this.pasar('libre');
     else if (this.estado === 'vuelo' && this.enSuelo) this.pasar('suelo');
@@ -193,6 +244,93 @@ export class Jugador implements Luchador {
     else if (this.estado === 'suelo') this.tumbado = Math.min(1, this.tumbado + dt / 0.15);
     else if (this.estado === 'levanta') this.tumbado = 1 - THREE.MathUtils.smoothstep(this.reloj / LEVANTARSE, 0, 0.8);
     else this.tumbado = 0;
+  }
+
+  /** Lo que se dibuja del personaje. */
+  get cuerpo(): THREE.Object3D {
+    return this.muneco.grupo;
+  }
+
+  get magiaLista() {
+    return this.recarga <= 0 && this.vida > 0;
+  }
+
+  /** Se vuelve luz y sale hacia el enemigo señalado; corta lo que esté haciendo, también en el aire. */
+  private desaparecer() {
+    if (this.tajo) this.soltar();
+    this.desdeMagia = Infinity;
+    this.origen.copy(this.grupo.position);
+    this.destino = this.fijado && this.fijado.vida > 0 ? this.fijado : this.senalado();
+    const { x, z } = this.pedida;
+    const giro = Math.hypot(x, z) > 0.1 ? Math.atan2(x, z) : this.grupo.rotation.y;
+    if (!this.destino) {
+      this.meta.copy(this.origen);
+      desplazar(this.bloques, this.meta, Math.sin(giro) * MAGIA.solo, Math.cos(giro) * MAGIA.solo, RADIO);
+      this.meta.y = Math.max(this.meta.y, this.origen.y);
+      this.grupo.rotation.y = giro;
+    }
+    this.alSalir?.();
+    this.modelo.visible = false;
+    this.pasar('magia');
+  }
+
+  /** Sin nadie fijado, el que esté más hacia donde se empuja el control o, si no, hacia donde mira la cámara. */
+  private senalado() {
+    const { x, z } = this.pedida;
+    const giro = Math.hypot(x, z) > 0.1 ? Math.atan2(x, z) : this.giroCamara + Math.PI;
+    let elegido: Luchador | undefined;
+    let menor = Infinity;
+    for (const e of this.enemigos) {
+      const [dx, dz] = [e.grupo.position.x - this.origen.x, e.grupo.position.z - this.origen.z];
+      const lejos = Math.hypot(dx, dz);
+      if (e.vida === 0 || lejos > MAGIA.alcance) continue;
+      const angulo = Math.atan2(dx, dz) - giro;
+      const nota = lejos + 6 * Math.abs(Math.atan2(Math.sin(angulo), Math.cos(angulo)));
+      if (nota < menor) [menor, elegido] = [nota, e];
+    }
+    return elegido;
+  }
+
+  /** Viaja hasta el enemigo, que puede estar moviéndose, y reaparece a su lado mirándolo. */
+  private viajar() {
+    const posicion = this.grupo.position;
+    if (this.destino) {
+      const { x, y, z } = this.destino.grupo.position;
+      let [dx, dz] = [this.origen.x - x, this.origen.z - z];
+      const lejos = Math.hypot(dx, dz);
+      if (lejos < 0.05) [dx, dz] = [-Math.sin(this.grupo.rotation.y), -Math.cos(this.grupo.rotation.y)];
+      // Si ya estaba pegado a él, sale a su espalda.
+      const k = ((lejos < MAGIA.espalda ? -1 : 1) * MAGIA.junto) / Math.max(lejos, 0.05);
+      const alto = this.destino.enElAire ? y : this.enSuelo ? y : Math.max(y, Math.min(this.origen.y, y + SOBREVUELO));
+      this.meta.set(x + dx * k, Math.max(0, alto), z + dz * k);
+      this.grupo.rotation.y = Math.atan2(x - this.meta.x, z - this.meta.z);
+    }
+    const s = Math.min(1, this.reloj / MAGIA.dura);
+    posicion.lerpVectors(this.origen, this.meta, s * s * (3 - 2 * s));
+    if (s === 1) this.aparecer();
+  }
+
+  private aparecer() {
+    const posicion = this.grupo.position;
+    const alto = posicion.y;
+    desplazar(this.bloques, posicion, 0, 0, RADIO); // Por si cae dentro de un muro o de una caja.
+    const suelo = alturaSuelo(this.bloques, posicion);
+    this.enSuelo = alto - suelo < 0.3;
+    posicion.y = this.enSuelo ? suelo : alto;
+    // En el aire queda un momento flotando y puede volver a dar los tres golpes aéreos.
+    this.subida = this.enSuelo ? 0 : 2.6;
+    this.sinSuelo = this.enSuelo ? 0 : Infinity;
+    this.aereos = 0;
+    this.velocidad.set(0, 0, 0);
+    this.modelo.position.y = 0;
+    this.modelo.visible = true;
+    this.recarga = MAGIA.recarga;
+    this.respiro = Math.max(this.respiro, MAGIA.respiro);
+    this.desdeTajo = this.desdeContra = Infinity;
+    this.brillo = 1;
+    this.pasar('libre');
+    this.muneco.animar(0);
+    this.alLlegar?.();
   }
 
   /** Voltereta hacia donde se pide; si no se pide nada, brinco atrás. Corta el tajo que se esté dando. */
@@ -216,33 +354,40 @@ export class Jugador implements Luchador {
     this.tiempo += dt;
     this.desdeTajo += dt;
     const tajo = this.tajo;
+    this.desdeContra += dt;
+    // En la ráfaga, cada estocada puede volver a dar.
+    for (const toque of tajo?.toques ?? []) if (this.tiempo >= toque && this.tiempo - dt < toque) this.ataques++;
     this.desdeLanzar = leerLanzar() ? 0 : this.desdeLanzar + dt;
     if (this.enSuelo) this.aereos = 0;
     const libre = this.estado === 'libre';
     const pide = this.desdeAtaque <= MARGEN_ATAQUE && libre;
     // Mantener pulsado convierte el primer tajo en el que lanza hacia arriba.
     if (this.desdeLanzar <= MARGEN_ATAQUE && libre && this.enSuelo && tajo !== LANZAR && (!tajo || tajo === TAJOS[0] || this.tiempo >= tajo.encadena)) {
-      this.empezar(LANZAR, -1);
+      this.empezar(LANZAR);
       return;
     }
     const aereo = this.enElAireConTajo;
     if (!this.enSuelo && (!tajo || aereo)) {
+      // Mantener en el aire: cae en picado.
+      if (libre && this.desdeLanzar <= 0.05 && tajo !== AEREOS[2]) {
+        this.aereos = AEREOS.length;
+        return this.empezar(AEREOS[2]);
+      }
       if (tajo && this.tiempo >= tajo.fin) this.soltar();
-      else if (pide && this.aereos < AEREOS.length && (!tajo || this.tiempo >= tajo.encadena)) this.empezar(AEREOS[this.aereos], this.aereos++);
+      else if (pide && this.aereos < AEREOS.length && (!tajo || this.tiempo >= tajo.encadena)) this.empezar(AEREOS[this.aereos++]);
       return;
     }
     // Al tocar suelo se corta el tajo aéreo, menos el último, que acaba clavado.
     if (tajo && aereo && tajo !== AEREOS[2]) return this.soltar();
     if (tajo) {
-      if (pide && this.tiempo >= tajo.encadena) this.seguirCombo(aereo ? 0 : (this.indice + 1) % TAJOS.length);
+      if (pide && this.tiempo >= tajo.encadena) this.empezar(siguiente(tajo));
       else if (!this.enSuelo || this.tiempo >= tajo.fin || (quiereMoverse && this.tiempo >= tajo.encadena + 0.06)) this.soltar();
     } else if (pide) {
-      this.seguirCombo(this.desdeTajo <= MARGEN_COMBO ? (this.ultimo + 1) % TAJOS.length : 0);
+      const sigue = this.desdeTajo <= MARGEN_COMBO;
+      if (this.desdeContra <= MARGEN_CONTRA) this.empezar(this.brinco ? ESTOCADA : GIRATORIO);
+      else if (this.velocidad.length() > CARRERA && this.pedida.length() > CARRERA) this.empezar(ESTOCADA);
+      else this.empezar(sigue ? trasPausa(this.ultimo) : TAJOS[0]); // Sin pausa, ya se habría encadenado solo.
     }
-  }
-
-  private seguirCombo(indice: number) {
-    this.empezar(TAJOS[indice], indice);
   }
 
   /** El tajo que está dando es de los aéreos. */
@@ -251,47 +396,55 @@ export class Jugador implements Luchador {
   }
 
   private soltar() {
-    this.ultimo = this.enElAireConTajo ? -1 : this.indice;
-    this.indice = -1;
+    this.ultimo = this.enElAireConTajo ? undefined : this.actual;
     this.actual = undefined;
     this.desdeTajo = 0;
   }
 
-  private empezar(tajo: Tajo, indice: number) {
+  private empezar(tajo: Tajo) {
     this.actual = tajo;
-    this.indice = indice;
     this.desdeLanzar = Infinity;
     this.tiempo = 0;
     this.desdeAtaque = Infinity;
     this.ataques++;
+    this.movimientos++;
+    this.desdeContra = Infinity;
+    const alcance = tajo.busca ?? ALCANCE;
     const aqui = this.grupo.position;
     const { x, z } = this.pedida;
     const empuja = Math.hypot(x, z) > 0.1;
     this.rumboTajo = empuja ? Math.atan2(x, z) : this.grupo.rotation.y;
-    let paso = PASO + 0.06 * this.velocidad.length();
-    let mejor = ALCANCE;
+    let paso = tajo.solo ?? PASO + 0.06 * this.velocidad.length();
+    let mejor = alcance;
     let altura: number | undefined;
+    this.blanco = undefined;
     const margen = this.enSuelo ? 1.2 : ALTURA;
     // Si hay uno fijado y está a mano, va a por él; si no, a por el más cercano.
-    const aMano = (e: Luchador) => e.golpeable && Math.hypot(e.grupo.position.x - aqui.x, e.grupo.position.z - aqui.z) < ALCANCE && Math.abs(e.grupo.position.y - aqui.y) <= margen;
+    const aMano = (e: Luchador) => e.golpeable && Math.hypot(e.grupo.position.x - aqui.x, e.grupo.position.z - aqui.z) < alcance && Math.abs(e.grupo.position.y - aqui.y) <= margen;
     const fijado = this.fijado && aMano(this.fijado) ? this.fijado : undefined;
-    for (const { golpeable, grupo } of fijado ? [fijado] : this.enemigos) {
+    for (const rival of fijado ? [fijado] : this.enemigos) {
+      const { golpeable, grupo } = rival;
       const [dx, dz] = [grupo.position.x - aqui.x, grupo.position.z - aqui.z];
       const lejos = Math.hypot(dx, dz);
       if (!golpeable || lejos >= mejor || Math.abs(grupo.position.y - aqui.y) > margen) continue;
       // Si se pide ir hacia otro lado, no se le lleva la contraria.
       if (!fijado && empuja && (dx * x + dz * z) / (lejos * Math.hypot(x, z) || 1) < -0.2) continue;
       mejor = lejos;
+      this.blanco = rival;
       this.rumboTajo = Math.atan2(dx, dz);
-      paso = Math.max(0, lejos - (tajo === LANZAR ? DISTANCIA_LANZAR : DISTANCIA));
-      altura = grupo.position.y - aqui.y;
+      paso = Math.max(0, lejos - (tajo.distancia ?? DISTANCIA));
+      // A uno que está de pie se le da desde arriba, sin bajar al suelo.
+      altura = grupo.position.y - aqui.y + (rival.enElAire ? 0 : ENCIMA);
     }
-    this.impulso = Math.min(paso, PASO_MAXIMO) / tajo.impacto;
+    this.impulso = Math.min(paso, tajo.avanza ?? PASO_MAXIMO) / tajo.impacto;
     // En el aire se queda flotando a la altura del enemigo.
     if (!this.enSuelo) this.subida = altura === undefined ? Math.max(this.subida * 0.4, 0.6) : THREE.MathUtils.clamp(altura / tajo.impacto, -5, 6);
   }
 
+  private giroCamara = 0;
+
   actualizar(giroCamara: number, dt: number) {
+    this.giroCamara = giroCamara;
     const { lado, frente, deprisa } = leerMovimiento();
     const sen = Math.sin(giroCamara);
     const cos = Math.cos(giroCamara);
@@ -301,8 +454,13 @@ export class Jugador implements Luchador {
       .multiplyScalar(deprisa ? CORRER : ANDAR);
     this.seguirEstado(dt);
     this.atacar(dt, this.pedida.lengthSq() > 0);
+    if (this.estado === 'magia') return this.viajar();
     const libre = this.estado === 'libre';
     const tajo = this.tajo;
+    if (tajo && this.blanco?.golpeable && this.tiempo < tajo.impacto * 0.85) {
+      const [dx, dz] = [this.blanco.grupo.position.x - this.grupo.position.x, this.blanco.grupo.position.z - this.grupo.position.z];
+      if (Math.hypot(dx, dz) > 0.5) this.rumboTajo = Math.atan2(dx, dz);
+    }
     // En el aire se puede corregir el rumbo, pero menos.
     if (tajo) {
       const v = this.tiempo < tajo.impacto ? this.impulso : 0;
@@ -331,7 +489,7 @@ export class Jugador implements Luchador {
     this.apoyar(y, dt);
     if (this.estado === 'vuelo' && this.enSuelo) this.alCaer?.(-caia);
     // Contra un muro no se avanza: que las piernas no corran en el sitio.
-    if (dt > 0) this.velocidad.set((posicion.x - x) / dt, 0, (posicion.z - z) / dt).clampLength(0, PASO_MAXIMO / 0.15);
+    if (dt > 0) this.velocidad.set((posicion.x - x) / dt, 0, (posicion.z - z) / dt).clampLength(0, RAPIDEZ_MAXIMA);
 
     let giro = 0;
     const cara = this.caraAlFijado();

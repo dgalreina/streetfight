@@ -2,6 +2,9 @@ import * as THREE from 'three/webgpu';
 import { distanciaLibre, type Bloque } from './colisiones';
 import { leerCamara } from './entrada';
 
+/** Campo de visión en grados, y lo que se abre como mucho en el teletransporte. */
+const ABERTURA = 50;
+const TIRON = 20;
 const SENSIBILIDAD = 0.005;
 const ALTURA_MIRADA = 1.4;
 const INCLINACION = { min: -0.25, max: 1.3 };
@@ -20,7 +23,7 @@ const DISTANCIA = { min: 2.5, max: 10 };
 
 /** Cámara en tercera persona que orbita alrededor de un objetivo. */
 export class CamaraOrbital {
-  readonly camara = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
+  readonly camara = new THREE.PerspectiveCamera(ABERTURA, 1, 0.1, 500);
   /** Giro horizontal; el movimiento de la protagonista es relativo a él. */
   giro = 0;
   private inclinacion = 0.12;
@@ -36,6 +39,8 @@ export class CamaraOrbital {
   /** Se pide pasar al enemigo de ese lado. */
   alCambiar?: (lado: number) => void;
   private arrastre = 0;
+  /** De 0 a 1: abre el campo de visión, para dar sensación de velocidad. */
+  tiron = 0;
 
   constructor(private readonly bloques: readonly Bloque[]) {}
 
@@ -86,6 +91,11 @@ export class CamaraOrbital {
       DISTANCIA.max,
     );
 
+    const abertura = ABERTURA + TIRON * this.tiron;
+    if (Math.abs(abertura - this.camara.fov) > 0.01) {
+      this.camara.fov = abertura;
+      this.camara.updateProjectionMatrix();
+    }
     this.destino.copy(objetivo);
     if (fijado) {
       this.direccion.copy(fijado).sub(objetivo).multiplyScalar(0.4).clampLength(0, HACIA_ENEMIGO);

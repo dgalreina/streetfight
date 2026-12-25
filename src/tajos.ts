@@ -7,6 +7,20 @@
 type Clave = readonly number[];
 
 export interface Tajo {
+  /** Para la nota de estilo: repetir el mismo nombre puntúa menos. */
+  nombre: string;
+  /** Momentos en los que la hoja puede volver a dar a los mismos, además de la primera vez. */
+  toques?: readonly number[];
+  /** Es una patada con la derecha: tiempo; giro del muslo, la rodilla y el tobillo; cuánto abre la pierna. Da con el pie. */
+  pierna?: readonly Clave[];
+  /** A qué distancia se planta para darlo. */
+  distancia?: number;
+  /** Da una vuelta entera sobre sí mismo entre estos dos momentos. */
+  gira?: readonly [number, number];
+  /** Hasta dónde busca a quién ir, cuánto avanza como mucho y cuánto si no hay nadie; si no se dice, lo normal. */
+  busca?: number;
+  avanza?: number;
+  solo?: number;
   claves: readonly Clave[];
   /** Giro de la hoja sobre sí misma, para que corte con el filo. */
   filo: number;
@@ -33,6 +47,7 @@ const TUMBADO = Math.PI / 2;
 
 export const TAJOS: readonly Tajo[] = [
   {
+    nombre: 'derecha',
     // De derecha a izquierda.
     claves: [
       [0, -0.36, 0.06, -0.15, -0.2, -1.9, -0.55, 0.06, 0.05, 0],
@@ -46,6 +61,7 @@ export const TAJOS: readonly Tajo[] = [
     dano: 12, empuje: 3.4, derriba: false, pausa: 0.065, temblor: 0.035,
   },
   {
+    nombre: 'revés',
     // De revés, de izquierda a derecha y algo hacia arriba.
     claves: [
       [0, 0.37, -0.16, 0.2, 0.3, 1.95, 0.8, 0.16, 0.1, 1],
@@ -59,6 +75,7 @@ export const TAJOS: readonly Tajo[] = [
     dano: 12, empuje: 3.8, derriba: false, pausa: 0.065, temblor: 0.04,
   },
   {
+    nombre: 'mandoble',
     // De arriba abajo, con todo el cuerpo.
     claves: [
       [0, -0.45, 0.12, 0.05, -0.3, -1.9, -0.65, 0.05, 0.08, -1],
@@ -76,6 +93,7 @@ export const TAJOS: readonly Tajo[] = [
 
 /** De abajo arriba: manda al enemigo por los aires. */
 export const LANZAR: Tajo = {
+  nombre: 'lanzar',
   claves: [
     [0, -0.36, -0.25, 0.05, 0.4, -1.7, -0.5, 0.2, 0.12, 0],
     [0.11, -0.34, -0.36, -0.14, 0.42, -2.3, -0.8, 0.42, 0.24, 0.2],
@@ -86,19 +104,115 @@ export const LANZAR: Tajo = {
     [0.52, -0.05, 0.46, 0.04, -1.9, 0, 0.18, -0.12, 0, 1],
   ],
   filo: 0.3, activo: [0.13, 0.33], impacto: 0.2, encadena: 0.42, fin: 0.58,
-  dano: 12, empuje: 0.7, derriba: true, pausa: 0.09, temblor: 0.06, vertical: 7.6, lanza: true,
+  dano: 12, empuje: 0.7, derriba: true, distancia: 0.65, pausa: 0.09, temblor: 0.06, vertical: 7.6, lanza: true,
 };
 
 /** En el aire: dos tajos que lo sostienen arriba y uno que lo estampa contra el suelo. */
 export const AEREOS: readonly Tajo[] = [
-  { ...TAJOS[0], empuje: 1.1, dano: 9, vertical: 2.9 },
-  { ...TAJOS[1], empuje: 1.1, dano: 9, vertical: 2.9 },
-  { ...TAJOS[2], empuje: 2.5, dano: 20, vertical: -14 },
+  { ...TAJOS[0], nombre: 'aéreo derecha', empuje: 1.1, dano: 9, vertical: 2.9 },
+  { ...TAJOS[1], nombre: 'aéreo revés', empuje: 1.1, dano: 9, vertical: 2.9 },
+  { ...TAJOS[2], nombre: 'picado', empuje: 2.5, dano: 20, vertical: -14 },
+];
+
+/** Corriendo: se lanza con la espada por delante. */
+export const ESTOCADA: Tajo = {
+  nombre: 'estocada',
+  claves: [
+    [0, -0.32, -0.2, -0.1, 0.15, -0.3, -0.5, 0.15, 0.1, 0],
+    [0.08, -0.3, -0.1, -0.3, 0.02, 0.05, -0.95, 0.2, 0.16, 0],
+    [0.15, 0.1, -0.03, 0.5, 0, 0.05, 0.45, 0.42, 0.22, 1],
+    [0.2, 0.13, -0.02, 0.53, 0, 0.05, 0.6, 0.46, 0.24, 1],
+    [0.46, 0.12, -0.04, 0.5, 0.04, 0.08, 0.55, 0.42, 0.22, 1],
+  ],
+  filo: TUMBADO, activo: [0.1, 0.36], impacto: 0.3, encadena: 0.4, fin: 0.56,
+  dano: 18, empuje: 8, derriba: true, pausa: 0.11, temblor: 0.08, busca: 6.5, avanza: 5, solo: 3.6,
+};
+
+/** Al salir de la voltereta: una vuelta entera que barre todo alrededor. */
+export const GIRATORIO: Tajo = {
+  nombre: 'giratorio',
+  claves: [
+    [0, -0.4, -0.12, 0.05, 0.1, -1.6, -0.5, 0.15, 0.16, 0],
+    [0.09, -0.44, -0.1, -0.04, 0.05, -1.75, -0.7, 0.16, 0.22, 0.3],
+    [0.2, -0.46, -0.04, 0.2, 0, -1.1, -0.2, 0.12, 0.2, 1],
+    [0.44, -0.46, 0, 0.2, 0, -1.1, 0.1, 0.1, 0.16, 1],
+    [0.56, -0.36, -0.1, 0.32, 0.1, -0.7, 0.3, 0.12, 0.12, 1],
+  ],
+  filo: TUMBADO, activo: [0.09, 0.46], impacto: 0.12, encadena: 0.48, fin: 0.64,
+  dano: 16, empuje: 6, derriba: true, pausa: 0.07, temblor: 0.07, gira: [0.07, 0.48], avanza: 0.8,
+};
+
+/** Dos tajos, una pausa y otro: cinco estocadas seguidas que lo dejan clavado en el sitio. */
+export const RAFAGA: Tajo = {
+  nombre: 'ráfaga',
+  claves: [
+    [0, -0.3, -0.05, -0.2, 0.05, 0, -0.7, 0.15, 0.1, 0.4],
+    [0.07, 0.08, 0.02, 0.52, 0, 0.05, 0.4, 0.28, 0.13, 1],
+    [0.13, -0.26, -0.04, -0.05, 0.05, 0.05, -0.5, 0.18, 0.12, 1],
+    [0.18, 0.1, -0.1, 0.52, 0.08, 0.05, 0.4, 0.28, 0.13, 1],
+    [0.24, -0.26, 0, -0.05, -0.05, 0.05, -0.5, 0.18, 0.12, 1],
+    [0.29, 0.06, 0.08, 0.52, -0.08, 0.08, 0.4, 0.28, 0.13, 1],
+    [0.35, -0.26, -0.06, -0.05, 0.05, 0.05, -0.5, 0.18, 0.12, 1],
+    [0.4, 0.1, -0.06, 0.52, 0.06, 0.05, 0.4, 0.28, 0.13, 1],
+    [0.48, -0.32, 0, -0.24, 0, 0.05, -0.9, 0.14, 0.14, 0.6],
+    [0.56, 0.12, 0, 0.54, 0, 0.05, 0.6, 0.4, 0.2, 1],
+    [0.72, 0.1, -0.04, 0.5, 0.05, 0.08, 0.5, 0.34, 0.18, 1],
+  ],
+  filo: TUMBADO, activo: [0.03, 0.6], toques: [0.13, 0.24, 0.35, 0.48], impacto: 0.07, encadena: 0.62, fin: 0.8,
+  dano: 6, empuje: 1.5, derriba: false, pausa: 0.035, temblor: 0.03,
+};
+
+/** Patadas: la mano deja la espada atrás. La postura del brazo es siempre la misma. */
+const postura = (t: number, tronco: number, vence: number, hunde: number): Clave => [t, -0.32, -0.3, 0.08, 0.3, -2.3, tronco, vence, hunde, 0];
+
+/** Un tajo, una pausa y seguir: patada de frente, giratoria y de talón, que lo tumba. */
+export const PATADAS: readonly Tajo[] = [
+  {
+    nombre: 'patada',
+    claves: [postura(0, 0.1, 0.05, 0.06), postura(0.09, -0.15, 0.08, 0.08), postura(0.16, 0.3, -0.3, 0.03), postura(0.26, 0.3, -0.28, 0.04), postura(0.4, 0.1, 0.05, 0.06)],
+    pierna: [
+      [0, -0.3, 0.6, 0, 0],
+      [0.09, -1.55, 1.9, 0.3, 0],
+      [0.16, -1.7, 0.1, -0.3, 0],
+      [0.25, -1.65, 0.12, -0.3, 0],
+      [0.4, -0.5, 0.9, 0, 0],
+    ],
+    filo: 0, activo: [0.1, 0.26], impacto: 0.14, encadena: 0.3, fin: 0.44, distancia: 0.8,
+    dano: 11, empuje: 4.5, derriba: false, pausa: 0.07, temblor: 0.05,
+  },
+  {
+    nombre: 'patada giratoria',
+    claves: [postura(0, 0.2, 0.05, 0.08), postura(0.08, 0.4, 0, 0.12), postura(0.18, 0.2, -0.3, 0.05), postura(0.36, 0.1, -0.3, 0.04), postura(0.48, 0.1, 0.05, 0.07)],
+    pierna: [
+      [0, -0.3, 0.7, 0, 0],
+      [0.1, -1.1, 1.5, 0.2, -0.2],
+      [0.2, -1.7, 0.15, -0.2, -0.1],
+      [0.37, -1.72, 0.08, -0.3, 0],
+      [0.5, -0.6, 0.8, 0, 0],
+    ],
+    filo: 0, activo: [0.14, 0.39], impacto: 0.3, encadena: 0.4, fin: 0.54, distancia: 0.6, gira: [0.05, 0.35],
+    dano: 13, empuje: 4.5, derriba: false, pausa: 0.08, temblor: 0.06,
+  },
+  {
+    nombre: 'talonazo',
+    claves: [postura(0, 0.1, 0.05, 0.08), postura(0.16, -0.1, -0.3, 0), postura(0.24, 0.1, 0, 0.03), postura(0.31, 0.3, 0.35, 0.12), postura(0.52, 0.2, 0.25, 0.1)],
+    pierna: [
+      [0, -0.4, 0.8, 0, 0],
+      [0.09, -1.8, 1.3, 0.1, 0],
+      [0.17, -2.6, 0.12, 0, 0],
+      [0.25, -1.75, 0.06, -0.2, 0],
+      [0.32, -0.75, 0.12, -0.1, 0],
+      [0.52, -0.4, 0.3, 0.05, 0],
+    ],
+    filo: 0, activo: [0.17, 0.34], impacto: 0.22, encadena: 0.48, fin: 0.62, distancia: 0.75,
+    dano: 22, empuje: 5, derriba: true, pausa: 0.13, temblor: 0.1,
+  },
 ];
 
 /** Los del enemigo: iguales de rápidos al cortar, pero con mucha preparación para verlos venir. */
 export const ATAQUES_ENEMIGO: readonly Tajo[] = [
   {
+    nombre: 'enemigo',
     claves: [
       [0, -0.2, -0.42, 0.12, 0.6, -0.35, 0, 0.05, 0.03, 0],
       [0.3, -0.4, 0.14, -0.2, -0.35, -2.1, -0.75, 0, 0.1, -0.3],
@@ -112,6 +226,7 @@ export const ATAQUES_ENEMIGO: readonly Tajo[] = [
     dano: 14, empuje: 4, derriba: false, pausa: 0.08, temblor: 0.07,
   },
   {
+    nombre: 'enemigo',
     claves: [
       [0, -0.2, -0.42, 0.12, 0.6, -0.35, 0, 0.05, 0.03, 0],
       [0.35, -0.2, 0.38, 0, -1.7, -0.4, -0.35, -0.1, 0.03, -0.5],
@@ -126,8 +241,8 @@ export const ATAQUES_ENEMIGO: readonly Tajo[] = [
   },
 ];
 
-/** Postura de un tajo en el momento `t`: curva suave que pasa por todas las claves. */
-export function posturaTajo({ claves }: Tajo, t: number): number[] {
+/** Postura en el momento `t`: curva suave que pasa por todas las claves. */
+export function posturaEn(claves: readonly Clave[], t: number): number[] {
   const n = claves.length;
   if (t <= 0) return claves[0].slice(1);
   if (t >= claves[n - 1][0]) return claves[n - 1].slice(1);

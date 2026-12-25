@@ -5,18 +5,24 @@ de «Primaveras y Otoños» (../palacio-zhou), en el que se trabaja en paralelo.
 
 ## Estado
 Funciona una escena de prueba: un ruedo, un muñeco articulado con espada que anda, corre y
-salta, y un combo de tres tajos contra otros tres muñecos. Manteniendo atacar los lanza al
+salta, y un combo de tres tajos contra otros muñecos. Manteniendo atacar los lanza al
 aire, y allí hay otro combo de tres. Cada enemigo recibe los golpes, retrocede, cae, se
-levanta; cuando caen los tres, vuelven. El enemigo persigue, avisa (se pone rojo y le brilla la espada)
+levanta. Vienen por oleadas cada vez más difíciles, con récord guardado. El enemigo persigue, avisa (se pone rojo y le brilla la espada)
 y ataca; el jugador tiene vida, voltereta para esquivar y vuelve a empezar si cae. En pantalla
 táctil solo se anda desde el círculo de abajo a la izquierda; el resto gira la cámara.
 Las posturas se calculan por código en src/muneco.ts (los pies se apoyan sin patinar).
 Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; combate.ts sigue la
 hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
-marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, el grupo de enemigos, que se
-turnan para atacar de uno en uno; fijar.ts, el enemigo fijado (tocándolo, o con Q),
+marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
+turnos para atacar; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o con Q),
 al que siguen cámara y golpes.
+Movimientos sin botón propio: correr y atacar (estocada), voltereta y atacar (giratorio), brinco
+atrás y atacar (estocada), dos tajos, pausa y otro (ráfaga), mantener en el aire (picado), un tajo,
+pausa y seguir (patadas). La magia teletransporta junto al enemigo señalado, también en el aire:
+está en jugador.ts y lo que se ve, en magia.ts. En táctil, cuatro botones en rombo como en Play.
+Esquivar justo antes del corte da cámara lenta a los enemigos.
+Decidido el 25-12-2026: primero que jugar sea muy divertido, con muñecos; las caras, después.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
 Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa a un motor.
 

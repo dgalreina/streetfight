@@ -28,6 +28,8 @@ const ATURDIDO = 0.5;
 /** Cuánto antes del corte brilla la espada, y cuánto antes deja de seguirte: ahí se le puede esquivar. */
 const AVISO = 0.24;
 const SE_LANZA = 0.12;
+/** Esquivar con menos de este margen antes del corte es una esquiva perfecta. */
+const JUSTO = 0.15;
 const EN_SUELO = 0.8;
 const LEVANTARSE = 0.75;
 const DESAPARECER = 2.6;
@@ -37,7 +39,11 @@ export class Enemigo implements Luchador {
   readonly grupo = new THREE.Group();
   /** Lo que ocupa; se mueve con él y desaparece cuando está en el suelo. */
   readonly cuerpo: Bloque = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, dejaVer: true };
-  readonly vidaMaxima = VIDA;
+  vidaMaxima = VIDA;
+  /** Lo rápido que prepara y suelta los ataques. */
+  private ritmo = 1;
+  /** Por cuánto se multiplica el daño que hace. */
+  fuerza = 1;
   vida = VIDA;
   estado: 'pie' | 'ataca' | 'vuelo' | 'suelo' | 'levanta' | 'fuera' = 'pie';
   ataques = 0;
@@ -106,12 +112,15 @@ export class Enemigo implements Luchador {
   }
 
   /** Vuelve entero, en ese sitio. */
-  reiniciar(x: number, z: number, giro = 0) {
+  reiniciar(x: number, z: number, giro = 0, vida = VIDA, ritmo = 1, fuerza = 1) {
+    this.fuerza = fuerza;
+    this.vidaMaxima = vida;
+    this.ritmo = ritmo;
     this.grupo.visible = true;
     this.grupo.rotation.y = giro;
     this.lanzado = false;
     this.grupo.position.set(x, 0, z);
-    this.vida = VIDA;
+    this.vida = vida;
     this.tumbado = 0;
     this.aturdido = 0;
     this.velocidad.set(0, 0, 0);
@@ -121,7 +130,27 @@ export class Enemigo implements Luchador {
     this.ocupar();
   }
 
+  /** Lo saca de la pelea. */
+  retirar() {
+    this.vida = 0;
+    this.grupo.visible = false;
+    this.pasar('fuera');
+    this.ocupar();
+  }
+
+  /** Está a punto de cortar, o cortando ya, a esa distancia o menos. */
+  amenaza(sitio: THREE.Vector3, distancia: number) {
+    if (this.estado !== 'ataca' || this.grupo.position.distanceTo(sitio) > distancia) return false;
+    return this.tiempo >= this.elegido.activo[0] - JUSTO * this.ritmo && this.tiempo <= this.elegido.activo[1];
+  }
+
   golpear({ direccion, corte, empuje, dano, derriba, vertical, lanza }: Golpe) {
+    // Con la espada ya brillando no se detiene por un golpe flojo: hay que esquivar o darle fuerte.
+    if (this.estado === 'ataca' && !derriba && this.tiempo >= this.elegido.activo[0] - AVISO && this.vida > dano) {
+      this.vida -= dano;
+      this.temblor = 0.7;
+      return;
+    }
     const arriba = this.enElAire;
     this.vida = Math.max(0, this.vida - dano);
     const cae = derriba || arriba || this.vida === 0;
@@ -152,7 +181,7 @@ export class Enemigo implements Luchador {
     if (this.estado === 'fuera') return;
     const posicion = this.grupo.position;
     const antes = this.tiempo;
-    this.tiempo += dt;
+    this.tiempo += this.estado === 'ataca' ? dt * this.ritmo : dt;
     const { x, z } = posicion;
     if (this.estado === 'pie') this.acechar(jugador, pelea, turno, dt);
     else if (this.estado === 'ataca') this.atacar(jugador, antes, dt);
@@ -272,7 +301,7 @@ export class Enemigo implements Luchador {
     if (cruza(activo[0])) this.alCortar?.(derriba);
     if (cruza(seLanza)) this.impulso = THREE.MathUtils.clamp(Math.hypot(dx, dz) - 1.15, 0, PASO_MAXIMO) / (impacto - seLanza);
     if (this.tiempo >= seLanza) {
-      const v = this.tiempo < impacto ? this.impulso : 0;
+      const v = this.tiempo < impacto ? this.impulso * this.ritmo : 0;
       this.velocidad.set(Math.sin(this.grupo.rotation.y) * v, 0, Math.cos(this.grupo.rotation.y) * v);
     }
     if (this.tiempo < fin) return;

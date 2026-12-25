@@ -44,43 +44,72 @@ canvas {
   background: rgb(255 255 255 / 0.55);
 }
 
+/* Los cuatro, en rombo como en un mando: el centro está a la altura del joystick. */
 .boton {
+  --tono: 255 255 255;
+  --x: 0px;
+  --y: 0px;
   display: none;
   position: fixed;
-  /* Centrados a la altura del joystick. */
+  right: calc(90px + env(safe-area-inset-right));
   bottom: calc(100px + env(safe-area-inset-bottom));
-  width: 58px;
-  height: 58px;
-  transform: translateY(50%);
+  width: 62px;
+  height: 62px;
+  transform: translate(calc(50% + var(--x)), calc(50% + var(--y)));
   border-radius: 50%;
-  background: rgb(0 0 0 / 0.25);
-  border: 2px solid rgb(255 255 255 / 0.45);
+  background: rgb(var(--tono) / 0.16);
+  border: 2px solid rgb(var(--tono) / 0.75);
   box-sizing: border-box;
-  color: rgb(255 255 255 / 0.9);
-  font: 600 12px system-ui, sans-serif;
+  color: rgb(255 255 255 / 0.95);
+  font: 600 10px system-ui, sans-serif;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   touch-action: none;
+  transition: opacity 0.15s;
+}
+
+.boton > * {
+  pointer-events: none;
+}
+
+.boton > svg {
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: rgb(var(--tono));
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .boton.activo {
-  background: rgb(255 255 255 / 0.35);
+  background: rgb(var(--tono) / 0.5);
 }
 
-.saltar {
-  right: calc(14px + env(safe-area-inset-right));
+.boton.gastado {
+  opacity: 0.35;
 }
 
-.esquivar {
-  right: calc(80px + env(safe-area-inset-right));
-  background: rgb(30 70 130 / 0.35);
+.magia {
+  --tono: 120 190 255;
+  --y: -50px;
 }
 
 .atacar {
-  right: calc(146px + env(safe-area-inset-right));
-  width: 66px;
-  height: 66px;
-  background: rgb(150 30 20 / 0.35);
+  --tono: 255 130 150;
+  --x: -50px;
+}
+
+.esquivar {
+  --tono: 255 196 110;
+  --x: 50px;
+}
+
+.saltar {
+  --tono: 130 225 170;
+  --y: 50px;
 }
 
 /* Marca sobre el enemigo fijado. */
@@ -143,6 +172,119 @@ canvas {
 
 .vida.jugador.poca > b {
   background: #d8402c;
+}
+
+/* Oleada y puntos, bajo la vida. */
+.cuenta {
+  position: fixed;
+  left: calc(20px + env(safe-area-inset-left));
+  top: calc(38px + env(safe-area-inset-top));
+  color: rgb(255 255 255 / 0.85);
+  font: 600 13px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Nota de estilo, arriba a la derecha, con lo que falta para la siguiente. */
+.nota {
+  --avance: 0;
+  --tono: #9fb0c4;
+  position: fixed;
+  right: calc(20px + env(safe-area-inset-right));
+  top: calc(12px + env(safe-area-inset-top));
+  width: 64px;
+  text-align: center;
+  color: var(--tono);
+  pointer-events: none;
+}
+
+.nota[data-nota=''] {
+  opacity: 0;
+}
+
+.nota[data-nota='C'] {
+  --tono: #7cc6a0;
+}
+
+.nota[data-nota='B'] {
+  --tono: #6fb4f0;
+}
+
+.nota[data-nota='A'] {
+  --tono: #ffb347;
+}
+
+.nota[data-nota='S'] {
+  --tono: #ff5a3c;
+}
+
+.nota > strong {
+  display: block;
+  font: italic 900 58px/1 system-ui, sans-serif;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.7);
+}
+
+.nota > span {
+  display: block;
+  height: 5px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+
+.nota > span > i {
+  display: block;
+  height: 100%;
+  background: var(--tono);
+  transform-origin: left;
+  transform: scaleX(var(--avance));
+}
+
+/* Rótulo de oleada y de esquiva perfecta. */
+.cartel {
+  position: fixed;
+  inset: 21% 16px auto;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.9);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cartel > strong {
+  display: block;
+  font: italic 800 34px/1.1 system-ui, sans-serif;
+}
+
+.cartel > span {
+  display: block;
+  margin-top: 6px;
+  font: 500 15px system-ui, sans-serif;
+}
+
+/* Borde azul durante la cámara lenta. */
+.lento {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: rgb(40 90 170 / 0.14);
+  box-shadow: inset 0 0 110px 30px rgb(50 120 230 / 0.55);
+  transition: opacity 0.2s;
+}
+
+.lento.visible {
+  opacity: 1;
+}
+
+.final > p {
+  margin: 0;
+  font-size: 17px;
+}
+
+.final > .superado {
+  color: #ffce5c;
 }
 
 /* Borde rojo al recibir un golpe. */

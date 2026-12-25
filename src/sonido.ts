@@ -80,6 +80,32 @@ export function aviso() {
   nota('sine', 2640, 2600, 0.12, 0.22);
 }
 
+/** Teletransporte: se va hacia lo agudo y llega con un golpe de aire. */
+export function magiaSale() {
+  soplo('bandpass', 500, 4200, 1.6, 0.6, 0.06, 0.24);
+  nota('sine', 320, 1500, 0.22, 0.2);
+}
+
+export function magiaLlega() {
+  soplo('lowpass', 2600, 160, 0.8, 0.7, 0.004, 0.26);
+  nota('sine', 150, 55, 0.6, 0.22);
+  for (const f of [1568, 2093, 2637]) nota('triangle', f, f, 0.06, 0.45);
+}
+
+/** El tiempo se frena. */
+export function perfecta() {
+  nota('sine', 880, 220, 0.4, 0.7);
+  nota('triangle', 1320, 330, 0.2, 0.6);
+  soplo('lowpass', 3000, 120, 1.2, 0.5, 0.02, 0.8);
+}
+
+/** Sube la nota de estilo: más agudo cuanto mejor. */
+export function subir(cual: number) {
+  const f = 392 * 2 ** (cual / 6);
+  nota('triangle', f, f, 0.22, 0.22);
+  nota('triangle', f * 1.5, f * 1.5, 0.16, 0.34);
+}
+
 export function esquiva() {
   soplo('bandpass', 1500, 420, 0.9, 0.35, 0.05, 0.3);
 }

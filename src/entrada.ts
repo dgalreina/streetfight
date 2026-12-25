@@ -16,6 +16,7 @@ let salto = false;
 let ataque = false;
 let esquiva = false;
 let fijar = false;
+let magia = false;
 /** Toque corto en la pantalla, sin arrastrar: sirve para señalar a un enemigo. */
 let toque: { x: number; y: number } | undefined;
 const TOQUE = { recorrido: 12, dura: 300 };
@@ -55,11 +56,18 @@ function moverArrastre(e: PointerEvent) {
   }
 }
 
+const DIBUJOS = {
+  saltar: '<path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/>',
+  atacar: '<path d="M20 4 9.5 14.5M20 4l-1 4-8 8M20 4l-4 1-8 8M6 12l6 6M9 15l-5 5"/>',
+  esquivar: '<path d="M4 7h9M2.5 12h8M4 17h9M14 6l6 6-6 6"/>',
+  magia: '<path d="M12 2.5 14 10l7.5 2-7.5 2-2 7.5-2-7.5L2.5 12 10 10z"/>',
+};
+
 /** Botón redondo para pantallas táctiles; actúa al tocarlo, sin esperar a que se suelte. */
-function ponerBoton(clase: string, texto: string, pulsar: () => void, soltar?: () => void) {
+function ponerBoton(clase: keyof typeof DIBUJOS, texto: string, pulsar: () => void, soltar?: () => void) {
   const boton = document.createElement('div');
   boton.className = `boton ${clase}`;
-  boton.textContent = texto;
+  boton.innerHTML = `<svg viewBox="0 0 24 24">${DIBUJOS[clase]}</svg><span>${texto}</span>`;
   document.body.appendChild(boton);
   boton.addEventListener('contextmenu', (e) => e.preventDefault());
   boton.addEventListener('pointerdown', (e) => {
@@ -119,6 +127,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
       ataque = true;
       mantener();
     }
+    if (e.code === 'KeyL' && !e.repeat) magia = true;
     if (e.code === 'KeyQ' && !e.repeat) fijar = true;
     if (e.code === 'KeyK' && !e.repeat) esquiva = true;
     teclas.add(e.code);
@@ -142,6 +151,7 @@ export function iniciarEntrada(lienzo: HTMLCanvasElement) {
     mantener();
   };
   ponerBoton('atacar', 'Atacar', atacar, dejar);
+  ponerBoton('magia', 'Magia', () => (magia = true));
   ponerBoton('esquivar', 'Esquivar', () => (esquiva = true));
 
   lienzo.addEventListener('pointerdown', (e) => {
@@ -221,6 +231,13 @@ export function leerToque() {
 export function leerFijar() {
   const pedido = fijar;
   fijar = false;
+  return pedido;
+}
+
+/** Si se ha pedido teletransportarse desde la última lectura. */
+export function leerMagia() {
+  const pedido = magia;
+  magia = false;
   return pedido;
 }
 

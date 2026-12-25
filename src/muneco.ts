@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { posturaTajo, type Tajo } from './tajos';
+import { posturaEn, type Tajo } from './tajos';
 
 const { lerp, smoothstep, damp, clamp } = THREE.MathUtils;
 
@@ -120,6 +120,9 @@ export class Muneco {
   private pesoTajo = 0;
   private golpe = [-0.3, 0, 0, 0, 0, 0, 0, 0, 0];
   private filo = 0;
+  /** Lo mismo para la pierna que da la patada. */
+  private pesoPatada = 0;
+  private patada = [0, 0, 0, 0];
   /** Lo que lo dobla un golpe recibido: tres muelles (adelante, de lado y girando). */
   private readonly muelle = [0, 0, 0];
   private readonly impulso = [0, 0, 0];
@@ -170,14 +173,20 @@ export class Muneco {
   }
 
   /** Lo enciende de blanco y de rojo: 0, nada; 1, del todo. */
-  destellar(blanco: number, rojo = 0) {
-    for (const material of [this.piel, this.junta]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5, blanco * 0.5);
+  destellar(blanco: number, rojo = 0, azul = 0) {
+    for (const material of [this.piel, this.junta]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5 + azul * 0.4, blanco * 0.5 + azul * 1.2);
   }
 
   /** Dónde están la guarda y la punta de la espada. */
   hoja(base: THREE.Vector3, punta: THREE.Vector3) {
     this.puntoBase.getWorldPosition(base);
     this.puntoPunta.getWorldPosition(punta);
+  }
+
+  /** Dónde están la rodilla y la punta del pie derecho. */
+  pie(rodilla: THREE.Vector3, punta: THREE.Vector3) {
+    this.piernas[1].medio.getWorldPosition(rodilla);
+    this.piernas[1].punta.localToWorld(punta.set(0, -0.04, 0.14));
   }
 
   private amortiguar(dt: number) {
@@ -200,9 +209,12 @@ export class Muneco {
     this.pesoTajo = damp(this.pesoTajo, tajo ? 1 : 0, tajo ? 38 : 13, dt);
     const corta = this.pesoTajo;
     if (tajo) {
-      this.golpe = posturaTajo(tajo.cual, tajo.tiempo);
+      this.golpe = posturaEn(tajo.cual.claves, tajo.tiempo);
       this.filo = damp(this.filo, tajo.cual.filo, 30, dt);
     }
+    const patea = tajo?.cual.pierna;
+    if (tajo && patea) this.patada = posturaEn(patea, tajo.tiempo);
+    this.pesoPatada = damp(this.pesoPatada, patea ? 1 : 0, patea ? 40 : 14, dt);
     const [mx, my, mz, hojaBaja, hojaAbre, tronco, vence, hunde, pies] = this.golpe;
     const marcha = smoothstep(rapidez, 0, 1.2) * (1 - corta);
     const c = smoothstep(rapidez, 2.2, 7);
@@ -238,8 +250,9 @@ export class Muneco {
       const suelo = pierna(alto, pie[0], pie[1], pie[2]);
       const salto = i === 0 ? mezclar([-1.35, 1.6, 0.35], [-0.65, 0.75, 0.1], cae) : mezclar([0.35, 0.75, 0.6], [-0.05, 0.6, 0.3], cae);
       const flojo = boca < 0 ? (volando ? [-0.75 - 0.2 * i, 0.7, 0.5] : [-0.3 - 0.12 * i, 0.5 + 0.2 * i, 0.4]) : [0.05, 0.15 + 0.2 * i, 0.9];
-      const [muslo, rodilla, tobillo] = mezclar(mezclar(mezclar(suelo, salto, this.aire), flojo, caido), [-2.1, 2.2, 0.3], ovillo);
-      p.raiz.rotation.set(muslo, 0, (i === 0 ? 1 : -1) * lerp(0.07 * (1 - marcha), 0.05, this.aire));
+      const pesa = i === 1 ? this.pesoPatada : 0;
+      const [muslo, rodilla, tobillo] = mezclar(mezclar(mezclar(mezclar(suelo, salto, this.aire), this.patada, pesa), flojo, caido), [-2.1, 2.2, 0.3], ovillo);
+      p.raiz.rotation.set(muslo, 0, (i === 0 ? 1 : -1) * lerp(0.07 * (1 - marcha), 0.05, this.aire) * (1 - pesa) + this.patada[3] * pesa);
       p.medio.rotation.x = rodilla;
       p.punta.rotation.x = tobillo;
     });
@@ -267,6 +280,8 @@ export class Muneco {
       this.grupo.position.y = lerp(alto, OVILLO, ovillo) - alto * Math.cos(vuelta);
       this.grupo.position.z = -alto * Math.sin(vuelta);
     } else this.grupo.rotation.set(vuelco * boca, 0, this.ladeo * (1 - this.aire) * (1 - corta));
+    const vueltas = tajo?.cual.gira;
+    if (vueltas && voltereta === 0) this.grupo.rotation.y = 2 * Math.PI * smoothstep(tajo.tiempo, vueltas[0], vueltas[1]);
     if (voltereta === 0) {
       this.grupo.position.y = TENDIDO * (1 - Math.cos(vuelco));
       this.grupo.position.z = -alto * Math.sin(vuelco) * boca;
