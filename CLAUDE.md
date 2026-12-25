@@ -59,7 +59,7 @@ siempre con la voz rápida (Chirp, sin Gemini; 2-3,5 s), con varias preparadas. 
 están en pie y se vuelven a pedir si cae uno; con uno solo le hablan en singular, con más reparten por el nombre (`orden`, en servidor/frases.ts).
 Las historias de cada uno, provisionales, están en voces/personalidades.json: gente lista venida a menos, nada de paletos (lo pidió el 25-12-2026). Hablan con Haiku y no con
 Sonnet, que escribe mejor pero tarda 7-13 s y cuesta unas 20 veces más: le importa más la rapidez. Lo único grabado: los quejidos (voces/quejidos, quejidos.ts), que cortan lo que
-esté diciendo el que recibe un golpe, y las risas (voces/risas.json), que chirp.ts pega a la voz de reserva porque no sabe reírse. Faltan las risas del Risas y del Mecha: hay
+esté diciendo el que recibe un golpe (al morir gritan siempre: el mismo quejido, más largo y con la voz cayendo), y las risas (voces/risas.json), que chirp.ts pega a la voz de reserva porque no sabe reírse. Faltan las risas del Risas y del Mecha: hay
 que pedirlas a Gemini cuando haya cupo; los quejidos son de Chirp y con Gemini saldrían mejor.
 Decidido el 25-12-2026: primero que jugar sea muy divertido, con muñecos; las caras, después.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.

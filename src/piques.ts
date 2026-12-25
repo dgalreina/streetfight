@@ -35,6 +35,8 @@ const CUENTAN: Record<Suceso, (quien?: string) => string> = {
 };
 /** Silencio que dejan antes de comentar algo (si estaban de charla, la cortan), y antes de soltar una pulla porque sí: lo mínimo y lo que se le suma al azar. */
 const RESPIRO = 0.3;
+/** Segundos que dura, más o menos, el grito del que cae. */
+const GRITO_AJENO = 0.6;
 const PULLA = [0.3, 0.6];
 /** Desde más lejos no se meten con el jugador, en metros. */
 const CERCA = 14;
@@ -124,7 +126,8 @@ export class Piques {
     if (!habla) return false;
     this.ultimo = habla;
     this.silencio = 0;
-    this.voces.decir(habla, suceso, 0, !this.voces.libre);
+    // Al que cae se le deja gritar.
+    this.voces.decir(habla, suceso, suceso === 'compi' ? GRITO_AJENO : 0, !this.voces.libre);
     return true;
   }
 

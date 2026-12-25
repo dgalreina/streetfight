@@ -32,9 +32,12 @@ const CADUCA_YA = 0.6;
 const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva'];
 /** Charla: se deja a medias si pasa algo. */
 const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'pierden', 'animado'];
-/** Al recibir un golpe sin estar hablando, con qué probabilidad se queja; y lo que tarda en poder quejarse otra vez, en milisegundos. */
-const SE_QUEJA = 0.6;
-const ENTRE_QUEJAS = 350;
+/** Se quejan a cada golpe, pero no dos a la vez: milisegundos entre un quejido y otro. */
+const ENTRE_QUEJAS = 200;
+/** Más fuerte que hablando, que si no lo tapan los golpes. */
+const FUERZA = 1.5;
+/** El grito al morir: se le va la voz, de aguda a grave, y suena más fuerte. */
+const GRITO = { empieza: 1.12, acaba: 0.62, fuerza: 1.8 };
 /** Por debajo de esto es silencio: las grabaciones traen medio segundo al principio y algo al final. */
 const SILENCIO = 0.03;
 
@@ -79,7 +82,7 @@ export class Voces {
   private queda = 0;
   private quejado = -Infinity;
   /** Los quejidos que están sonando. */
-  private ayes: { quien: Hablante; volumen: GainNode; lado: StereoPannerNode; hasta: number }[] = [];
+  private ayes: { quien: Hablante; fuente: AudioBufferSourceNode; volumen: GainNode; lado: StereoPannerNode; hasta: number }[] = [];
 
   /** Nadie habla ni espera para hablar. */
   get libre() {
@@ -120,7 +123,7 @@ export class Voces {
     if (this.suena?.momento === 'charla') this.parar();
   }
 
-  /** Le han dado: si estaba hablando se corta a media palabra, y se queja. */
+  /** Le han dado: si estaba hablando se corta a media palabra, y se queja. Si lo han matado, grita siempre. */
   golpear(quien: Hablante) {
     const hablaba = this.suena?.quien === quien;
     if (hablaba) {
@@ -131,8 +134,9 @@ export class Voces {
     this.cola = this.cola.filter((d) => d.quien !== quien);
     const salida = altavoz();
     const hora = performance.now();
-    if (!salida || hora - this.quejado < ENTRE_QUEJAS || !(hablaba || Math.random() < SE_QUEJA)) return;
-    const audio = quejido(quien.voz);
+    const muere = quien.vida === 0;
+    if (!salida || (!muere && hora - this.quejado < ENTRE_QUEJAS)) return;
+    const audio = quejido(quien.voz, muere);
     if (!audio) return;
     this.quejado = hora;
     const { contexto, tope, eco } = salida;
@@ -140,9 +144,18 @@ export class Voces {
     const tono = TONOS[quien.voz] * (0.94 + Math.random() * 0.12);
     const fuente = contexto.createBufferSource();
     fuente.buffer = audio;
-    fuente.playbackRate.value = tono;
+    let segundos = dura / tono;
+    if (muere) {
+      // Lo que dura con la voz cayendo es lo mismo que a la velocidad de en medio.
+      const [alta, baja] = [tono * GRITO.empieza, tono * GRITO.acaba];
+      segundos = dura / ((alta + baja) / 2);
+      fuente.playbackRate.setValueAtTime(alta, contexto.currentTime);
+      fuente.playbackRate.linearRampToValueAtTime(baja, contexto.currentTime + segundos);
+    } else fuente.playbackRate.value = tono;
+    // Su quejido anterior no se le monta encima.
+    for (const a of this.ayes) if (a.quien === quien) a.fuente.stop();
     const empuje = contexto.createGain();
-    empuje.gain.value = fuerza;
+    empuje.gain.value = fuerza * (muere ? GRITO.fuerza : FUERZA);
     const volumen = contexto.createGain();
     const lado = contexto.createStereoPanner();
     const rebote = contexto.createGain();
@@ -151,7 +164,7 @@ export class Voces {
     fuente.connect(empuje).connect(volumen).connect(lado).connect(tope);
     lado.connect(rebote).connect(eco);
     fuente.start(0, de, dura);
-    this.ayes.push({ quien, volumen, lado, hasta: hora + (dura / tono) * 1000 });
+    this.ayes.push({ quien, fuente, volumen, lado, hasta: hora + segundos * 1000 });
   }
 
   callar() {

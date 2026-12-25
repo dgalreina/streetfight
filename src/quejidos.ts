@@ -20,9 +20,10 @@ export function cargarQuejidos(contexto: BaseAudioContext) {
   }
 }
 
-/** Uno de los suyos, sin repetir el último. */
-export function quejido(quien: number) {
-  const suyos = todos.get(quien) ?? [];
+/** Uno de los suyos, sin repetir el último. Para el grito de morir, de los más largos. */
+export function quejido(quien: number, muere = false) {
+  const todosSuyos = todos.get(quien) ?? [];
+  const suyos = muere ? [...todosSuyos].sort((a, b) => b.duration - a.duration).slice(0, 2) : todosSuyos;
   const nuevos = suyos.length > 1 ? suyos.filter((a) => a !== ultimos.get(quien)) : suyos;
   const elegido = nuevos[Math.floor(Math.random() * nuevos.length)];
   if (elegido) ultimos.set(quien, elegido);
