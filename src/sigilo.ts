@@ -27,7 +27,12 @@ const AGACHADO = [0.85, 0.5];
 /** Lo que tarda en reconocerlo uno que lo había perdido: lo mínimo, por cada metro, y cuánto más si está agachado. */
 const RECONOCE = { minimo: 0.12, metro: 0.035, agachado: 1.7 };
 /** Al dejar de verlo, este rato aún sabe por dónde anda. */
-const MEMORIA = 1;
+const MEMORIA = 1.5;
+/** De eso, lo que le queda como poco al levantarse del suelo; y lo que tarda en dejar de adivinar por dónde va. */
+const AL_LEVANTARSE = 0.5;
+const ADIVINA = 0.4;
+/** Si lo ha visto meterse detrás de algo, sabe que está ahí mientras no se mueva más que esto, en metros. */
+const SITIO = 2.5;
 /** A cuántos metros se avisan unos a otros, y lo que tarda el otro en enterarse. */
 const GRITO = { metros: 10, tarda: 0.4 };
 /** Al perderlo o al oír algo se queda parado pensando. */
@@ -58,6 +63,8 @@ const RABIA = { sereno: 0.35, harto: 1, golpes: [2, 3] };
 interface Idea {
   /** Segundos desde la última noticia. */
   sinNoticia: number;
+  /** Dónde lo vio por última vez con sus propios ojos, si no se ha movido de ahí. */
+  donde?: { x: number; z: number };
   /** De 0 a 1, lo que lleva reconocido. */
   visto: number;
   oido: number;
@@ -139,7 +146,7 @@ export class Sigilo {
     this.reloj += dt;
     const vivos = this.enemigos.filter((e) => e.vida > 0);
     for (const e of vivos) this.mirar(e, vivos, jugador, presa, dt);
-    const gritan = vivos.filter((e) => e.ve);
+    const gritan = vivos.filter((e) => e.ve || this.idea(e).donde);
     for (const e of vivos) this.enterarse(e, gritan, jugador, presa, dt);
     this.repaso -= dt;
     if (this.repaso <= 0) {
@@ -212,7 +219,11 @@ export class Sigilo {
     const tarda = (RECONOCE.minimo + RECONOCE.metro * lejos) * (presa.agachado ? RECONOCE.agachado : 1) * (e.sabe || e.tranquilo ? 1 : OLFATOS[e.voz].reconoce);
     idea.visto = loVe ? (e.sabe ? 1 : Math.min(1, idea.visto + dt / tarda)) : e.sabe ? 0 : Math.max(0, idea.visto - dt);
     e.ve = loVe && idea.visto === 1;
-    if (!e.ve) return;
+    if (!e.ve) {
+      // Tirado en el suelo no ve a dónde se va.
+      if (idea.donde && (!e.despierto || presa.invisible || Math.hypot(jugador.x - idea.donde.x, jugador.z - idea.donde.z) > SITIO)) idea.donde = undefined;
+      return;
+    }
     if (!e.sabe && !e.tranquilo && OLFATOS[e.voz].miedica && !idea.decidido && !vivos.some((o) => o !== e && o.ve)) {
       idea.decidido = true;
       if (lejos < LOCO.metros && Math.random() < LOCO.probable) {
@@ -226,17 +237,18 @@ export class Sigilo {
       }
     }
     if (!e.sabe) this.alDescubrir?.(e);
+    idea.donde = { x: jugador.x, z: jugador.z };
     this.saber(e, 0);
   }
 
   private enterarse(e: Enemigo, gritan: readonly Enemigo[], jugador: Vector3, presa: Presa, dt: number) {
     const idea = this.idea(e);
     if (!e.ve) {
-      const avisan = gritan.some((g) => g !== e && g.grupo.position.distanceTo(e.grupo.position) < GRITO.metros);
+      const avisan = idea.donde !== undefined || gritan.some((g) => g !== e && g.grupo.position.distanceTo(e.grupo.position) < GRITO.metros);
       idea.oido = avisan ? idea.oido + dt : 0;
       if (idea.oido > (e.sabe ? 0 : GRITO.tarda)) this.saber(e, 0);
-      // En el suelo o por los aires no se le va el santo al cielo: cuenta desde que se levanta.
-      else if (e.despierto) idea.sinNoticia += dt;
+      // En el suelo o por los aires no lo olvida del todo: al levantarse, si no lo ve, lo pierde enseguida.
+      else idea.sinNoticia = e.despierto ? idea.sinNoticia + dt : Math.min(Math.max(idea.sinNoticia, MEMORIA - AL_LEVANTARSE), idea.sinNoticia + dt);
     }
     // Si uno de los suyos se pone en guardia, los que van con él también.
     if (e.tranquilo) {
@@ -244,8 +256,10 @@ export class Sigilo {
       if (alarmado) this.oir(e, alarmado.pista, Infinity);
     }
     if (e.sabe && idea.sinNoticia >= MEMORIA) this.perder(e);
-    if (e.sabe && !presa.invisible) e.pista.copy(jugador);
-    else if (!e.sabe && presa.ruido > 0) this.oir(e, jugador, presa.ruido);
+    // Sin verlo va a donde estaba, no a donde está; salvo que lo oiga.
+    if (e.sabe && !presa.invisible) {
+      if (idea.sinNoticia < ADIVINA || e.grupo.position.distanceTo(jugador) < presa.ruido) e.pista.copy(jugador);
+    } else if (!e.sabe && presa.ruido > 0) this.oir(e, jugador, presa.ruido);
   }
 
   private oir(e: Enemigo, sitio: Vector3, metros: number) {
@@ -282,7 +296,7 @@ export class Sigilo {
 
   private perder(e: Enemigo) {
     const idea = this.idea(e);
-    Object.assign(idea, { visto: 0, oido: 0, buscando: 0, duda: DUDA, registra: false, parado: 0, edad: 0 });
+    Object.assign(idea, { donde: undefined, visto: 0, oido: 0, buscando: 0, duda: DUDA, registra: false, parado: 0, edad: 0 });
     e.sabe = e.ve = false;
     e.orden = e.rastro = undefined;
   }

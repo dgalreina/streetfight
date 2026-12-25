@@ -170,7 +170,10 @@ export class Combate {
   alTocar?: (quien: Enemigo) => void;
   /** Avisa de lo que da que hablar; `quien` es el enemigo al que le ha pasado. */
   alPasar?: (suceso: Suceso, quien?: Enemigo) => void;
+  /** El jugador empieza un movimiento. */
+  alAtacar?: (tajo: Tajo) => void;
   private movimiento = 0;
+  private empezado = 0;
   private readonly delJugador: Filo;
   private readonly deEnemigos: Filo[];
 
@@ -240,7 +243,12 @@ export class Combate {
   /** `dt` es el tiempo del jugador, y `dtEnemigos`, el suyo. */
   actualizar(dt: number, dtEnemigos: number) {
     const mio = this.delJugador;
-    mio.actualizar(dt, () => sonido.tajo(this.jugador.tajo?.derriba ?? false), (rival, punto) => {
+    mio.actualizar(dt, () => {
+      const { tajo, movimientos } = this.jugador;
+      sonido.tajo(tajo?.derriba ?? false);
+      if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
+      this.empezado = movimientos;
+    }, (rival, punto) => {
       const fuerte = this.impactar(mio, rival, punto);
       if (fuerte === undefined) return;
       sonido.impacto(fuerte);

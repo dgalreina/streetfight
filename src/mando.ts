@@ -3,13 +3,14 @@ import type { Object3D, Vector3 } from 'three/webgpu';
 import { alturaCalle, seVen, tocaPared } from './calle';
 import { escondites } from './escondites';
 import { alturaSuelo, dentroDeBloque, distanciaLibre, type Bloque } from './colisiones';
-import { CARACTERES, JEFES, MECHA, PRIMO } from './caracteres';
+import { Costumbres } from './aprender';
+import { CARACTERES, CEBOS, JEFES, MECHA, PRIMO, PUNALES } from './caracteres';
 import { Consejero, type Consejo, type Hecho, type Parte } from './consejo';
 import type { Enemigo } from './enemigo';
 import type { Reparto } from './guion';
 import type { Voces } from './voces';
 
-export type Tactica = 'rodear' | 'emboscada' | 'altura' | 'muro';
+export type Tactica = 'rodear' | 'emboscada' | 'altura' | 'muro' | 'pinza';
 
 /** A dónde tiene que ir un enemigo y qué hace al llegar. */
 export interface Orden {
@@ -20,6 +21,8 @@ export interface Orden {
   agacha?: boolean;
   /** Puede disparar desde ahí. */
   tira?: boolean;
+  /** Va callado, para que no lo oigan. */
+  calla?: boolean;
   llegado?: boolean;
 }
 
@@ -27,9 +30,17 @@ export interface Orden {
 const PRIMERA = 2.6;
 const DESCANSO = [4, 3.5];
 /** Lo que se espera, como mucho, a que se coloquen o a que el jugador caiga en la trampa. */
-const TOPE: Record<Tactica, number> = { rodear: 4.5, emboscada: 7, altura: 13, muro: 6 };
+const TOPE: Record<Tactica, number> = { rodear: 4.5, emboscada: 7, altura: 13, muro: 6, pinza: 9 };
 /** A qué distancia lo rodean. */
 const CERCO = 4;
+/**
+ * La pinza: por dónde da la vuelta el que va por la espalda, dónde espera y desde dónde ataca; a qué ángulo de la cara del jugador (en radianes)
+ * cuenta como detrás y como a la vista; cuánto tiene que mirarlo para pillarlo; y los segundos que da, como poco, para oír al que distrae.
+ */
+const PINZA = { vuelta: 5.2, espera: 3.6, ataca: 2.3, detras: 2.3, vista: 0.9, pilla: 0.2, frente: 4.6, avisa: 2.6 };
+/** Desde esta oleada el cabecilla se fija en los golpes que repite el jugador; y lo que espera a tener pensado cómo decirlo. */
+const SE_FIJA = 2;
+const LO_PIENSA = 3.5;
 /** Con el jugador así de cerca, los escondidos saltan. */
 const TRAMPA = 3.4;
 /** Hasta dónde se busca dónde esconderse o subirse. */
@@ -46,7 +57,7 @@ const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
 /** Cuánto antes de tener que dar la orden se le pregunta a Haiku, y cuántas se le recuerdan. */
 const ANTELACION = 2.5;
 const RECUERDA = 6;
-const CUENTA: Record<Tactica, string> = { rodear: 'rodear al guerrero', emboscada: 'esconderse para una emboscada', altura: 'al tirador subirse a un alto', muro: 'avanzar detrás del escudo' };
+const CUENTA: Record<Tactica, string> = { rodear: 'rodear al guerrero', emboscada: 'esconderse para una emboscada', altura: 'al tirador subirse a un alto', muro: 'avanzar detrás del escudo', pinza: 'una pinza' };
 /** A cuántos metros del cabecilla se puede charlar con él. */
 const JUNTOS = 8;
 /** Milisegundos entre un «¡ahí está!» y otro. */
@@ -95,6 +106,12 @@ export class Mando {
   private subido = false;
   /** Lo que se ha acercado el muro de escudos. */
   private muro = 0;
+  /** El que distrae, el que va por la espalda, si ya ha llegado a estar detrás y lo que lleva a la vista. */
+  private pinza?: { cebo: Enemigo; punal: Enemigo; detras: boolean; visto: number };
+  /** Los golpes que repite el jugador; y se los acaban de aprender. */
+  readonly costumbres = new Costumbres();
+  alAprender?: () => void;
+  private pensando = 0;
 
   constructor(
     private readonly enemigos: readonly Enemigo[],
@@ -117,6 +134,8 @@ export class Mando {
     this.tactica = undefined;
     this.desorden = this.aparta = this.sinAvisar = 0;
     this.dicho = this.celebrado = false;
+    this.costumbres.olvidar();
+    this.pinza = undefined;
     this.falta = PRIMERA;
     const [primero, ...resto] = this.porRango;
     const escudo = resto.find((e) => e.clase === 'escudo');
@@ -156,13 +175,33 @@ export class Mando {
   get reparto(): Reparto {
     const { cabecilla } = this;
     const demas = this.porRango.filter((e) => e !== cabecilla).map((e) => e.voz);
-    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, heredero: demas.find((voz) => JEFES.includes(voz)), demas, siguiente: this.siguiente, acompana: this.acompana, juntos: this.juntos, buscan: this.vivos.length > 0 && this.vivos.every((e) => !e.sabe && !e.tranquilo), calma: this.vivos.length > 0 && this.vivos.every((e) => e.tranquilo) };
+    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, heredero: demas.find((voz) => JEFES.includes(voz)), demas, siguiente: this.siguiente, acompana: this.acompana, juntos: this.juntos, buscan: this.vivos.length > 0 && this.vivos.every((e) => !e.sabe && !e.tranquilo), calma: this.vivos.length > 0 && this.vivos.every((e) => e.tranquilo), cebo: this.pareja()?.cebo.voz, punal: this.pareja()?.punal.voz, aprende: cabecilla?.vida && this.oleada >= SE_FIJA ? this.costumbres.sospecha : undefined };
   }
 
   /** Los que van de camino con el cabecilla: al que viene por el otro lado no lo oirían. */
   private get juntos() {
     const jefe = this.cabecilla;
     return jefe ? this.vivos.filter((e) => e.tranquilo && e.grupo.position.distanceTo(jefe.grupo.position) < JUNTOS).map((e) => e.voz) : [];
+  }
+
+  /** Quiénes harían la pinza: el tirador no vale, ni el del escudo para ir por la espalda. */
+  private pareja(pedido?: Enemigo) {
+    const pueden = this.vivos.filter((e) => e.clase !== 'tirador');
+    const primero = (orden: readonly number[], entre: Enemigo[]) => [...entre].sort((a, b) => orden.indexOf(a.voz) - orden.indexOf(b.voz))[0];
+    const cebo = pedido && pueden.includes(pedido) ? pedido : primero(CEBOS, pueden);
+    const punal = primero(PUNALES, pueden.filter((e) => e !== cebo && e.clase !== 'escudo'));
+    return cebo && punal ? { cebo, punal } : undefined;
+  }
+
+  /** Si el jugador abusa de un golpe, el cabecilla lo dice, y desde entonces se lo saben. */
+  private aprender(dt: number) {
+    const { cabecilla, costumbres } = this;
+    if (!cabecilla?.vida || !cabecilla.sabe || this.oleada < SE_FIJA || !costumbres.claro) return void (this.pensando = 0);
+    this.pensando += dt;
+    if (!this.voces.tiene(cabecilla, 'aprende') && this.pensando < LO_PIENSA) return;
+    costumbres.aprender();
+    this.voces.decir(cabecilla, 'aprende', 0, true);
+    this.alAprender?.();
   }
 
   /** Quiénes quedan y qué hace cada uno. */
@@ -207,6 +246,7 @@ export class Mando {
     }
     if (!vivos.length) return;
     if (this.cabecilla?.vida === 0) this.perder(jugador);
+    this.aprender(dt);
     if (vivos.length === 1 && !this.dicho && this.enemigos.some((e) => e.vida === 0 && e.estado !== 'fuera')) {
       this.dicho = true;
       this.soltar();
@@ -334,13 +374,17 @@ export class Mando {
   }
 
   private soltar() {
-    this.tactica = undefined;
-    for (const e of this.enemigos) e.orden = undefined;
+    this.tactica = this.pinza = undefined;
+    for (const e of this.enemigos) {
+      e.orden = undefined;
+      e.distrae = false;
+    }
   }
 
   /** Cae el cabecilla: se asustan y se echan atrás. */
   private perder(jugador: Vector3) {
     this.soltar();
+    this.costumbres.olvidar(); // Era el que se fijaba.
     this.aparta = 0;
     this.cabecilla = undefined;
     this.desorden = DESORDEN;
@@ -407,6 +451,15 @@ export class Mando {
         for (const e of vivos) if (e.clase !== 'tirador') e.orden = { sitio: e.grupo.position };
       };
     }
+    // Sin que el cebo tenga qué decir no hay pista de que viene la pinza: no sería justo.
+    const pareja = this.pareja();
+    if (pareja && this.voces.tiene(pareja.cebo, 'distrae')) {
+      planes.pinza = () => {
+        this.pinza = { ...pareja, detras: false, visto: 0 };
+        pareja.cebo.distrae = true;
+        for (const e of vivos) if (e !== pareja.cebo && e.clase !== 'tirador') e.orden = { sitio: e.grupo.position, calla: e === pareja.punal };
+      };
+    }
     return planes;
   }
 
@@ -418,6 +471,8 @@ export class Mando {
     this.tactica = this.anterior = tactica;
     this.reloj = 0;
     for (const e of this.enemigos) e.avisado = false;
+    // La pinza no se canta: el que distrae le habla al jugador, y esa es la pista.
+    if (tactica === 'pinza') return this.voces.decir(this.pinza!.cebo, 'distrae', 0, true);
     this.voces.decir(this.cabecilla!, tactica, 0, true);
     this.voces.guion.contar(`el cabecilla ha mandado ${CUENTA[tactica]}`);
     const mandados = this.vivos.filter((e) => e.orden && e !== this.cabecilla);
@@ -428,6 +483,7 @@ export class Mando {
   private seguir(tactica: Tactica, jugador: Vector3, dt: number) {
     const antes = this.reloj;
     this.reloj += dt;
+    if (tactica === 'pinza') return this.cerrarPinza(jugador, dt);
     const mandados = this.vivos.filter((e) => e.orden);
     const colocados = mandados.length > 0 && mandados.every((e) => e.orden!.llegado);
     if (tactica === 'rodear') this.cercar(mandados, jugador);
@@ -456,6 +512,38 @@ export class Mando {
     if (antes < 0.8 || !this.cabecilla) return;
     this.voces.decir(this.cabecilla, 'ahora', 0, true);
     return mandados;
+  }
+
+  /** Uno da la vuelta por fuera, callado, mientras el otro entretiene al jugador de frente. Si el jugador lo ve venir, se acabó. */
+  private cerrarPinza(jugador: Vector3, dt: number) {
+    const { pinza } = this;
+    if (!pinza || !pinza.cebo.vida || !pinza.punal.vida || !pinza.punal.orden || !this.rival || this.reloj > TOPE.pinza) return void this.soltar();
+    const { cebo, punal } = pinza;
+    const giro = this.rival.grupo.rotation.y;
+    const rumbo = ({ grupo: { position: p } }: Enemigo) => Math.atan2(p.x - jugador.x, p.z - jugador.z);
+    const suyo = rumbo(punal) - giro;
+    const angulo = Math.atan2(Math.sin(suyo), Math.cos(suyo));
+    const [aparte, lado] = [Math.abs(angulo), angulo < 0 ? -1 : 1];
+    const lejos = Math.hypot(punal.grupo.position.x - jugador.x, punal.grupo.position.z - jugador.z);
+    pinza.detras ||= aparte > PINZA.detras;
+    pinza.visto = pinza.detras && aparte < PINZA.vista ? pinza.visto + dt : 0;
+    if (pinza.visto > PINZA.pilla) {
+      this.soltar();
+      punal.cortarse();
+      this.voces.decir(punal, 'pillado', 0, true);
+      this.voces.guion.contar(`el guerrero se ha girado a tiempo y ha pillado al ${CARACTERES[punal.voz]}, que le iba por la espalda`);
+      return;
+    }
+    const ya = this.reloj > PINZA.avisa;
+    if (ya && aparte > PINZA.detras && lejos < PINZA.ataca) {
+      this.soltar();
+      return [punal];
+    }
+    const paso = Math.min(0.8, Math.PI - aparte) * lado;
+    punal.orden = { sitio: this.alrededor(jugador, giro + angulo + paso, aparte < PINZA.detras ? PINZA.vuelta : ya ? 1.8 : PINZA.espera), calla: true };
+    // Los demás, con el que distrae, para que el jugador mire hacia allí.
+    const frente = rumbo(cebo);
+    this.vivos.filter((e) => e.orden && e !== punal).forEach((e, i) => (e.orden = { sitio: this.alrededor(jugador, frente + (i % 2 ? -0.7 : 0.7), PINZA.frente) }));
   }
 
   /** Se abren en círculo; el cabecilla, si no lleva orden, queda de frente. */

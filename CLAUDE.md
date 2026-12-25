@@ -51,8 +51,12 @@ está en jugador.ts y lo que se ve, en magia.ts. En táctil, cuatro botones en r
 Esquivar justo antes del corte da cámara lenta a los enemigos.
 Agacharse (botón Agachar, C o L1) detrás de algo hace que lo pierdan si no lo están viendo. sigilo.ts lleva lo que sabe cada enemigo (`sabe`, `ve`, `pista`): ve por delante,
 oye correr, tajos y magia, y avisa a los que tiene a menos de 10 m; perdido, va a donde lo vio y registra escondites (escondites.ts), repartidos si hay jefe. «!» lo descubre, «?» lo busca.
+Si lo ven meterse detrás de algo saben que está ahí (`donde`) mientras no se aparte 2,5 m: solo lo pierden si se esconde cuando no miran (lo pidió el 25-12-2026).
 El primer tajo a quien lleva 1 s sin saber de él pega el triple y se salta el escudo. Cada uno busca a su manera (OLFATOS, en caracteres.ts):
 el Mudo, callado, adivina por dónde andas; el Mecha la paga a golpes con las cajas y no oye; el Bocas no calla; el Risas finge que se va (`finge`) y se vuelve a mirar; el Primo tarda en verte y a veces se hace el loco (`disimula`, «…»).
+La pinza (mando.ts): el cebo te habla (`distrae`) y solo amaga mientras otro va callado a tu espalda; nadie la canta, esa voz es la pista, y si te giras a tiempo se corta (`pillado`).
+aprender.ts: desde la oleada 2, si repites un golpe el jefe lo dice (`aprende`) y lo esquivan (`esquivar`, en enemigo.ts) hasta que cambies o caiga él.
+Aprobado y sin hacer (25-12-2026): falsa retirada, proteger al jefe, ataque por la espalda con animación propia y que se asusten si caen sin verte. La piedra, no.
 Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
 al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada. El que lo descubre lo grita al momento (`visto`).
 Hablan sin parar (lo pidió el 25-12-2026): charlas (de dos o tres), pullas y lo que dicen al buscarte (`busca`) son el «palique» de guion.ts, que va aparte y

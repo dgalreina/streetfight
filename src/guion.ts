@@ -2,6 +2,7 @@
  * Lo que van a decir los enemigos, inventado sobre la marcha: se encarga unos segundos antes, y cada frase espera aquí, ya con voz,
  * a que llegue su momento. En desarrollo lo atiende servidor/local.ts.
  */
+import type { Aprendido } from './aprender';
 import { Archivo } from './archivo';
 import { BOCAS, OLFATOS, PRIMO, RISAS } from './caracteres';
 import { apuntar, type Cuenta } from './gasto';
@@ -10,7 +11,7 @@ import { apuntar, type Cuenta } from './gasto';
 export const MOMENTOS = [
   'visto', 'rodear', 'falla', 'ahora', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
   'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria',
-  'charla', 'pulla', 'busca', 'finge', 'disimula',
+  'charla', 'pulla', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende',
 ] as const;
 export type Momento = (typeof MOMENTOS)[number];
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
@@ -32,7 +33,7 @@ const POR_GRUPO = 6;
  * El palique: lo que hablan sin parar, de camino, peleando o buscando al jugador. Va por su cuenta, con la voz rápida, y siempre hay
  * de sobra: charlas para los que vienen y para los que vendrán, y pullas y comentarios sueltos.
  */
-const PALIQUE: readonly Momento[] = ['charla', 'pulla', 'busca', 'finge', 'disimula'];
+const PALIQUE: readonly Momento[] = ['charla', 'pulla', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende'];
 /** Lo que solo hace uno al buscar: que lo tenga pensado. */
 const TEATRO: readonly { quien: number; momento: Momento }[] = [{ quien: RISAS, momento: 'finge' }, { quien: PRIMO, momento: 'disimula' }];
 const QUIERE = { charlas: 3, luego: 2, pullas: 5, buscan: 5, porSi: 2 };
@@ -42,7 +43,7 @@ const VALE = 50;
 
 export interface Encargo {
   /** `quien` es el carácter: su número en voces/personalidades.json. */
-  pide: { quien: number; momento: Momento; /** Con quiénes, si es una charla. */ con?: number[] }[];
+  pide: { quien: number; momento: Momento; /** Con quiénes, si es una charla. */ con?: number[]; /** El que ya se sabe, si es para avisar de eso. */ golpe?: Aprendido }[];
   presentes: number[];
   /** Cómo va la pelea y lo último que ha pasado, en palabras. */
   situacion: string;
@@ -64,6 +65,7 @@ interface Dicha {
 export interface Ocurrencia extends Dicha {
   momento: Momento;
   con?: number[];
+  golpe?: Aprendido;
 }
 
 export interface Lista {
@@ -87,6 +89,11 @@ export interface Reparto {
   buscan: boolean;
   /** Vienen de camino, sin haber visto al jugador. */
   calma: boolean;
+  /** Los que harían una pinza. */
+  cebo?: number;
+  punal?: number;
+  /** El golpe que el jefe está a punto de aprenderse. */
+  aprende?: Aprendido;
 }
 
 const servidor = (): string => import.meta.env.VITE_FRASES ?? (import.meta.env.DEV ? '/api/frases' : '');
@@ -124,7 +131,7 @@ export class Guion {
   private readonly archivo = new Archivo();
   /** Lo que está encargado y aún no ha llegado. */
   private readonly pedidas = new Set<string>();
-  private paliques: { momento: Momento; quienes: number[]; lista: Lista; desde: number }[] = [];
+  private paliques: { momento: Momento; quienes: number[]; lista: Lista; desde: number; golpe?: Aprendido }[] = [];
   /** Encargos de palique en marcha. */
   private enMarcha: Encargo['pide'][] = [];
   /** Los que hay en pie. */
@@ -236,7 +243,7 @@ export class Guion {
   /** Repone el palique que falte: cada charla en un encargo, para que llegue cuanto antes. */
   private platicar(reparto: Reparto, situacion: () => string, dt: number) {
     const hora = performance.now();
-    this.paliques = this.paliques.filter((p) => p.momento !== 'pulla' || hora - p.desde < VALE * 1000);
+    this.paliques = this.paliques.filter((p) => (p.momento !== 'pulla' || hora - p.desde < VALE * 1000) && (p.momento !== 'aprende' || p.golpe === reparto.aprende));
     this.calla -= dt;
     if (this.calla > 0 || this.enMarcha.length >= A_LA_VEZ) return;
     const pide = this.palique(reparto);
@@ -253,14 +260,15 @@ export class Guion {
   }
 
   /** Lo siguiente que conviene encargar, contando lo que ya viene de camino. */
-  private palique({ jefe, demas, siguiente, acompana, juntos, calma, buscan }: Reparto): Encargo['pide'] {
-    const vienen = this.enMarcha.flat().map(({ quien, con = [], momento }) => ({ momento, quienes: [quien, ...con] }));
+  private palique({ jefe, demas, siguiente, acompana, juntos, calma, buscan, cebo, punal, aprende }: Reparto): Encargo['pide'] {
+    const vienen = this.enMarcha.flat().map(({ quien, con = [], momento, golpe }) => ({ momento, quienes: [quien, ...con], golpe }));
     const hay = [...this.paliques, ...vienen];
     const charlas = (estan: number[]) => hay.filter((p) => p.momento === 'charla' && p.quienes.every((q) => estan.includes(q))).length;
     const charla = (estan: number[]): Encargo['pide'] => {
       const [quien, ...otros] = barajar(estan);
       return [{ quien, momento: 'charla', con: otros.slice(0, otros.length > 1 && Math.random() < 0.4 ? 2 : 1) }];
     };
+    if (aprende && jefe !== undefined && !hay.some((p) => p.momento === 'aprende' && p.golpe === aprende)) return [{ quien: jefe, momento: 'aprende', golpe: aprende }];
     if (calma && juntos.length > 1 && charlas(juntos) < QUIERE.charlas) return charla(juntos);
     // De cada cosa, quienes menos tengan preparado.
     const todos = jefe === undefined ? demas : [jefe, ...demas];
@@ -273,8 +281,9 @@ export class Guion {
       return barajar(hablan).sort((a, b) => suyas(a) - suyas(b) - (momento === 'busca' ? 2 * (Number(a === BOCAS) - Number(b === BOCAS)) : 0)).slice(0, faltan).map((quien) => ({ quien, momento }));
     };
     const hablan = buscan ? sueltas('busca', QUIERE.buscan) : calma ? [] : sueltas('pulla', QUIERE.pullas);
-    const teatro = calma ? [] : TEATRO.filter((t) => todos.includes(t.quien) && !hay.some((p) => p.momento === t.momento));
-    if (teatro.length && !vienen.length) return [...teatro, ...hablan];
+    const papeles: Encargo['pide'] = [...TEATRO, ...(cebo === undefined || punal === undefined ? [] : [{ quien: cebo, momento: 'distrae' as const }, { quien: punal, momento: 'pillado' as const }])];
+    const teatro = calma ? [] : papeles.filter((t) => todos.includes(t.quien) && !hay.some((p) => p.momento === t.momento && p.quienes[0] === t.quien));
+    if (teatro.length) return [...teatro, ...hablan];
     if (hablan.length) return hablan;
     if (charlas([siguiente, acompana]) < QUIERE.luego) return charla([siguiente, acompana]);
     return calma ? [...sueltas('busca', QUIERE.porSi), ...sueltas('pulla', QUIERE.porSi)] : buscan ? [] : sueltas('busca', QUIERE.porSi);
@@ -364,7 +373,7 @@ export class Guion {
     if (PALIQUE.includes(momento)) {
       const quienes = [entrega.quien];
       for (let d = entrega.replica; d; d = d.replica) if (momento === 'charla' && !quienes.includes(d.quien)) quienes.push(d.quien);
-      this.paliques.push({ momento, quienes, lista, desde });
+      this.paliques.push({ momento, quienes, lista, desde, golpe: entrega.golpe });
     } else this.listas.set(claveDe(entrega.quien, momento, firmar(presentes)), lista);
     this.dichas.push([momento, texto], ...(replica ? [['respuesta', replica.texto] as [string, string]] : []));
     this.dichas.splice(0, Math.max(0, this.dichas.length - DICHO.guarda));

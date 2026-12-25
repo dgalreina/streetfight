@@ -1,10 +1,11 @@
-import type { Vector3 } from 'three/webgpu';
+import type { Object3D, Vector3 } from 'three/webgpu';
 import { recorrido, tramo } from './calle';
 import type { Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
 import { Mando } from './mando';
 import { Piques } from './piques';
 import { Sigilo, type Presa } from './sigilo';
+import type { Tajo } from './tajos';
 import { componer } from './tipos';
 import { Voces } from './voces';
 
@@ -24,6 +25,11 @@ const PACIENCIA = 4;
 const MEDIA_VUELTA = 6;
 /** Lo más cerca que pueden estar dos de ellos. */
 const HUECO = 0.75;
+
+/** A cuántos metros se fijan en los golpes del jugador. */
+const SE_VE = 8;
+/** Con un golpe ya aprendido: cuántas veces lo esquivan, desde qué distancia, con cuánta antelación y cuánto dura, de más, el quiebro. */
+const ESQUIVAN = { probable: 0.8, metros: 3.4, antes: 0.08, de_mas: 0.14, bola: 3.2, dura_bola: 0.5 };
 
 /** Cómo es cada oleada: cuántos vienen, cuántos atacan a la vez, y su vida, rapidez y fuerza. */
 function dificultad(oleada: number) {
@@ -59,6 +65,8 @@ export class Cuadrilla {
   alEmpezar?: (oleada: number) => void;
   alVencer?: () => void;
   private turnos: Turno[] = [];
+  /** El golpe que se ven venir, y los segundos que faltan para quitarse. */
+  private viene?: { tajo: Tajo; falta: number };
   private relevo = 1;
   private vuelta = 0;
   private vencida = false;
@@ -76,7 +84,7 @@ export class Cuadrilla {
     this.sigilo = new Sigilo(this.enemigos, bloques);
     this.sigilo.alEncontrar = () => this.mando.saludar();
     this.sigilo.alAlarmarse = () => this.voces.dejarCharla();
-    this.voces.buscar = (voz) => this.enemigos.find((e) => e.voz === voz && e.vida > 0 && !e.orden?.agacha);
+    this.voces.buscar = (voz) => this.enemigos.find((e) => e.voz === voz && e.vida > 0 && !e.orden?.agacha && !e.orden?.calla);
     this.mando.alEsquivarMucho = () => this.piques.ocurre('esquiva');
   }
 
@@ -95,6 +103,7 @@ export class Cuadrilla {
     if (this.presa && pelea) this.sigilo.actualizar(jugador, this.presa, this.mando.cabecilla, dt);
     const primeros = this.mando.actualizar(jugador, pelea, dt);
     if (primeros) this.aLaCarga(jugador, primeros);
+    if (this.mando.rival) this.quitarse(this.mando.rival.grupo, dt);
     this.acecho -= dt;
     this.buscarEspalda(jugador);
     this.repartir(jugador, dt);
@@ -121,6 +130,38 @@ export class Cuadrilla {
     this.acecho = ACECHO.cada;
     enemigo.apremiar(0.05);
     this.turnos = [...this.turnos.filter((t) => t.enemigo !== enemigo), { enemigo, ataques: enemigo.ataques, paciencia: PACIENCIA }];
+  }
+
+  /** El jugador empieza un tajo: si se lo saben, se preparan. */
+  verVenir(tajo: Tajo, jugador: Vector3) {
+    // Lo que haga donde nadie lo ve no se lo aprenden.
+    if (!this.enemigos.some((e) => e.vida > 0 && e.sabe && e.grupo.position.distanceTo(jugador) < SE_VE)) return;
+    this.mando.costumbres.anotar(tajo.nombre);
+    if (tajo.nombre === this.mando.costumbres.sabido) this.viene = { tajo, falta: Math.max(0, tajo.activo[0] - ESQUIVAN.antes) };
+  }
+
+  /** Y si es una bola de fuego. */
+  verFuego(bolas: readonly { sitio: Vector3; vida: number }[], jugador: Vector3) {
+    if (this.mando.costumbres.sabido !== 'fuego') return;
+    for (const b of bolas) {
+      if (b.vida === 0) continue;
+      for (const e of this.enemigos) {
+        if (e.golpeable && b.sitio.distanceTo(e.grupo.position) < ESQUIVAN.bola && Math.random() < 0.5) e.esquivar(jugador, ESQUIVAN.dura_bola);
+      }
+    }
+  }
+
+  private quitarse({ position: p, rotation }: Object3D, dt: number) {
+    const { viene } = this;
+    if (!viene || (viene.falta -= dt) > 0) return;
+    this.viene = undefined;
+    const { activo, busca, gira } = viene.tajo;
+    for (const e of this.enemigos) {
+      const [dx, dz] = [e.grupo.position.x - p.x, e.grupo.position.z - p.z];
+      const lejos = Math.hypot(dx, dz);
+      const delante = gira !== undefined || lejos < 0.3 || (dx * Math.sin(rotation.y) + dz * Math.cos(rotation.y)) / lejos > 0.2;
+      if (e.vida > 0 && delante && lejos < Math.max(busca ?? 0, ESQUIVAN.metros) && Math.random() < ESQUIVAN.probable) e.esquivar(p, activo[1] - activo[0] + ESQUIVAN.de_mas);
+    }
   }
 
   /** Por dónde tiene que ir el traidor para ponerse detrás del jugador. */
@@ -208,6 +249,7 @@ export class Cuadrilla {
     const { cuantos, vida, ritmo, fuerza } = dificultad(this.oleada);
     const clases = componer(this.oleada, cuantos);
     this.turnos = [];
+    this.viene = undefined;
     this.relevo = 0.8;
     this.vuelta = 0;
     this.vencida = false;

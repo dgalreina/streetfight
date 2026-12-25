@@ -2,5 +2,6 @@
   "rodear": ["¡Rodeadlo! ¡Que no tenga salida!", "¡Vosotros, por los lados! ¡Yo voy de frente!", "¡Abríos! ¡Cogedlo por detrás!"],
   "emboscada": ["¡Escondeos! ¡Y esperad a que se acerque!", "¡Detrás de los muros! ¡Y ni un ruido!", "¡Tú, entretenlo! ¡Los demás, a cubierto!"],
   "altura": ["¡Tú, arriba! ¡Dispárale desde ahí!", "¡Sube a lo alto, que yo lo distraigo!"],
+  "pinza": ["¡Entretenlo tú! ¡Yo voy por detrás!"],
   "muro": ["¡El del escudo, delante! ¡Los demás, detrás de él!", "¡Todos detrás del escudo!"]
 }

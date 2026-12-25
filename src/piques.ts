@@ -118,7 +118,7 @@ export class Piques {
     if (!this.pelea) return false;
     // Los escondidos no se delatan.
     // Ni los que le han perdido la pista se meten con quien no ven.
-    const pueden = this.enemigos.filter((e) => e.vida > 0 && (suceso === 'busca' ? !e.sabe && e.despierto && !e.disimula && !OLFATOS[e.voz].callado : e.sabe) && !e.orden?.agacha && (suceso === 'busca' || this.lejos(e) < CERCA) && this.voces.tiene(e, suceso));
+    const pueden = this.enemigos.filter((e) => e.vida > 0 && (suceso === 'busca' ? !e.sabe && e.despierto && !e.disimula && !OLFATOS[e.voz].callado : e.sabe) && !e.orden?.agacha && !e.orden?.calla && (suceso === 'busca' || this.lejos(e) < CERCA) && this.voces.tiene(e, suceso));
     if (quien && !pueden.includes(quien)) return false;
     // Le suele tocar al más cercano, y no dos veces seguidas al mismo.
     const nota = (e: Enemigo) => this.lejos(e) + Math.random() * 6 + (e === this.ultimo ? 8 : 0) + (e.voz === MUDO && suceso === 'pulla' ? CALLADO : 0) - (e.voz === BOCAS && suceso === 'busca' ? CALLADO : 0) - (e.voz === RISAS && DE_RISA.includes(suceso) ? 7 : 0);

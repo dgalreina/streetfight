@@ -7,6 +7,10 @@ export const [RISAS, BOCAS, MUDO, MECHA, PRIMO] = [0, 1, 2, 3, 4];
 /** Solo estos dos mandan o llevan el escudo. */
 export const JEFES: readonly number[] = [MUDO, MECHA];
 
+/** En la pinza, quién distrae y quién va por la espalda: los primeros que haya. */
+export const CEBOS: readonly number[] = [RISAS, BOCAS, MECHA, PRIMO, MUDO];
+export const PUNALES: readonly number[] = [PRIMO, MUDO, BOCAS, MECHA, RISAS];
+
 /** Lo que cambia respecto a lo normal de su tipo (tipos.ts). Los números sin unidad multiplican. */
 export interface Modo {
   fuerza: number;

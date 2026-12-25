@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import personalidades from '../voces/personalidades.json' with { type: 'json' };
+import { GOLPES, type Aprendido } from '../src/aprender.ts';
 import { DE_GRUPO, MOMENTOS, type Encargo, type Momento, type Ocurrencia } from '../src/guion.ts';
 import { PeticionMala } from './mando.ts';
 import { hablar, sitio, type Claves, type Papel } from './voz.ts';
@@ -75,6 +76,9 @@ const CUANDO: Record<Momento, string> = {
   busca: 'han PERDIDO de vista al guerrero, que se ha escondido, y lo buscan entre muros y cajas: habla mientras mira, a sus compañeros o al escondido para que salga. No sabe dónde está',
   finge: 'busca al guerrero, que está escondido, y hace TEATRO: anuncia en voz alta que se rinde y se marcha, para que se confíe y salga. Es mentira, y se le nota lo buen actor que se cree',
   disimula: 'acaba de VER al guerrero escondido, le da miedo y se hace el loco: dice en voz alta a los suyos que por ahí no hay nadie, con una excusa concreta y rebuscada, distinta cada vez (un ruido, un animal, un cálculo, algo que le duele, algo que se ha dejado), y se le nota demasiado. No dice que lo ha visto, ni «nadie, nadie». Si alguien le contesta, como mucho sospecha: no sabe nada',
+  distrae: 'DISTRAE al guerrero, cara a cara: le habla a él para que lo mire y no se fije en nada más (un reto, una pregunta, un farol, un cumplido envenenado). Es una trampa: no se le escapa, no menciona a ningún compañero ni a nadie más, y no describe cómo va vestido',
+  pillado: 'iba en silencio hacia la espalda del guerrero para atacarlo, y el guerrero se ha girado y lo ha PILLADO: se le escapa algo, cortado o con descaro (de 1 a 5 palabras)',
+  aprende: 'manda y se ha dado cuenta de que el guerrero ABUSA de un golpe',
   pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado',
 };
 
@@ -167,7 +171,7 @@ function leer(datos: unknown): Encargo {
   const pide = d.pide.slice(0, PEDIDAS).map((p: any) => {
     const quien = entero(p?.quien, personalidades.length - 1);
     if (quien === undefined || !MOMENTOS.includes(p.momento)) throw new PeticionMala('Encargo desconocido');
-    if (p.momento !== 'charla') return { quien, momento: p.momento as Momento };
+    if (p.momento !== 'charla') return { quien, momento: p.momento as Momento, ...(typeof p.golpe === 'string' && Object.hasOwn(GOLPES, p.golpe) && { golpe: p.golpe as Aprendido }) };
     const con = (Array.isArray(p.con) ? p.con : []).slice(0, 2).filter((c: unknown): c is number => entero(c, personalidades.length - 1) !== undefined && c !== quien);
     if (!con.length) throw new PeticionMala('Charla sin pareja');
     return { quien, momento: 'charla' as Momento, con };
@@ -219,7 +223,7 @@ const contar = (encargo: Encargo) => {
     `Presentes (${presentes.length}): ${presentes.map((p) => personalidades[p].nombre).join(', ')}. Pueden contestar: ${contestan(encargo).map((p) => `${p} (${personalidades[p].nombre})`).join(', ') || 'nadie'}.`,
     dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
     'Escribe una frase para cada encargo, sin saltarte ninguno y sin pasar de 50 letras (unas ocho palabras), salvo en las charlas, que van en charlas y no en frases:',
-    ...pide.map(({ quien, momento, con }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento]}.${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
+    ...pide.map(({ quien, momento, con, golpe }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento]}${golpe ? `: ${GOLPES[golpe]}. ${presentes.length > 1 ? 'Avisa a los suyos de cuál es, para que se aparten cuando lo repita' : 'Lo dice en voz alta, y que ya no le pilla'}. Tiene que entenderse qué golpe es` : ''}.${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
   ].join('\n');
 };
 
@@ -299,7 +303,8 @@ export async function* inventar(datos: unknown, claves: Claves, corte: AbortSign
     const larga = reir(linea(f.respuesta, LARGO * 2));
     // Cortada a media palabra, no.
     const contesta = larga.length <= LARGO ? larga : '';
-    const hay = contesta && f.responde !== pedida.quien && !seNombra(f.responde, contesta) && contestanAqui.includes(f.responde);
+    // Al que distrae no le contesta nadie: descubrirían la trampa.
+    const hay = contesta && pedida.momento !== 'distrae' && f.responde !== pedida.quien && !seNombra(f.responde, contesta) && contestanAqui.includes(f.responde);
     return [
       {
         pedida,

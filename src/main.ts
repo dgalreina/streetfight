@@ -84,6 +84,8 @@ for (const e of enemigos) {
     sonido.porrazo(cerca);
   };
 }
+combate.alAtacar = (tajo) => cuadrilla.verVenir(tajo, jugador.grupo.position);
+cuadrilla.mando.alAprender = () => marcador.anunciar('¡Ya se saben ese golpe!', 'Cambia, o acaba con el jefe', 1600);
 combate.alTocar = (quien) => sigilo.sentir(quien, jugador.grupo.position);
 combate.alSorprender = () => {
   marcador.anunciar('¡Por sorpresa!', '', 900);
@@ -111,6 +113,7 @@ jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
   sigilo.sonar(jugador.grupo.position, RUIDO.magia);
   sonido.fuegoSale(carga);
   cuadrilla.mando.anotar('fuego');
+  cuadrilla.mando.costumbres.anotar('fuego');
 };
 jugador.alCargar = (lleno) => {
   sonido.fuegoCarga(lleno);
@@ -179,6 +182,7 @@ renderer.setAnimationLoop(() => {
   jugador.vibrar(dt);
   cuadrilla.vibrar(dt);
   combate.actualizar(paso, pasoEnemigos);
+  cuadrilla.verFuego(fuego.bolas, jugador.grupo.position);
   fuego.avanzar(paso);
   disparos.actualizar(pasoEnemigos, paso, dt);
   seguir(jugador.grupo.position);

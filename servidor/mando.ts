@@ -16,6 +16,7 @@ const TACTICAS: Record<Tactica, string> = {
   rodear: 'los demás se abren en círculo y atacan a la vez a tu señal. Buena si se queda quieto o encadena golpes sobre uno; peor si se escapa con magia.',
   emboscada: 'uno lo entretiene y el resto se esconde agachado detrás de muretes y cajas, y le salen a tu señal o cuando se acerca. Los más heridos descansan. Buena si vais perdiendo o si persigue mucho.',
   altura: 'el tirador se sube a un alto y dispara desde allí mientras los demás pelean. Buena si el jugador no usa magia ni fuego para alcanzarlo.',
+  pinza: 'uno lo entretiene de frente, hablándole y amagando, mientras otro da la vuelta en silencio y le ataca por la espalda. Buena si sois pocos o si se fija mucho en uno; peor si no para quieto.',
   muro: 'el del escudo va delante y los demás detrás, y al llegar salen por los lados. Buena si lanza fuego o ataca siempre de frente.',
 };
 const CLASES = { soldado: 'soldado', escudo: 'soldado con escudo', rapido: 'espadachín rápido y frágil', tirador: 'tirador' };
