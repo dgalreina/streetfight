@@ -1,4 +1,4 @@
-/** Haiku hace de cabecilla: se le cuenta la pelea y decide la táctica. Solo en el ordenador (lo atiende servidor/local.ts). */
+/** Haiku hace de cabecilla: se le cuenta la pelea y decide la táctica. En desarrollo lo atiende servidor/local.ts; en la web, servidor/lambda.ts. */
 import type { Tactica } from './mando';
 import type { Clase } from './tipos';
 
@@ -29,17 +29,24 @@ export interface Consejo {
   prisa: boolean;
 }
 
+/** Quién atiende. El de la web publicada está en .env.production. */
+const servidor = (): string => import.meta.env.VITE_MANDO ?? (import.meta.env.DEV ? '/api/mando' : '');
+
 /** Segundos que se espera a que conteste, y los que se deja en paz tras varios fallos seguidos. */
 const ESPERA = 3.5;
 const FALLOS = 3;
 const PAUSA = 60;
 
 export class Consejero {
-  /** Solo en desarrollo: la web publicada no tiene quien le conteste. */
-  private activo = import.meta.env.DEV;
+  private activo = servidor() !== '';
   private pedido?: { hora: number; consejo?: Consejo; acabado: boolean };
   private fallos = 0;
   private hasta = 0;
+
+  constructor() {
+    // Lo despierta ya, para que la primera respuesta no tarde más que las otras.
+    if (this.activo) fetch(servidor()).catch(() => {});
+  }
 
   /** Hay que pedirle ya la próxima orden. */
   get libre() {
@@ -48,7 +55,7 @@ export class Consejero {
 
   pedir(parte: Parte) {
     const pedido: NonNullable<Consejero['pedido']> = (this.pedido = { hora: performance.now(), acabado: false });
-    void fetch('/api/mando', {
+    void fetch(servidor(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(parte),

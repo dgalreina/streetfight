@@ -5,3 +5,6 @@ dist/
 *.blend
 *.blend1
 __pycache__/
+
+infra/node_modules/
+infra/cdk.out/

@@ -18,9 +18,11 @@ mando.ts es el cabecilla (cresta roja): elige táctica (rodear, emboscada tras l
 muro tras el escudo), manda a cada uno a su sitio con `orden` y da la señal; si cae, 5 s de desorden y otro toma el mando.
 Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con una voz por enemigo. Las frases
 están en voces/frases.json y se graban con voces/grabar.mjs en public/voces (gasta en Google: pedir permiso antes).
-En el ordenador (npm run dev o movil) el cabecilla es Haiku: consejo.ts le cuenta la pelea unos segundos antes de cada orden;
-servidor/mando.ts le pregunta y servidor/local.ts lo engancha a vite, con tope de peticiones y el gasto en la consola. Clave en
-.env (ANTHROPIC_API_KEY), nunca en la web. Si falta, falla o tarda, y siempre en la web publicada, mando.ts decide al azar.
+El cabecilla es Haiku: consejo.ts le cuenta la pelea unos segundos antes de cada orden y servidor/mando.ts le pregunta. En
+desarrollo lo sirve servidor/local.ts, con la clave de .env y el gasto en la consola; en la web, servidor/lambda.ts (Lambda
+`StreetfightStack`, en eu-west-1, montada en infra/; lee la clave de trainer en SSM; su dirección está en .env.production).
+Tras cambiar servidor/mando.ts o voces/frases.json hay que volver a desplegar, con permiso: cd infra && npm ci && npx cdk deploy
+En la web no hay tope de gasto: el usuario prefirió no ponerlo por ahora (25-12-2026). Si Haiku falla o tarda, mando.ts decide al azar.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
 turnos para atacar; tipos.ts, los tipos de enemigo (soldado, escudo, rápido y tirador) y en qué oleada sale cada uno;
 disparos.ts, lo que lanza el tirador, que se devuelve de un tajo; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o el

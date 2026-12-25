@@ -1,5 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk';
 import type { Plugin } from 'vite';
+import { codigo } from './fallo.ts';
 import { decidir, PeticionMala } from './mando.ts';
 
 const LETRAS_MAXIMAS = 5000;
@@ -21,6 +21,7 @@ export function mandoLocal(clave: string): Plugin {
         const corte = new AbortController();
         respuesta.on('close', () => corte.abort());
         try {
+          if (peticion.method === 'GET') return void respuesta.end();
           if (peticion.method !== 'POST' || !peticion.headers['content-type']?.startsWith('application/json')) throw new PeticionMala('Se espera JSON');
           let cuerpo = '';
           for await (const trozo of peticion) {
@@ -40,10 +41,8 @@ export function mandoLocal(clave: string): Plugin {
           respuesta.end(JSON.stringify(consejo));
         } catch (error) {
           if (corte.signal.aborted) return;
-          // Sin clave, o con una que no vale o sin saldo, insistir no sirve.
-          const inutil = error instanceof Anthropic.APIError ? [400, 401, 403].includes(error.status as number) : error instanceof Anthropic.AnthropicError;
           logger.error(`Haiku: ${error instanceof Error ? error.message : error}`);
-          respuesta.statusCode = error instanceof PeticionMala || error instanceof SyntaxError ? 400 : inutil ? 503 : 502;
+          respuesta.statusCode = codigo(error);
           respuesta.end();
         }
       });
