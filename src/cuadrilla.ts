@@ -3,6 +3,7 @@ import { recorrido, seVen, sitioCerca, tramo } from './calle';
 import { dentroDeBloque, type Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
 import { Mando } from './mando';
+import { Piques } from './piques';
 import { componer } from './tipos';
 import { Voces } from './voces';
 
@@ -48,6 +49,7 @@ export class Cuadrilla {
   readonly enemigos: readonly Enemigo[];
   readonly voces = new Voces();
   readonly mando: Mando;
+  readonly piques: Piques;
   oleada = 1;
   /** Empieza una oleada; y ha caído el último de la anterior. */
   alEmpezar?: (oleada: number) => void;
@@ -65,6 +67,9 @@ export class Cuadrilla {
     this.enemigos = Array.from({ length: CUANTOS }, () => new Enemigo(bloques));
     for (const e of this.enemigos) e.retirar();
     this.mando = new Mando(this.enemigos, bloques, this.voces);
+    this.piques = new Piques(this.enemigos, this.mando, this.voces);
+    this.voces.buscar = (voz) => this.enemigos.find((e) => e.voz === voz && e.vida > 0 && !e.orden?.agacha);
+    this.mando.alEsquivarMucho = () => this.piques.ocurre('esquiva');
   }
 
   /** Desde la primera oleada. */

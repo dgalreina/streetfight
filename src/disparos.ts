@@ -30,7 +30,7 @@ interface Disparo {
 
 /** Lo que lanzan los tiradores. Se esquiva, se tapa con una esquina o se devuelve de un tajo. */
 export class Disparos {
-  alDar?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, fuerza: number) => void;
+  alDar?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, fuerza: number, dueno?: Enemigo) => void;
   alDevolver?: (sitio: THREE.Vector3) => void;
   /** Uno devuelto le da a un enemigo. */
   alVolver?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, tocado: Enemigo) => void;
@@ -107,7 +107,7 @@ export class Disparos {
         if (tocado) this.alVolver?.(d.sitio, d.rumbo, tocado);
         if (tocado) this.apagar(d);
       } else if (jugador.golpeable && this.toca(d, jugador.grupo.position)) {
-        this.alDar?.(d.sitio, d.rumbo, d.fuerza);
+        this.alDar?.(d.sitio, d.rumbo, d.fuerza, d.dueno);
         this.apagar(d);
       }
       if (d.vida > 0 && (d.sitio.y < 0.1 || tocaPared(d.sitio, 0.1) || dentroDeBloque(this.bloques, d.sitio))) this.apagar(d);

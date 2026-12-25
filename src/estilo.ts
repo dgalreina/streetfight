@@ -14,6 +14,8 @@ const CAIDA = [16, 95];
 const CALMA = 0.9;
 /** Cuántos movimientos recuerda: repetirlos vale cada vez menos. */
 const MEMORIA = 8;
+/** Veces que ha salido ya, de esas, para que canse. */
+const CANSA = 4;
 
 /** Puntuación por estilo: premia variar los movimientos y que no te den. */
 export class Estilo {
@@ -25,6 +27,8 @@ export class Estilo {
   mejor = 0;
   /** Avisa al subir de nota. */
   alSubir?: (nota: number) => void;
+  /** Avisa de que ya cansa: el mismo movimiento una y otra vez. */
+  alRepetir?: () => void;
   private readonly ultimos: string[] = [];
   private calma = 0;
 
@@ -44,6 +48,7 @@ export class Estilo {
   golpe(nombre: string, dano: number, nuevo: boolean) {
     const repetido = this.ultimos.filter((n) => n === nombre).length;
     if (nuevo) {
+      if (repetido >= CANSA) this.alRepetir?.();
       this.ultimos.push(nombre);
       if (this.ultimos.length > MEMORIA) this.ultimos.shift();
     }

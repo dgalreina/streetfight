@@ -8,3 +8,6 @@ __pycache__/
 
 infra/node_modules/
 infra/cdk.out/
+
+# Tomas de las voces, una a una: con ellas se montan los MP3 de public/voces
+voces/tomas/

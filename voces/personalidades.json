@@ -1,0 +1,93 @@
+[
+  {
+    "nombre": "burlon",
+    "voz": "Puck",
+    "tono": 1.05,
+    "estilo": "Burlón y chulo, se ríe en la cara del rival",
+    "como": "Guasón y chulo. Se ríe del guerrero con comparaciones absurdas y falsa amabilidad. Nunca se enfada del todo: cuando pierde, bromea con la boca pequeña.",
+    "ejemplos": ["<laugh> ¡Otra vez, otra vez!", "¡Gracias, que tenía frío!", "¡Cambia de disco, hombre!", "¿Has venido a pelear o a hacer gimnasia?", "¡Au! ¡Vale, esa te la guardo!", "Ya no me hace tanta gracia, ¿eh?", "Mi abuela pega más fuerte. Y lleva bastón.", "¡Ya habló el gracioso! Ah, no, que soy yo.", "¡Abríos! ¡Una sorpresita por detrás!", "Mira que le dije que se agachara..."],
+    "grabadas": {
+      "ahora": ["¡Sorpresa!"],
+      "fuego": ["¡Ojo, que trae fuegos artificiales! ¡Apartaos!"],
+      "orden": ["¡Ya sabéis el baile! ¡A vuestros puestos!"],
+      "voy": ["¡Marchando!"],
+      "duele": ["¡Ay! ¡En la cara no!", "¡Eh, eh, que era broma!"],
+      "falla": ["<laugh> ¿Le dabas al aire, o qué?"],
+      "acierta": ["¿Te ayudo a levantarte, campeón?"],
+      "fallafuego": ["Uy... casi. Casi me despeinas."]
+    }
+  },
+  {
+    "nombre": "malhablado",
+    "voz": "Algenib",
+    "tono": 0.92,
+    "estilo": "Matón malhablado de voz ronca, grita con mala leche",
+    "como": "Macarra que suelta tacos en casi cada frase (joder, coño, hostia, cabrón, gilipollas, me cago en todo). Insulta al guerrero y también a los suyos.",
+    "ejemplos": ["¡Aquí, imbécil, que estoy aquí!", "¡Con esa mierda ni me caliento las manos!", "¡Otra vez igual, el muy cansino!", "¡Deja de rodar, cagado!", "¡Te vas a enterar, desgraciado!", "¡Vaya panda de inútiles, me cago en la leche!", "¡Te voy a meter la espada por donde te quepa!", "¡Con dos cojones! ¡Así se habla!", "¡Abríos! ¡Dadle por detrás, hostia!", "¡Eso lo pagas, hijo de puta!"],
+    "grabadas": {
+      "ahora": ["¡Ahora, joder, ahora!"],
+      "fuego": ["¡Hostia, fuego! ¡Quitaos de ahí!"],
+      "orden": ["¡Moved el culo, joder! ¡A vuestros sitios!"],
+      "voy": ["¡Que ya voy, coño!"],
+      "duele": ["¡Me cago en todo! ¡Otra vez este cabrón!", "¡Ah, joder, cómo duele!"],
+      "falla": ["¡Pero dónde apuntas, gilipollas!"],
+      "acierta": ["¡Chúpate esa, cabrón!"],
+      "pierden": ["¡Joder, que nos está reventando!"]
+    }
+  },
+  {
+    "nombre": "serio",
+    "voz": "Charon",
+    "tono": 0.88,
+    "estilo": "Frío, grave y amenazante, habla bajo y seguro de sí mismo",
+    "como": "Profesional frío. Frases de muy pocas palabras, sin gritar ni bromear. Analiza al guerrero y amenaza con calma. No soporta la cháchara de los demás.",
+    "ejemplos": ["Demasiado lejos.", "Apunta mejor. Si puedes.", "Siempre el mismo golpe. Aprende.", "Te cansarás antes que yo.", "Lo pagarás.", "Lo he subestimado.", "Elige bien tu próximo paso.", "Silencio. Concentraos.", "Abríos. Y buscadle la espalda.", "Era débil."],
+    "grabadas": {
+      "ahora": ["Ahora."],
+      "fuego": ["Fuego. Separaos."],
+      "orden": ["Como lo hemos ensayado. A vuestros puestos."],
+      "voy": ["Entendido."],
+      "duele": ["Buen golpe. El último.", "No es nada."],
+      "falla": ["Has fallado. Yo no fallaré."],
+      "acierta": ["Uno."],
+      "combo": ["Eres bueno. Pero no lo suficiente."],
+      "animado": ["Está cansado. Acabemos con esto."]
+    }
+  },
+  {
+    "nombre": "cabreado",
+    "voz": "Fenrir",
+    "tono": 0.96,
+    "estilo": "Furioso, pierde los nervios, grita a pleno pulmón y sin aliento",
+    "como": "Se enfada por todo y repite palabras cuando grita. Echa la bronca al guerrero, a sus compañeros y hasta al suelo.",
+    "ejemplos": ["¡Apunta, hombre, apunta!", "¡Ni con fuego me paras!", "¡Haz otra cosa! ¡Otra cosa!", "¡Que te estés quieto!", "¡Me las vas a pagar todas juntas!", "¡Esto es una vergüenza! ¡Una vergüenza!", "¡Ven aquí y dímelo a la cara!", "¡No es momento de bromas!", "¡Abríos! ¡Por detrás! ¡Por detrás he dicho!", "¡Ese era mi amigo!"],
+    "grabadas": {
+      "ahora": ["¡Ahora! ¡Ahora! ¡Ahora!"],
+      "fuego": ["¡Fuego! ¡Fuera de ahí! ¡Fuera!"],
+      "orden": ["¡Moveos! ¡A vuestros puestos! ¡Ya!"],
+      "voy": ["¡Ya voy, ya voy!"],
+      "duele": ["¡Aaah! ¡Ahora sí que me has cabreado!", "¡No me toques!"],
+      "falla": ["¡Ni me has tocado! ¡Ni me has tocado!"],
+      "acierta": ["¡Así! ¡Así se pega!"],
+      "esquiva": ["¡Deja de dar saltitos y pelea!"]
+    }
+  },
+  {
+    "nombre": "cobarde",
+    "voz": "Sadachbia",
+    "tono": 1.1,
+    "estilo": "Cobarde y nervioso, le tiembla la voz, habla atropellado",
+    "como": "Muerto de miedo. Titubea, busca excusas, empuja a los demás delante y se crece solo un instante cuando algo le sale bien.",
+    "ejemplos": ["¡Ja! Has... has fallado.", "¡Este hombre está loco!", "¿Otra vez eso? ¡Que duele!", "¿A dónde va? ¡Que no venga hacia aquí!", "¡Pero qué te he hecho yo!", "¡Yo solo venía a mirar!", "¡Tengo... tengo una espada! ¡Y sé usarla! Casi.", "¡Eso! Lo que ha dicho él.", "¡Abríos! ¡Por detrás, que no nos vea!", "¡Ay, pobre! ¡Me debía dinero!"],
+    "grabadas": {
+      "ahora": ["¡Ahora! ¡Creo!"],
+      "fuego": ["¡Fuego, fuego! ¡Corred!"],
+      "orden": ["¡Haced algo! ¡Cada uno a su sitio!"],
+      "voy": ["¿Yo? Vale... ya voy."],
+      "duele": ["¡Ay, ay, ay! ¡Me rindo! ¡Que no, que era broma!", "¡Mi brazo! ¡Mi brazo bueno!"],
+      "falla": ["¡Uf! ¡Por los pelos!"],
+      "acierta": ["¡Toma! ¿Lo habéis visto? ¡Le he dado yo!"],
+      "pulla": ["¡A mí no, a mí no! ¡Al del escudo!"]
+    }
+  }
+]

@@ -4,7 +4,8 @@ import { alturaCalle, seVen, tocaPared } from './calle';
 import { alturaSuelo, dentroDeBloque, distanciaLibre, type Bloque } from './colisiones';
 import { Consejero, type Consejo, type Hecho, type Parte } from './consejo';
 import type { Enemigo } from './enemigo';
-import { VOCES, type Voces } from './voces';
+import type { Reparto } from './guion';
+import { CARACTERES, type Voces } from './voces';
 
 export type Tactica = 'rodear' | 'emboscada' | 'altura' | 'muro';
 
@@ -43,10 +44,12 @@ const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
 /** Cuánto antes de tener que dar la orden se le pregunta a Haiku, y cuántas se le recuerdan. */
 const ANTELACION = 2.5;
 const RECUERDA = 6;
+const CUENTA: Record<Tactica, string> = { rodear: 'rodear al guerrero', emboscada: 'esconderse para una emboscada', altura: 'al tirador subirse a un alto', muro: 'avanzar detrás del escudo' };
 const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3 };
 
 type Planes = Partial<Record<Tactica, (cebo?: number) => void>>;
 
+const barajar = <T>(cosas: readonly T[]) => cosas.map((c) => [Math.random(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 const alAzar = <T>(cosas: readonly T[]) => cosas[Math.floor(Math.random() * cosas.length)];
 
 export class Mando {
@@ -66,11 +69,17 @@ export class Mando {
   /** El jugador, para contarle a Haiku cómo pelea y cómo va. */
   rival?: { readonly vida: number; readonly vidaMaxima: number; readonly estado: string };
   private oleada = 1;
+  /** Con cuántos empezó la oleada. */
+  private vinieron = 1;
+  /** El carácter de quien mandará en la próxima oleada. */
+  private siguiente = Math.floor(Math.random() * CARACTERES.length);
   private hechos: Parte['hechos'] = {};
   private pasadas: Parte['pasadas'] = [];
   /** La última orden y la vida que tenía cada bando al darla. */
   private balance?: { tactica: Tactica; rival: number; nuestra: number };
   private esquivaba = false;
+  /** Cuándo han sido las últimas. */
+  private volteretas: number[] = [];
   private subido = false;
   /** Lo que se ha acercado el muro de escudos. */
   private muro = 0;
@@ -85,27 +94,49 @@ export class Mando {
     return this.enemigos.filter((e) => e.vida > 0);
   }
 
-  /** Empieza una oleada: elige quién manda y reparte las voces. */
+  /** Empieza una oleada: elige quién manda y reparte los caracteres, sin que haya dos iguales. */
   empezar(oleada: number) {
     this.voces.callar();
     this.consejero.olvidar();
     this.balance = undefined;
     this.oleada = oleada;
-    this.enemigos.forEach((e, i) => {
-      e.voz = (i + oleada - 1) % VOCES;
-      e.orden = undefined;
-    });
+    this.vinieron = this.vivos.length;
+    for (const e of this.enemigos) e.orden = undefined;
     this.tactica = undefined;
     this.desorden = this.aparta = this.sinAvisar = 0;
     this.dicho = this.celebrado = false;
     this.falta = PRIMERA;
     this.nombrar();
+    // Al que manda le toca el carácter que ya se sabía, para que traiga pensado qué decir; a los demás, al azar.
+    const voces = barajar([...CARACTERES.keys()].filter((voz) => voz !== this.siguiente));
+    for (const e of this.enemigos) e.voz = e === this.cabecilla ? this.siguiente : voces.pop()!;
+    this.siguiente = alAzar([...CARACTERES.keys()].filter((voz) => voz !== this.siguiente));
     this.cabecilla?.ascender();
+    if (oleada > 1) this.voces.guion.contar(`el guerrero ha acabado con toda la oleada ${oleada - 1} y llegan refuerzos`);
     if (this.cabecilla) this.voces.decir(this.cabecilla, 'empieza', 0.7);
   }
 
+  /** Quiénes hablan ahora, para tenerles frases preparadas. Los demás van por orden: el primero es quien heredaría el mando. */
+  get reparto(): Reparto {
+    const { cabecilla } = this;
+    const demas = this.porRango.filter((e) => e !== cabecilla).map((e) => e.voz);
+    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, demas, siguiente: this.siguiente };
+  }
+
+  /** Cómo va la pelea, en palabras. */
+  get situacion() {
+    const { suya, nuestra } = this.fuerzas;
+    const nivel = (v: number) => (v > 75 ? 'casi toda la' : v > 45 ? 'más o menos la mitad de la' : v > 20 ? 'poca' : 'poquísima');
+    const mandan = this.cabecilla?.vida ? `El cabecilla es el ${CARACTERES[this.cabecilla.voz]}.` : 'No tienen cabecilla ahora mismo.';
+    return `Oleada ${this.oleada}. Al guerrero le queda ${nivel(suya)} vida; a la banda, ${nivel(nuestra)} vida. Quedan ${this.vivos.length} de ${this.vinieron} en pie. ${mandan}`;
+  }
+
+  private get porRango() {
+    return this.vivos.sort((a, b) => MANDAN[a.clase] - MANDAN[b.clase]);
+  }
+
   private nombrar() {
-    this.cabecilla = this.vivos.sort((a, b) => MANDAN[a.clase] - MANDAN[b.clase])[0];
+    [this.cabecilla] = this.porRango;
     for (const e of this.enemigos) e.manda = e === this.cabecilla;
   }
 
@@ -116,7 +147,7 @@ export class Mando {
     this.fijarse(jugador);
     const { vivos } = this;
     if (!pelea) {
-      if (!this.celebrado && vivos.length) this.voces.decir(alAzar(vivos), 'victoria', 0.9, true);
+      if (!this.celebrado && vivos.length) this.voces.decir(this.voces.alguno(vivos, 'victoria'), 'victoria', 0.9, true);
       this.celebrado = true;
       this.soltar();
       return;
@@ -170,22 +201,37 @@ export class Mando {
     const { vivos } = this;
     if (this.desconcierto > 0 || !vivos.length || Math.random() < 0.4) return;
     this.desconcierto = 9;
-    this.voces.decir(alAzar(vivos), 'magia', 0.25);
+    this.voces.decir(this.voces.alguno(vivos, 'magia'), 'magia', 0.25);
   }
+
+  /** El jugador no para de esquivar. */
+  alEsquivarMucho?: () => void;
 
   /** Apunta lo que hace el jugador. */
   anotar(hecho: Hecho) {
+    if (hecho === 'sube') this.voces.guion.contar('el guerrero se ha subido a un sitio alto');
+    if (hecho === 'teletransporte') this.voces.guion.contar('el guerrero se ha teletransportado con magia');
     this.hechos[hecho] = (this.hechos[hecho] ?? 0) + 1;
   }
 
   private fijarse(jugador: Vector3) {
     const esquiva = this.rival?.estado === 'esquiva';
-    if (esquiva && !this.esquivaba) this.anotar('esquiva');
+    if (esquiva && !this.esquivaba) {
+      this.anotar('esquiva');
+      const hora = performance.now();
+      this.volteretas = [...this.volteretas.filter((v) => hora - v < 5000), hora];
+      if (this.volteretas.length >= 3) this.alEsquivarMucho?.();
+    }
     this.esquivaba = esquiva;
     // Con el pie en algo alto, no en mitad de un salto.
     const subido = jugador.y > 0.9 && jugador.y - alturaSuelo(this.bloques, jugador) < 0.05;
     if (subido && !this.subido) this.anotar('sube');
     this.subido = subido;
+  }
+
+  /** Vida que le queda a cada bando, en tanto por ciento. */
+  get fuerzas() {
+    return { suya: this.suya, nuestra: this.nuestra / this.vinieron };
   }
 
   private get nuestra() {
@@ -240,7 +286,7 @@ export class Mando {
     this.desorden = DESORDEN;
     const { vivos } = this;
     if (vivos.length < 2) return;
-    this.voces.decir(alAzar(vivos), 'caido', 0.4, true);
+    this.voces.decir(this.voces.alguno(vivos, 'caido'), 'caido', 0.4, true);
     for (const e of vivos) {
       const { x, z } = e.grupo.position;
       const rumbo = Math.atan2(x - jugador.x, z - jugador.z) + (Math.random() - 0.5) * 1.6;
@@ -309,7 +355,8 @@ export class Mando {
     this.tactica = this.anterior = tactica;
     this.reloj = 0;
     for (const e of this.enemigos) e.avisado = false;
-    this.voces.decir(this.cabecilla!, tactica, 0, true, consejo?.frase);
+    this.voces.decir(this.cabecilla!, tactica, 0, true);
+    this.voces.guion.contar(`el cabecilla ha mandado ${CUENTA[tactica]}`);
     const mandados = this.vivos.filter((e) => e.orden && e !== this.cabecilla);
     if (mandados.length) this.voces.decir(alAzar(mandados), 'voy', 0.3);
   }
@@ -328,7 +375,7 @@ export class Mando {
       const [arriba] = mandados;
       if (arriba?.orden!.llegado && !arriba.avisado) {
         arriba.avisado = true;
-        this.voces.decir(arriba, 'listo');
+        this.voces.decir(arriba, 'voy');
       }
       // Si el jugador llega hasta él, o lo tira abajo, se acabó el plan.
       if (!arriba || this.reloj > TOPE.altura || (arriba.orden!.llegado && cerca(arriba, 1.8))) this.soltar();

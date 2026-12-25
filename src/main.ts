@@ -47,6 +47,7 @@ const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
 });
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
+combate.alPasar = (suceso, quien) => cuadrilla.piques.ocurre(suceso, quien);
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900);
 /** Vida que se recupera al superar una oleada. */
 const DESCANSO = 20;
@@ -123,6 +124,7 @@ renderer.setAnimationLoop(() => {
   efectos.frenar(combate.lento > 0);
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position);
   for (const e of enemigos) e.despejar(camara.camara.position);
+  cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   efectos.actualizar(camara.camara, dt);
   fuego.dibujar(camara.camara, dt, jugador.carga > 0 ? jugador.palma(palma) : undefined, jugador.carga);

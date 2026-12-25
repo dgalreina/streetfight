@@ -1,6 +1,5 @@
 /** Botón pequeño de ajustes y su ventana, con lo que se va gastando. Mientras está abierta, el juego se para. */
-import { ahora, euros, grabacion, total } from './gasto';
-import { VOCES } from './voces';
+import { ahora, euros, eurosVoz, total } from './gasto';
 
 const numero = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
 
@@ -61,22 +60,21 @@ export class Ajustes {
   }
 
   private pintar() {
-    const voz = grabacion(VOCES);
     this.fondo.querySelector('section')!.innerHTML = `
       <table>
         <thead><tr><th></th><td>Ahora</td><td>En total</td></tr></thead>
         <tbody>
-          <tr class="titulo"><th colspan="3">Haiku, el cabecilla</th></tr>
+          <tr class="titulo"><th colspan="3">Haiku, que manda e inventa frases</th></tr>
           ${fila('Órdenes', numero(ahora.ordenes), numero(total.ordenes))}
           ${fila('Tokens enviados', numero(ahora.entra), numero(total.entra))}
           ${fila('Tokens recibidos', numero(ahora.sale), numero(total.sale))}
           ${fila('Dinero', dinero(euros(ahora)), dinero(euros(total)))}
           <tr class="titulo"><th colspan="3">Voces</th></tr>
           ${fila('Frases oídas', numero(ahora.frases), numero(total.frases))}
-          ${fila('Dinero', dinero(0), dinero(0))}
+          ${fila('Tokens de voz', numero(ahora.voz + ahora.buena), numero(total.voz + total.buena))}
+          ${fila('Dinero', dinero(eurosVoz(ahora)), dinero(eurosVoz(total)))}
         </tbody>
       </table>
-      <p>Las voces ya están grabadas: oírlas no gasta. Grabarlas fueron ${numero(voz.letras)} letras, una sola vez: ${dinero(voz.euros)} como mucho.</p>
       <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado.</p>`;
   }
 }

@@ -16,12 +16,19 @@ hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; e
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
 mando.ts es el cabecilla (cresta roja): elige táctica (rodear, emboscada tras los muretes, tirador en alto,
 muro tras el escudo), manda a cada uno a su sitio con `orden` y da la señal; si cae, 5 s de desorden y otro toma el mando.
-Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con una voz por enemigo. Las frases
-están en voces/frases.json y se graban con voces/grabar.mjs en public/voces (gasta en Google: pedir permiso antes).
+Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con eco de calle. Cada enemigo tiene al
+azar uno de cinco caracteres (burlón, malhablado, serio, cabreado, cobarde) con su voz y sus frases, en voces/personalidades.json;
+piques.ts decide cuándo se burlan, insultan o se contestan. Casi todo lo inventa Haiku mientras se juega (servidor/frases.ts) y le
+pone voz Google (servidor/voz.ts; voz barata, y la buena cuando se llena su cupo de 10 por minuto): guion.ts lo encarga con antelación,
+porque tarda 5-8 s, y archivo.ts guarda en el aparato lo ya dicho para reutilizarlo. Solo los gritos que no pueden esperar (`grabadas`)
+están en public/voces; se graban con voces/grabar.mjs, que deja las tomas en voces/tomas, fuera del repositorio. Todo esto gasta en
+Google (GEMINI_API_KEY en .env): pedir permiso antes de grabar. En la web lo serviría servidor/lambda-frases.ts, con la clave en SSM
+(/streetfight/gemini-api-key) y su dirección en .env.production como VITE_FRASES; sin ella, la web solo tiene los gritos grabados.
+voces/frases.json es solo el menú de órdenes que ve Haiku al elegir táctica.
 El cabecilla es Haiku: consejo.ts le cuenta la pelea unos segundos antes de cada orden y servidor/mando.ts le pregunta. En
 desarrollo lo sirve servidor/local.ts, con la clave de .env y el gasto en la consola; en la web, servidor/lambda.ts (Lambda
 `StreetfightStack`, en eu-west-1, montada en infra/; lee la clave de trainer en SSM; su dirección está en .env.production).
-Tras cambiar servidor/mando.ts o voces/frases.json hay que volver a desplegar, con permiso: cd infra && npm ci && npx cdk deploy
+Tras cambiar servidor/ o voces/*.json hay que volver a desplegar, con permiso: cd infra && npm ci && npx cdk deploy
 En la web no hay tope de gasto: el usuario prefirió no ponerlo por ahora (25-12-2026). Si Haiku falla o tarda, mando.ts decide al azar.
 ajustes.ts, el botón pequeño que para el juego y enseña lo gastado; gasto.ts lleva la cuenta en cada aparato y tiene los precios.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los

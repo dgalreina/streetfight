@@ -6,6 +6,7 @@ import type { Enemigo } from './enemigo';
 import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 import { radioOnda } from './fuego';
+import type { Suceso } from './piques';
 import * as sonido from './sonido';
 import { DISPARO, type Tajo } from './tajos';
 
@@ -60,6 +61,9 @@ const FUEGO = { dano: [14, 44], onda: 0.6, sube: 7.4 };
 const DEVUELTO = { dano: 40, puntos: 40 };
 /** Puntos de estilo por apartar un escudo. */
 const APARTAR = 20;
+/** Un tajo al aire cuenta como fallo si había alguien a menos de estos metros; la nota desde la que impresiona. */
+const AL_ALCANCE = 4;
+const IMPRESIONA = 4;
 /** Puntos de estilo por vencer a uno. */
 const VENCER = 25;
 
@@ -87,6 +91,7 @@ class Filo {
   private readonly basePrevia = new THREE.Vector3();
   private readonly tocados = new Set<Luchador>();
   private ataque = 0;
+  private cortaba = false;
   private anterior?: Tajo;
 
   constructor(
@@ -97,12 +102,17 @@ class Filo {
     dueno.hoja(this.base, this.punta);
   }
 
-  /** Llama a `alTocar` una sola vez por rival y tajo. */
-  actualizar(dt: number, alEmpezar: () => void, alTocar: (rival: Luchador, punto: THREE.Vector3) => void) {
+  /** Llama a `alTocar` una sola vez por rival y tajo, y a `alFallar` si acaba sin tocar a nadie. */
+  actualizar(dt: number, alEmpezar: () => void, alTocar: (rival: Luchador, punto: THREE.Vector3) => void, alFallar?: () => void) {
+    const otro = this.dueno.ataques !== this.ataque;
+    if (this.cortaba && (otro || !this.dueno.cortando)) {
+      this.cortaba = false;
+      if (!this.tocados.size) alFallar?.();
+    }
     this.basePrevia.copy(this.base);
     this.puntaPrevia.copy(this.punta);
     this.dueno.hoja(this.base, this.punta);
-    if (this.dueno.ataques !== this.ataque) {
+    if (otro) {
       this.ataque = this.dueno.ataques;
       this.tocados.clear();
       // La hoja puede haber cambiado de sitio de golpe (de la espada al pie): no hay camino que recorrer.
@@ -115,6 +125,7 @@ class Filo {
     const corta = this.dueno.cortando;
     this.estela.actualizar(corta, this.base, this.punta, dt);
     if (!corta || dt === 0) return;
+    this.cortaba = true;
     for (const rival of this.rivales) {
       if (!rival.golpeable || this.tocados.has(rival)) continue;
       const punto = this.tocar(rival.grupo.position, rival.enElAire ? EN_EL_AIRE : DE_PIE);
@@ -147,6 +158,8 @@ export class Combate {
   lento = 0;
   /** Avisa de una esquiva perfecta. */
   alEsquivarPerfecto?: () => void;
+  /** Avisa de lo que da que hablar; `quien` es el enemigo al que le ha pasado. */
+  alPasar?: (suceso: Suceso, quien?: Enemigo) => void;
   private movimiento = 0;
   private readonly delJugador: Filo;
   private readonly deEnemigos: Filo[];
@@ -182,15 +195,19 @@ export class Combate {
       sonido.perfecta();
       this.alEsquivarPerfecto?.();
     };
-    estilo.alSubir = sonido.subir;
-    disparos.alDar = (sitio, rumbo, fuerza) => {
+    estilo.alSubir = (nota) => {
+      sonido.subir(nota);
+      if (nota >= IMPRESIONA) this.alPasar?.('combo');
+    };
+    estilo.alRepetir = () => this.alPasar?.('repite');
+    disparos.alDar = (sitio, rumbo, fuerza, dueno) => {
       const { dano, empuje, pausa, temblor } = DISPARO;
       const direccion = rumbo.clone().setY(0).normalize();
       jugador.golpear({ direccion, corte: direccion, empuje, dano: Math.round(dano * fuerza), derriba: false });
       this.efectos.impacto(sitio, rumbo, false);
       this.efectos.temblar(temblor);
       this.pausa = pausa;
-      this.lamentar(false);
+      this.lamentar(false, dueno);
     };
     disparos.alDevolver = (sitio) => {
       this.efectos.impacto(sitio, new THREE.Vector3(0, 1, 0), false);
@@ -221,20 +238,25 @@ export class Combate {
       this.estilo.golpe(nombre, dano, this.movimiento !== this.jugador.movimientos);
       this.movimiento = this.jugador.movimientos;
       this.premiar(rival);
+    }, () => {
+      const { x, z } = this.jugador.grupo.position;
+      const cerca = this.enemigos.some(({ vida, grupo: { position: p } }) => vida > 0 && Math.hypot(p.x - x, p.z - z) < AL_ALCANCE);
+      if (cerca && this.jugador.vida > 0) this.alPasar?.('falla');
     });
     for (const filo of this.deEnemigos) {
       filo.actualizar(dtEnemigos, () => {}, (rival, punto) => {
-        this.lamentar(this.impactar(filo, rival, punto) ?? false);
+        this.lamentar(this.impactar(filo, rival, punto) ?? false, filo.dueno as Enemigo);
       });
     }
   }
 
   /** Le han dado al jugador. */
-  private lamentar(fuerte: boolean) {
+  private lamentar(fuerte: boolean, quien?: Enemigo) {
     sonido.herida(fuerte);
     this.efectos.herir();
     this.estilo.recibir();
     this.lento = 0;
+    this.alPasar?.('acierta', quien);
   }
 
   /** El golpe ha dado en el escudo. */
@@ -247,7 +269,8 @@ export class Combate {
   }
 
   private premiar(rival: Luchador) {
-    if (rival.vida > 0) return;
+    if (rival.vida > 0) return this.alPasar?.('duele', rival as Enemigo);
+    this.alPasar?.('compi', rival as Enemigo);
     this.estilo.sumar(VENCER);
     this.jugador.curar(PREMIO);
   }
@@ -258,11 +281,13 @@ export class Combate {
     const lleno = Math.round(THREE.MathUtils.lerp(FUEGO.dano[0], FUEGO.dano[1], carga));
     const centro = new THREE.Vector3();
     let nuevo = true;
+    let toca = false;
     let muere = false;
     for (const rival of this.enemigos) {
       if (!rival.golpeable) continue;
       centro.copy(rival.grupo.position).y += 0.9;
       if (rival !== tocado && (centro.distanceTo(sitio) > radioOnda(carga) || !seVen(centro, sitio))) continue;
+      toca = true;
       const direccion = (rival === tocado ? rumbo.clone() : centro.clone().sub(sitio)).setY(0);
       if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
       direccion.normalize();
@@ -281,6 +306,7 @@ export class Combate {
     this.efectos.impacto(sitio, rumbo.clone().negate(), carga > 0.5);
     this.efectos.temblar(0.04 + 0.1 * carga);
     sonido.fuegoEstalla(carga);
+    if (!toca) this.alPasar?.('fallafuego');
   }
 
   /** Da el golpe, con su pausa, sus chispas y su temblor. Dice si ha sido de los fuertes; nada, si lo ha parado un escudo. */

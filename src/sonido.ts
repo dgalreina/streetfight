@@ -3,6 +3,7 @@ let audio: AudioContext | undefined;
 let salida: AudioNode;
 let ruido: AudioBuffer;
 let tope: AudioNode;
+let eco: AudioNode;
 
 function despertar() {
   if (!audio) {
@@ -18,6 +19,8 @@ function despertar() {
     ruido = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
     const datos = ruido.getChannelData(0);
     for (let i = 0; i < datos.length; i++) datos[i] = Math.random() * 2 - 1;
+    eco = calle(audio);
+    eco.connect(tope);
   }
   if (audio.state !== 'running') void audio.resume().catch(() => {});
 }
@@ -25,7 +28,20 @@ for (const gesto of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.
 
 /** Por dónde sacar las voces, si ya puede sonar algo. */
 export function altavoz() {
-  return audio?.state === 'running' ? { contexto: audio, tope } : undefined;
+  return audio?.state === 'running' ? { contexto: audio, tope, eco } : undefined;
+}
+
+/** Eco de calle: rebota en unas cuantas fachadas y se pierde. */
+function calle(ctx: AudioContext) {
+  const cola = ctx.createBuffer(2, ctx.sampleRate * 0.9, ctx.sampleRate);
+  for (let lado = 0; lado < 2; lado++) {
+    const datos = cola.getChannelData(lado);
+    for (let i = 0; i < datos.length; i++) datos[i] = (Math.random() * 2 - 1) * Math.exp((-7 * i) / ctx.sampleRate) * 0.35;
+    for (const [cuando, fuerza] of [[0.07, 7.2], [0.13, 4.8], [0.21, 2.8]]) datos[Math.round((cuando + lado * 0.009) * ctx.sampleRate)] += fuerza;
+  }
+  const rebote = ctx.createConvolver();
+  rebote.buffer = cola;
+  return rebote;
 }
 
 /** Volumen que sube en `sube` segundos y se apaga en `dura`. */
