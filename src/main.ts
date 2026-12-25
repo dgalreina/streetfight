@@ -51,6 +51,7 @@ const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
 combate.alPasar = (suceso, quien) => {
+  if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien);
   cuadrilla.piques.ocurre(suceso, quien);
   if (suceso === 'falla') cuadrilla.aprovechar(jugador.grupo.position);
 };
@@ -68,6 +69,7 @@ const { sigilo } = cuadrilla;
 sigilo.alDescubrir = (quien) => {
   efectos.descubrir(quien);
   sonido.descubierto();
+  cuadrilla.mando.avistar(quien);
   if (!quien.tranquilo) cuadrilla.voces.guion.contar('han vuelto a encontrar al guerrero, que se había escondido');
 };
 sigilo.alPerder = () => cuadrilla.voces.guion.contar('el guerrero se ha escondido y no saben dónde está');

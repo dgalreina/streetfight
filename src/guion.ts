@@ -7,18 +7,18 @@ import { apuntar, type Cuenta } from './gasto';
 
 /** Los momentos para los que se inventan frases, de más a menos urgentes. */
 export const MOMENTOS = [
-  'charla', 'rodear', 'falla', 'ahora', 'pulla', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
+  'charla', 'visto', 'rodear', 'falla', 'ahora', 'pulla', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
   'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria',
 ] as const;
 export type Momento = (typeof MOMENTOS)[number];
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
-const URGENTES: readonly Momento[] = MOMENTOS.slice(0, 6);
+const URGENTES: readonly Momento[] = MOMENTOS.slice(0, 7);
 const JUNTAS = 5;
 /** Los que solo le tocan al cabecilla. */
 const DEL_JEFE: readonly Momento[] = ['empieza', 'rodear', 'emboscada', 'muro', 'altura', 'ahora', 'fuego'];
 
 /** De estos conviene que cada uno tenga el suyo: salen a menudo. */
-const DE_CADA_UNO: readonly Momento[] = ['falla', 'pulla', 'acierta', 'duele'];
+const DE_CADA_UNO: readonly Momento[] = ['visto', 'falla', 'pulla', 'acierta', 'duele'];
 
 /** Las que hablan de lo que acaba de pasar: en segundos, cuándo conviene ir pidiendo otra y cuándo ya no se pueden decir. */
 const CADUCAN: Partial<Record<Momento, [renueva: number, tira: number]>> = { pulla: [30, 50] };

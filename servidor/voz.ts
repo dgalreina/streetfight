@@ -35,9 +35,9 @@ function plazo(mensaje: string) {
   return (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000 || (/per day/.test(mensaje) ? 3_600_000 : 60_000);
 }
 
-const BASE = 'Español de España, acento de Madrid, en plena pelea callejera, natural y nada de locutor. ';
+const BASE = 'Español de España, buena dicción, en plena pelea a espada, natural y nada de locutor. ';
 /** Cuando aún no han visto a nadie. */
-const DE_CHARLA = 'Español de España, acento de Madrid, charlando de camino con un compañero, natural, relajado y sin gritar. ';
+const DE_CHARLA = 'Español de España, buena dicción, charlando de camino con un compañero, natural, relajado y sin gritar. ';
 const ESPERA = 12_000;
 
 export interface Claves {

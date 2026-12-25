@@ -2,6 +2,7 @@
 import type * as THREE from 'three/webgpu';
 import { apuntar } from './gasto';
 import { Guion, type Lista, type Momento } from './guion';
+import { cargarQuejidos, quejido } from './quejidos';
 import { altavoz } from './sonido';
 
 export interface Hablante {
@@ -28,9 +29,12 @@ const PISA = 0.12;
 const CADUCA = 3.5;
 /** Lo que se dice por algo que acaba de pasar: o sale al momento, o no sale. */
 const CADUCA_YA = 0.6;
-const AL_MOMENTO: readonly Momento[] = ['falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva'];
+const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva'];
 /** Charla: se deja a medias si pasa algo. */
 const CHARLA: readonly Momento[] = ['charla', 'pulla', 'pierden', 'animado'];
+/** Al recibir un golpe sin estar hablando, con qué probabilidad se queja; y lo que tarda en poder quejarse otra vez, en milisegundos. */
+const SE_QUEJA = 0.6;
+const ENTRE_QUEJAS = 350;
 /** Por debajo de esto es silencio: las grabaciones traen medio segundo al principio y algo al final. */
 const SILENCIO = 0.03;
 
@@ -73,6 +77,9 @@ export class Voces {
   private cola: Dicho[] = [];
   private suena?: { quien: Hablante; momento: Momento; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode };
   private queda = 0;
+  private quejado = -Infinity;
+  /** Los quejidos que están sonando. */
+  private ayes: { quien: Hablante; volumen: GainNode; lado: StereoPannerNode; hasta: number }[] = [];
 
   /** Nadie habla ni espera para hablar. */
   get libre() {
@@ -115,6 +122,40 @@ export class Voces {
     if (this.suena?.momento === 'charla') this.parar();
   }
 
+  /** Le han dado: si estaba hablando se corta a media palabra, y se queja. */
+  golpear(quien: Hablante) {
+    const hablaba = this.suena?.quien === quien;
+    if (hablaba) {
+      // Lo que le iban a contestar ya no viene a cuento.
+      this.cola = this.cola.filter((d) => !d.lista);
+      this.parar();
+    }
+    this.cola = this.cola.filter((d) => d.quien !== quien);
+    const salida = altavoz();
+    const hora = performance.now();
+    if (!salida || hora - this.quejado < ENTRE_QUEJAS || !(hablaba || Math.random() < SE_QUEJA)) return;
+    const audio = quejido(quien.voz);
+    if (!audio) return;
+    this.quejado = hora;
+    const { contexto, tope, eco } = salida;
+    const { de, dura, fuerza } = recortar(audio);
+    const tono = TONOS[quien.voz] * (0.94 + Math.random() * 0.12);
+    const fuente = contexto.createBufferSource();
+    fuente.buffer = audio;
+    fuente.playbackRate.value = tono;
+    const empuje = contexto.createGain();
+    empuje.gain.value = fuerza;
+    const volumen = contexto.createGain();
+    const lado = contexto.createStereoPanner();
+    const rebote = contexto.createGain();
+    rebote.gain.value = ECO;
+    volumen.gain.value = 0;
+    fuente.connect(empuje).connect(volumen).connect(lado).connect(tope);
+    lado.connect(rebote).connect(eco);
+    fuente.start(0, de, dura);
+    this.ayes.push({ quien, volumen, lado, hasta: hora + (dura / tono) * 1000 });
+  }
+
   callar() {
     this.cola = [];
     this.parar();
@@ -135,6 +176,10 @@ export class Voces {
 
   /** Con el tiempo real; `oido` es la cámara. */
   actualizar(oido: THREE.Camera, dt: number) {
+    const salida = altavoz();
+    if (salida) cargarQuejidos(salida.contexto);
+    this.ayes = this.ayes.filter((a) => a.hasta > performance.now());
+    for (const a of this.ayes) this.situar(oido, a);
     if (this.suena) {
       this.queda -= dt;
       this.suena.quien.habla = Math.max(0, this.queda);
@@ -190,8 +235,7 @@ export class Voces {
   }
 
   /** Suena desde donde está quien habla. */
-  private situar(oido: THREE.Camera) {
-    const { quien, volumen, lado } = this.suena!;
+  private situar(oido: THREE.Camera, { quien, volumen, lado }: { quien: Hablante; volumen?: GainNode; lado?: StereoPannerNode } = this.suena!) {
     if (!volumen) return;
     const { x, z } = quien.grupo.position;
     const [dx, dz] = [x - oido.position.x, z - oido.position.z];

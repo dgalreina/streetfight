@@ -18,11 +18,11 @@ const LARGUISIMA = 80;
 const DE_CHARLA = { largo: 110, minimo: 3, maximo: 7, mudo: 5 };
 /** De qué hablan cuando van tranquilos. */
 const TEMAS = [
-  'qué van a cenar', 'una deuda pendiente', 'lo mal que duerme uno de los dos', 'el fútbol del domingo', 'una boda a la que los han invitado', 'la madre de uno de ellos',
-  'un perro que ha adoptado uno', 'lo que cobran por este trabajo', 'una dieta que no funciona', 'un dolor de muelas', 'las botas nuevas, que aprietan', 'qué harían si les tocara la lotería',
-  'una serie que está viendo uno', 'si los gatos dan mala suerte', 'una cita que salió fatal', 'quién ronca más', 'un gimnasio al que nadie va', 'la vez que se equivocaron de víctima',
-  'el alquiler, que ha subido', 'cambiar de oficio', 'una tortilla: con o sin cebolla', 'un tatuaje mal escrito', 'el casco del Primo', 'el cumpleaños de alguien que se les ha olvidado',
-  'si hay vida en otros planetas', 'una multa de aparcamiento', 'un sueño rarísimo', 'cómo limpiar la sangre de la ropa', 'unas vacaciones en Benidorm', 'un cuñado insoportable',
+  'quién les paga y por qué nunca da la cara', 'por qué hay que cerrarle esta calle al guerrero', 'la única función de Hamlet del Risas', 'el sexto asalto del Bocas, en una versión nueva',
+  'qué harían si dejaran esto', 'la deuda del Primo y sus intereses', 'si se puede ser buena persona con este oficio', 'el plan de entrenamiento del Mecha, que nadie cumple', 'un libro que está leyendo uno',
+  'el miedo, y quién lo reconoce', 'la cena de esta noche', 'una carta que ha escrito el Primo a su hija', 'la peor pelea en la que han estado', 'cómo se elige un buen apodo', 'quién ronca en las guardias',
+  'si el destino existe o es mala organización', 'una apuesta absurda entre los dos', 'qué pondrían en su lápida', 'el silencio del Mudo', 'un plan para pedir aumento', 'lo que echan de menos de su vida de antes',
+  'una cita que salió mal', 'si las espadas deberían tener nombre', 'una obra de teatro que quiere montar el Risas con la banda', 'el orden de marcha', 'un sueño raro que ha tenido uno', 'qué es exactamente ganar',
 ];
 /** El Mudo no gasta más de tres palabras, así que a él no se le dan ideas. */
 const MUDO = 2;
@@ -30,14 +30,15 @@ const MUDO = 2;
 const RECUERDA = 60;
 /** Por dónde puede tirar cada frase: sin esto, a Haiku se le ocurre siempre lo mismo. */
 const GIROS = [
-  'con una comparación absurda', 'con una pregunta', 'como si hablara con un compañero', 'presumiendo', 'con una amenaza', 'dándole un consejo falso',
-  'acordándose de alguien de su familia', 'quejándose de su trabajo de matón', 'metiéndose con su espada', 'metiéndose con cómo se mueve', 'dándole la razón con sorna',
-  'exagerando', 'hablando de comida', 'como si narrara el combate', 'con dos palabras y ya', 'apostando algo',
+  'con una comparación inesperada', 'con una pregunta envenenada', 'comentándoselo a un compañero', 'presumiendo', 'con una amenaza tranquila', 'dándole un consejo malintencionado',
+  'desde su antiguo oficio', 'con algo que deja entrever su pasado', 'analizando su técnica', 'con falsa admiración', 'dándole la razón con sorna', 'con una exageración', 'con ironía muy seca',
+  'como si narrara el combate', 'con dos palabras y ya', 'con una apuesta', 'con una verdad incómoda',
 ];
 /** A los que les pega un giro: los demás tienen que entenderse o son un grito. */
 const CON_GIRO: readonly Momento[] = ['empieza', 'pulla', 'falla', 'fallafuego', 'acierta', 'compi', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'victoria'];
 
 const CUANDO: Record<Momento, string> = {
+  visto: 'acaba de DESCUBRIR al guerrero y avisa a gritos a los suyos de que está ahí y hay que ir a por él (de 2 a 6 palabras, que valga igual si es la primera vez que lo ve o si lo había perdido)',
   charla: 'CHARLA de camino, tranquilos, sin haber visto aún al guerrero',
   empieza: 'es el cabecilla y aparece el guerrero: abre la pelea',
   rodear: 'es el cabecilla y ORDENA a los suyos rodearlo en círculo',
@@ -65,13 +66,17 @@ const CUANDO: Record<Momento, string> = {
   pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado',
 };
 
-const INSTRUCCIONES = `Escribes lo que gritan los enemigos de un videojuego de peleas con espadas, para mayores de edad. Son «la banda», cinco matones de barrio que se conocen de toda la vida, contra un único guerrero, el jugador. Hablan español de España, de la calle.
+const INSTRUCCIONES = `Eres guionista de un videojuego de peleas con espadas, para mayores de edad, y escribes lo que dicen los enemigos. Son «la banda»: cinco hombres con pasado que se han juntado por dinero. Les paga alguien a quien nunca han visto para que un guerrero, el jugador, no cruce esta calle, y no saben por qué. Son gente lista e ingeniosa, venida a menos, que se conoce demasiado bien.
+
+El tono: comedia negra con diálogos afilados, como los de una buena película de ladrones. Español de España, natural y bien hablado. Ironía, réplicas rápidas y alguna verdad que se escapa. Nada de paletos, chulos de barrio, chistes de cuñado, muletillas («tío», «chaval», «eh, tú») ni insultos porque sí: si hieren, que sea con puntería. Los tacos son cosa del Bocas, y pocos.
 
 Los personajes:
-${personalidades.map((p, i) => `${i}. El ${p.nombre}: ${p.como} Así habla: ${p.ejemplos.map((e) => `«${e}»`).join(' ')}`).join('\n')}
+${personalidades.map((p, i) => `${i}. El ${p.nombre}. ${p.como}\n   Su historia: ${p.historia}\n   Así habla: ${p.ejemplos.map((e) => `«${e}»`).join(' ')}`).join('\n')}
+
+Las historias son para que sepas quién habla: se notan en cómo miran las cosas y asoman a veces en un detalle. No las cuentan enteras ni las repiten a cada frase.
 
 Cómo escribes:
-- Cada frase la grita alguien en plena pelea: cortísima, de 2 a 8 palabras y nunca más de 50 letras. Natural, con gracia y fiel a su personaje. Mejor una idea que dos. Primero que se entienda y tenga sentido en ese momento (quién ha dado y quién ha recibido); luego, la gracia.
+- Cada frase la dice alguien en plena pelea: cortísima, de 2 a 8 palabras y nunca más de 50 letras. Ingeniosa y fiel a su personaje: que se sepa quién habla sin ver el nombre. Mejor una idea que dos. Primero que se entienda y tenga sentido en ese momento (quién ha dado y quién ha recibido); luego, la gracia.
 - Entre ellos se llaman por el nombre de vez en cuando (Risas, Bocas, Mudo, Mecha, Primo), sobre todo para mandar, picarse o contestarse, y tiran de lo que hay entre ellos. Nadie se llama a sí mismo por su nombre: el Risas nunca dice «Risas», ni el Primo «Primo». Solo nombran a los presentes. Las pullas van dirigidas al guerrero. El guerrero no sabe cómo se llaman, así que no se presentan.
 - Inventa: no copies los ejemplos. Lo ya dicho está gastado, lo dijera quien lo dijera: ni las mismas palabras ni la misma broma, tampoco en las órdenes. Evita los chistes manidos.
 - Se les oye pensar: en las órdenes y las pullas sueltan en voz alta lo que han notado de cómo pelea el guerrero, y qué piensan hacer con eso (por ejemplo, si no para de rodar: «Siempre rueda... ¡cerradle el paso!»).
@@ -79,8 +84,8 @@ Cómo escribes:
 - La frase sonará un poco más tarde, justo en el momento indicado: escríbela para ese momento. Solo las pullas pueden hablar de algo que ha pasado hace poco; las demás tienen que valer igual dentro de unos minutos.
 - Si un encargo trae un giro entre paréntesis, tira por ahí a tu manera, sin nombrarlo, siempre que pegue con el personaje y el momento.
 - Las órdenes tienen que entenderse: queda claro qué deben hacer los demás.
-- Al guerrero le hablan de tú. Pueden soltar tacos e insultos, sobre todo el Bocas, pero nada de meterse con la raza, el origen, el sexo, la orientación o la discapacidad de nadie.
-- texto: solo lo que se oye. Si se ríe o suspira, pon <laugh> o <sigh> en su sitio, y no lo escribas con letras.
+- Al guerrero le hablan de tú. Nada de meterse con la raza, el origen, el sexo, la orientación o la discapacidad de nadie.
+- texto: solo lo que se oye. Si se ríe o suspira, pon <laugh> o <sigh> en su sitio; nunca escribas la risa con letras («ja», «jaja»). Con cuentagotas: solo si de verdad se reiría.
 - actua: en menos de ocho palabras, cómo lo dice (por ejemplo: «aguantándose la risa», «a voz en grito», «entre dientes»).
 - responde: cuando pegue, más o menos en la mitad de las pullas y comentarios y nunca en las órdenes, señales, avisos ni quejas, el número del personaje que le contesta, de los que pueden: le manda callar, le sigue la broma, le lleva la contraria. Si nadie contesta, -1.
 - respuesta y actua_respuesta: lo que contesta, aún más corto (de 1 a 5 palabras), y cómo. Vacíos si nadie contesta.
@@ -90,7 +95,7 @@ Las charlas, si te piden alguna, van aparte, en charlas, y son otra cosa:
 - De 4 a 6 intervenciones en total, turnándose, de 2 a 14 palabras cada una. En quien va siempre el nombre del que habla.
 - Es un diálogo de verdad: cada uno contesta a lo que acaba de decir el otro, la historia es de uno solo y el otro pregunta, opina o se burla, y la última es un remate con gracia. Relee quién ha contado qué antes de escribir la siguiente.
 - Se nota cómo es cada uno y qué hay entre ellos. Pueden llamar al otro por su nombre, nunca a sí mismos.
-- El Mudo también charla con TRES palabras como mucho cada vez, secas («Qué asco.», «Con cebolla.», «No duermo.»): ahí el peso lo lleva el otro, que rellena los silencios.`;
+- El Mudo también charla con TRES palabras como mucho cada vez, secas («Qué asco.», «Con cebolla.», «Mal pagado.»): ahí el peso lo lleva el otro, que rellena los silencios.`;
 
 const FORMA = {
   type: 'object',
@@ -138,6 +143,8 @@ const FORMA = {
 
 const entero = (n: unknown, max: number) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max ? n : undefined);
 const linea = (t: unknown, max: number) => (typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+/** La risa escrita con letras se leería tal cual: se cambia por una de verdad. */
+const reir = (t: string) => t.replace(/[¡¿]?(?<!\p{L})(?:(?:j[aei]+[\s,.…-]*)+j?|(?:h[aei]+[\s,.…-]*){2,}h?)(?!\p{L})[!?]*[,.…]*/giu, ' <laugh> ').replace(/(<laugh>\s*)+/g, '<laugh> ').replace(/\s+/g, ' ').trim();
 
 /** Comprueba lo que llega del navegador y se queda solo con lo conocido. */
 function leer(datos: unknown): Encargo {
@@ -235,7 +242,7 @@ export async function* inventar(datos: unknown, claves: Claves, corte: AbortSign
   const hablan = charlas.flatMap(({ encargo: i, turnos }) => {
     const pedida = encargo.pide[i];
     if (pedida?.con === undefined || vistas.has(i)) return [];
-    const suyos = turnos.slice(0, DE_CHARLA.maximo).map((t) => ({ quien: personalidades.findIndex((p) => p.nombre === t.quien), texto: linea(t.texto, LARGO * 2), actua: t.actua }));
+    const suyos = turnos.slice(0, DE_CHARLA.maximo).map((t) => ({ quien: personalidades.findIndex((p) => p.nombre === t.quien), texto: reir(linea(t.texto, LARGO * 2)), actua: t.actua }));
     const vale = ({ quien, texto }: (typeof suyos)[number]) => texto && texto.length <= DE_CHARLA.largo && [pedida.quien, pedida.con].includes(quien) && !seNombra(quien, texto) && (quien !== MUDO || texto.split(' ').length <= DE_CHARLA.mudo);
     if (suyos.length < DE_CHARLA.minimo || suyos[0].quien !== pedida.quien || !suyos.every(vale)) return [];
     vistas.add(i);
@@ -243,11 +250,11 @@ export async function* inventar(datos: unknown, claves: Claves, corte: AbortSign
   });
   const dichas = frases.flatMap((f) => {
     const pedida = encargo.pide[f.encargo];
-    const texto = linea(f.texto, LARGO);
+    const texto = reir(linea(f.texto, LARGO));
     if (!pedida || pedida.con !== undefined || vistas.has(f.encargo) || !texto || texto.replace(/<[^>]*>/g, '').length > LARGUISIMA || seNombra(pedida.quien, texto) || gastada(texto, usadas)) return [];
     vistas.add(f.encargo);
     usadas.push(palabras(texto));
-    const contesta = linea(f.respuesta, LARGO);
+    const contesta = reir(linea(f.respuesta, LARGO));
     const hay = contesta && f.responde !== pedida.quien && !seNombra(f.responde, contesta) && contestanAqui.includes(f.responde);
     return [
       {

@@ -47,6 +47,8 @@ const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
 const ANTELACION = 2.5;
 const RECUERDA = 6;
 const CUENTA: Record<Tactica, string> = { rodear: 'rodear al guerrero', emboscada: 'esconderse para una emboscada', altura: 'al tirador subirse a un alto', muro: 'avanzar detrás del escudo' };
+/** Milisegundos entre un «¡ahí está!» y otro. */
+const GRITA_CADA = 5000;
 /** Los que no mandan. */
 const TROPA = [...CARACTERES.keys()].filter((voz) => !JEFES.includes(voz));
 const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3 };
@@ -68,6 +70,8 @@ export class Mando {
   private sinAvisar = 0;
   private desconcierto = 0;
   private dicho = false;
+  /** Cuándo gritaron por última vez que lo habían visto. */
+  private gritado = -Infinity;
   private celebrado = false;
   private readonly consejero = new Consejero();
   /** El jugador, para contarle a Haiku cómo pelea y cómo va. */
@@ -131,7 +135,19 @@ export class Mando {
   /** Acaban de dar con el jugador. */
   saludar() {
     this.falta = PRIMERA;
-    if (this.cabecilla?.vida) this.voces.decir(this.cabecilla, 'empieza', 0.25, true);
+    this.avistar();
+    if (this.cabecilla?.vida) this.voces.decir(this.cabecilla, 'empieza', 0.05);
+  }
+
+  /** `quien` acaba de descubrir al jugador: lo grita al momento o, si no tiene nada pensado, lo grita otro. */
+  avistar(quien?: Enemigo) {
+    const hora = performance.now();
+    if (hora - this.gritado < GRITA_CADA) return;
+    const pueden = this.vivos.filter((e) => this.voces.tiene(e, 'visto'));
+    const grita = quien && pueden.includes(quien) ? quien : pueden.find((e) => e.sabe) ?? pueden[0];
+    if (!grita) return;
+    this.gritado = hora;
+    this.voces.decir(grita, 'visto', 0, true);
   }
 
   /** Quiénes hablan ahora, para tenerles frases preparadas. */

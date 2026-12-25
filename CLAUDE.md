@@ -17,8 +17,8 @@ estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
 mando.ts es el cabecilla (cresta roja): elige táctica (rodear, emboscada tras los muretes, tirador en alto,
 muro tras el escudo), manda a cada uno a su sitio con `orden` y da la señal; si cae, 5 s de desorden y toma el mando el otro jefe, si queda.
 Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con eco de calle. La banda son cinco,
-definidos con el usuario el 25-12-2026: el Risas (burlón, gorro de bufón, amaga), el Bocas (malhablado, cadena de oro, ataca seguido y se queda vendido), el
-Mudo (serio, pañuelo, castiga los tajos al aire), el Mecha (se le enciende la cabeza y pega más cuanta menos vida) y el Primo (cobarde, casco enorme, busca la
+definidos con el usuario el 25-12-2026: el Risas (actor fracasado, gorro de bufón, amaga), el Bocas (exboxeador fanfarrón, cadena de oro, ataca seguido y se queda vendido), el
+Mudo (exguardaespaldas, pañuelo, castiga los tajos al aire), el Mecha (exoficial, se le enciende la cabeza y pega más cuanta menos vida) y el Primo (contable cobarde, casco enorme, busca la
 espalda). Manda siempre el Mudo o el Mecha, y el escudo lo lleva el otro; si caen los dos, nadie manda. Cómo pelean está en caracteres.ts; lo que llevan, en
 adornos.ts; cómo hablan y qué hay entre ellos, en voces/personalidades.json;
 piques.ts decide cuándo se burlan, insultan o se contestan. No hay nada grabado (así lo quiso probar el usuario el 25-12-2026; lo
@@ -53,7 +53,11 @@ Agacharse (botón Agachar, C o L1) detrás de algo hace que lo pierdan si no lo 
 oye correr, tajos y magia, y avisa a los que tiene a menos de 10 m; perdido, va a donde lo vio y registra escondites (escondites.ts), repartidos si hay jefe. «!» lo descubre, «?» lo busca.
 El primer tajo a quien lleva 1 s sin saber de él pega el triple y se salta el escudo. Falta la segunda parte: frases y manías de cada uno al buscar.
 Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
-al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada.
+al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada. El que lo descubre lo grita al momento (`visto`).
+Las historias de cada uno, provisionales, están en voces/personalidades.json: gente lista venida a menos, nada de paletos (lo pidió el 25-12-2026). Hablan con Haiku y no con
+Sonnet, que escribe mejor pero tarda 7-13 s y cuesta unas 20 veces más: le importa más la rapidez. Lo único grabado: los quejidos (voces/quejidos, quejidos.ts), que cortan lo que
+esté diciendo el que recibe un golpe, y las risas (voces/risas.json), que chirp.ts pega a la voz de reserva porque no sabe reírse. Faltan las risas del Risas y del Mecha: hay
+que pedirlas a Gemini cuando haya cupo; los quejidos son de Chirp y con Gemini saldrían mejor.
 Decidido el 25-12-2026: primero que jugar sea muy divertido, con muñecos; las caras, después.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
 Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa a un motor.
