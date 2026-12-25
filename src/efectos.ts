@@ -156,12 +156,14 @@ class Barra {
     if (seVe) this.caja.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
     this.caja.style.setProperty('--vida', String(vida / vidaMaxima));
     this.susto = Math.max(0, this.susto - dt);
-    const texto = this.enemigo.marcado ? '▼' : this.susto > 0 ? '!' : this.enemigo.sabe || this.enemigo.tranquilo ? '' : this.enemigo.disimula ? '…' : '?';
+    const texto = this.enemigo.marcado ? '▼' : this.susto > 0 ? '!' : this.enemigo.curando ? '+' : this.enemigo.sabe || this.enemigo.tranquilo ? '' : this.enemigo.disimula ? '…' : '?';
+    this.caja.classList.toggle('cura', this.enemigo.curando);
     this.alerta.style.opacity = seVe && texto ? '1' : '0';
     if (!seVe || !texto) return;
     this.alerta.textContent = texto;
     this.alerta.classList.toggle('visto', texto === '!');
     this.alerta.classList.toggle('remate', texto === '▼');
+    this.alerta.classList.toggle('cura', texto === '+');
     const salto = 1 + 0.6 * Math.max(0, this.susto / SUSTO - 0.75) * 4;
     this.alerta.style.transform = `${this.caja.style.transform} translateY(-10px) scale(${salto})`;
   }

@@ -11,14 +11,14 @@ import { apuntar, type Cuenta } from './gasto';
 export const MOMENTOS = [
   'visto', 'rodear', 'falla', 'ahora', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
   'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria',
-  'charla', 'pulla', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende', 'falta', 'miedo',
+  'charla', 'pulla', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende', 'falta', 'miedo', 'cubrir',
 ] as const;
 export type Momento = (typeof MOMENTOS)[number];
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
 const URGENTES: readonly Momento[] = ['falla'];
 const JUNTAS = 5;
 /** Los que solo le tocan al cabecilla. */
-const DEL_JEFE: readonly Momento[] = ['empieza', 'rodear', 'emboscada', 'muro', 'altura', 'ahora', 'fuego'];
+const DEL_JEFE: readonly Momento[] = ['empieza', 'rodear', 'emboscada', 'muro', 'altura', 'ahora', 'fuego', 'cubrir'];
 /** De estos conviene que cada uno tenga el suyo: salen a menudo. */
 const DE_CADA_UNO: readonly Momento[] = ['visto', 'falla', 'acierta', 'duele'];
 
@@ -26,7 +26,7 @@ const DE_CADA_UNO: readonly Momento[] = ['visto', 'falla', 'acierta', 'duele'];
  * Lo que depende de cuántos son y de quiénes: solo vale mientras estén en pie los mismos. Se pide con la voz rápida, para tenerlo
  * enseguida si cae alguno.
  */
-export const DE_GRUPO: readonly Momento[] = ['visto', 'empieza', 'rodear', 'ahora', 'fuego', 'emboscada', 'muro', 'altura', 'relevo', 'voy'];
+export const DE_GRUPO: readonly Momento[] = ['visto', 'empieza', 'rodear', 'ahora', 'fuego', 'emboscada', 'muro', 'altura', 'relevo', 'voy', 'cubrir'];
 const POR_GRUPO = 6;
 
 /**

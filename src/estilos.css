@@ -234,6 +234,16 @@ canvas {
   pointer-events: none;
 }
 
+/* El jefe se recupera, con los suyos delante. */
+.alerta.cura {
+  color: #6df08a;
+  font-size: 38px;
+}
+
+.vida.cura > b {
+  background: #46c766;
+}
+
 /* Se le puede rematar por la espalda. */
 .alerta.remate {
   color: #fff;

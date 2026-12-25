@@ -81,6 +81,7 @@ const CUANDO: Record<Momento, string> = {
   aprende: 'manda y se ha dado cuenta de que el guerrero ABUSA de un golpe',
   falta: 'se da cuenta de que FALTA un compañero, que iba con ellos hace un momento: lo llama por su nombre, no contesta, y se empieza a asustar. No sabe qué le ha pasado',
   miedo: 'están MUERTOS DE MIEDO: van desapareciendo compañeros sin un ruido y no ven a nadie. Habla en voz baja, cada uno a su manera de tener miedo: el que bromea, el que reza, el que echa cuentas, el que se hace el valiente. Sin llamar a los que faltan ni decir cuántos quedan',
+  cubrir: 'es el cabecilla, está MALHERIDO y se aparta a recuperarse: ORDENA a los suyos que lo cubran y no dejen pasar al guerrero, sin perder el orgullo',
   pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado',
 };
 
@@ -205,6 +206,7 @@ function orden(quien: number, momento: Momento, presentes: number[]) {
       altura: `manda, y solo tiene al ${solo}: le ORDENA subirse a un sitio alto y disparar desde allí`,
       ahora: `manda y da al ${solo} la SEÑAL de atacar los dos a la vez ya mismo (de 1 a 4 palabras)`,
       fuego: `manda y AVISA al ${solo} de que el guerrero va a lanzar una bola de fuego: que se aparte (de 2 a 5 palabras)`,
+      cubrir: `manda, está MALHERIDO y se aparta a recuperarse: le ORDENA al ${solo} que lo cubra y no deje pasar al guerrero, sin perder el orgullo. El que se aparta es él: el ${solo} se queda delante`,
       relevo: `ha caído el cabecilla y toma el mando: ya solo quedan él y el ${solo}`,
     };
     return uno[momento] ? `${uno[momento]}. Le habla a UNO: en singular` : CUANDO[momento];

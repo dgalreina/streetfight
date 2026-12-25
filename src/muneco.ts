@@ -242,9 +242,9 @@ export class Muneco {
     this.impulso[2] += lado * 11 * fuerza;
   }
 
-  /** Lo enciende de blanco y de rojo: 0, nada; 1, del todo. */
-  destellar(blanco: number, rojo = 0, azul = 0) {
-    for (const material of [this.piel, this.junta, this.cara]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5 + azul * 0.4, blanco * 0.5 + azul * 1.2);
+  /** Lo enciende de blanco, de rojo, de azul o de verde: 0, nada; 1, del todo. */
+  destellar(blanco: number, rojo = 0, azul = 0, verde = 0) {
+    for (const material of [this.piel, this.junta, this.cara]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5 + azul * 0.4 + verde * 0.5, blanco * 0.5 + azul * 1.2);
     this.cara.emissive.r += 0.9 * this.enfado ** 2;
     this.cara.emissive.g += 0.08 * this.enfado ** 2;
   }

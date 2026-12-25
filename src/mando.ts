@@ -21,6 +21,10 @@ export interface Orden {
   agacha?: boolean;
   /** Puede disparar desde ahí. */
   tira?: boolean;
+  /** Al llegar clava la rodilla y se recupera. */
+  cura?: boolean;
+  /** Protege a otro: solo ataca si el jugador se le pone a tiro. */
+  guarda?: boolean;
   /** Va callado, para que no lo oigan. */
   calla?: boolean;
   llegado?: boolean;
@@ -41,6 +45,11 @@ const PINZA = { vuelta: 5.2, espera: 3.6, ataca: 2.3, detras: 2.3, vista: 0.9, p
 /** Desde esta oleada el cabecilla se fija en los golpes que repite el jugador; y lo que espera a tener pensado cómo decirlo. */
 const SE_FIJA = 2;
 const LO_PIENSA = 3.5;
+/**
+ * El jefe malherido se aparta y los suyos lo tapan: con qué parte de su vida lo pide y con cuánta vuelve, lo que recupera por segundo,
+ * lo que dura como mucho, cuántas veces lo intenta y los segundos entre una y otra. A qué distancia del jugador se va, y a cuánto de él y entre sí se ponen los demás.
+ */
+const AMPARO = { pide: 0.35, vuelve: 0.7, porSegundo: 0.05, tope: 13, veces: 2, entre: 8, metros: 9, delante: 1.9, hueco: 1.05 };
 /** Con el jugador así de cerca, los escondidos saltan. */
 const TRAMPA = 3.4;
 /** Hasta dónde se busca dónde esconderse o subirse. */
@@ -108,6 +117,10 @@ export class Mando {
   private muro = 0;
   /** El que distrae, el que va por la espalda, si ya ha llegado a estar detrás y lo que lleva a la vista. */
   private pinza?: { cebo: Enemigo; punal: Enemigo; detras: boolean; visto: number };
+  /** El jefe se recupera: dónde, quién sigue peleando mientras, y si ya ha llegado. */
+  private amparo?: { jefe: Enemigo; suelto?: Enemigo; reloj: number; llego: boolean };
+  private amparos = 0;
+  private sinAmparo = 0;
   /** Los golpes que repite el jugador; y se los acaban de aprender. */
   readonly costumbres = new Costumbres();
   alAprender?: () => void;
@@ -135,7 +148,8 @@ export class Mando {
     this.desorden = this.aparta = this.sinAvisar = 0;
     this.dicho = this.celebrado = false;
     this.costumbres.olvidar();
-    this.pinza = undefined;
+    this.pinza = this.amparo = undefined;
+    this.amparos = this.sinAmparo = 0;
     this.falta = PRIMERA;
     const [primero, ...resto] = this.porRango;
     const escudo = resto.find((e) => e.clase === 'escudo');
@@ -236,6 +250,7 @@ export class Mando {
   actualizar(jugador: Vector3, pelea: boolean, dt: number): Enemigo[] | undefined {
     this.sinAvisar -= dt;
     this.desconcierto -= dt;
+    this.sinAmparo -= dt;
     this.fijarse(jugador);
     const { vivos } = this;
     if (!pelea) {
@@ -271,6 +286,8 @@ export class Mando {
       this.falta = Math.max(this.falta, 1.5);
       return;
     }
+    if (this.amparo) return this.amparar(this.amparo, jugador, dt);
+    if (this.pedirAmparo(jugador)) return;
     if (this.tactica) return this.seguir(this.tactica, jugador, dt);
     this.falta -= dt;
     if (this.falta <= ANTELACION && vivos.length > 1 && this.consejero.libre) this.consultar(jugador);
@@ -280,7 +297,7 @@ export class Mando {
   /** El jugador tiene el fuego a punto. */
   avisarFuego(jugador: Vector3) {
     const { vivos, cabecilla } = this;
-    if (this.sinAvisar > 0 || this.desorden > 0 || vivos.length < 2 || !cabecilla?.vida || !cabecilla.sabe) return;
+    if (this.sinAvisar > 0 || this.amparo || this.desorden > 0 || vivos.length < 2 || !cabecilla?.vida || !cabecilla.sabe) return;
     this.sinAvisar = APARTARSE.cada;
     this.soltar();
     this.aparta = APARTARSE.dura;
@@ -374,11 +391,78 @@ export class Mando {
   }
 
   private soltar() {
-    this.tactica = this.pinza = undefined;
+    this.tactica = this.pinza = this.amparo = undefined;
     for (const e of this.enemigos) {
       e.orden = undefined;
       e.distrae = false;
     }
+  }
+
+  /** Al jefe le queda poca vida y tiene quien lo tape: se retira. */
+  private pedirAmparo(jugador: Vector3) {
+    const { cabecilla: jefe } = this;
+    if (!jefe?.vida || !jefe.sabe || jefe.estado !== 'pie' || this.oleada < SE_FIJA || this.sinAmparo > 0 || this.amparos >= AMPARO.veces || jefe.vida > jefe.vidaMaxima * AMPARO.pide) return false;
+    const guardias = this.vivos.filter((e) => e !== jefe && e.sabe && e.clase !== 'tirador');
+    const sitio = guardias.length ? this.retirada(jefe, jugador) : undefined;
+    if (!sitio) return false;
+    this.soltar();
+    this.amparos++;
+    const cerca = (e: Enemigo) => e.grupo.position.distanceTo(jugador);
+    // Si hay bastantes, uno sigue peleando; el del escudo, no.
+    const suelto = guardias.length > 2 ? guardias.filter((e) => e.clase !== 'escudo').sort((a, b) => cerca(a) - cerca(b))[0] : undefined;
+    this.amparo = { jefe, suelto, reloj: 0, llego: false };
+    jefe.orden = { sitio, cura: true };
+    this.voces.decir(jefe, 'cubrir', 0, true);
+    this.voces.guion.contar(`el ${CARACTERES[jefe.voz]}, malherido, se ha apartado a recuperarse mientras los suyos lo cubren`);
+    return true;
+  }
+
+  /** Lo más lejos del jugador que pueda, por el lado en el que ya está. */
+  private retirada(jefe: Enemigo, jugador: Vector3) {
+    const { x, z } = jefe.grupo.position;
+    const rumbo = Math.atan2(x - jugador.x, z - jugador.z);
+    const lejos = (p: { x: number; z: number }) => Math.hypot(p.x - jugador.x, p.z - jugador.z);
+    const [mejor] = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]
+      .map((giro) => ({ giro, sitio: this.alrededor(jugador, rumbo + giro, AMPARO.metros) }))
+      .sort((a, b) => lejos(b.sitio) - Math.abs(b.giro) - (lejos(a.sitio) - Math.abs(a.giro)));
+    return lejos(mejor.sitio) > 4 ? { x: mejor.sitio.x, z: mejor.sitio.z } : undefined;
+  }
+
+  /** Los demás se ponen entre el jefe y el jugador, y giran con él. Se acaba si le dan, si se quedan sin nadie o si ya está mejor. */
+  private amparar(amparo: NonNullable<Mando['amparo']>, jugador: Vector3, dt: number) {
+    const { jefe, suelto } = amparo;
+    amparo.reloj += dt;
+    const demas = this.vivos.filter((e) => e !== jefe);
+    const guardias = demas.filter((e) => e !== suelto && e.sabe && e.clase !== 'tirador');
+    const bien = jefe.vida >= jefe.vidaMaxima * AMPARO.vuelve;
+    if (!jefe.orden || !guardias.length || bien || amparo.reloj > AMPARO.tope) {
+      if (!jefe.orden && amparo.llego) this.voces.guion.contar(`el guerrero ha llegado hasta el ${CARACTERES[jefe.voz]} y no lo ha dejado recuperarse`);
+      this.soltar();
+      this.sinAmparo = AMPARO.entre;
+      this.falta = DESCANSO[0] / 2;
+      if (!bien) return;
+      this.voces.decir(jefe, 'ahora', 0, true);
+      this.voces.guion.contar(`el ${CARACTERES[jefe.voz]} se ha recuperado y vuelve a la pelea`);
+      return demas;
+    }
+    if (jefe.curando) {
+      amparo.llego = true;
+      jefe.vida = Math.min(jefe.vidaMaxima, jefe.vida + jefe.vidaMaxima * AMPARO.porSegundo * dt);
+    }
+    const { x, z } = jefe.grupo.position;
+    const [dx, dz] = [jugador.x - x, jugador.z - z];
+    const d = Math.hypot(dx, dz) || 1;
+    const [ax, az] = [dx / d, dz / d];
+    const delante = Math.min(AMPARO.delante, d * 0.5);
+    // De un lado a otro, según están; el del escudo, en el centro.
+    const deLado = (e: Enemigo) => (e.grupo.position.x - x) * az - (e.grupo.position.z - z) * ax;
+    const fila = guardias.filter((e) => e.clase !== 'escudo').sort((a, b) => deLado(a) - deLado(b));
+    const escudo = guardias.find((e) => e.clase === 'escudo');
+    if (escudo) fila.splice(Math.round(fila.length / 2), 0, escudo);
+    fila.forEach((e, i) => {
+      const lado = (i - (fila.length - 1) / 2) * AMPARO.hueco;
+      e.orden = { sitio: { x: x + ax * delante + az * lado, z: z + az * delante - ax * lado }, guarda: true, llegado: e.orden?.llegado };
+    });
   }
 
   /** Cae el cabecilla: se asustan y se echan atrás. */

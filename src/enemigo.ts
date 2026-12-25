@@ -60,6 +60,7 @@ const LLEGA = 0.4;
 const SALE = 0.9;
 /** Lo que se encoge al esconderse, y la mano izquierda del cabecilla al dar órdenes. */
 const ESCONDIDO = 0.5;
+const RODILLA = 0.36;
 const SENALA = [-0.05, 0.12, 0.5, -0.35] as const;
 /** Buscando al jugador: lo que corre a donde lo ha visto u oído, y lo que anda mirando escondites, tranquilo y nervioso. */
 const RASTREA = { corre: 4.4, anda: 1.9, nervioso: 4 };
@@ -235,12 +236,17 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Está escondido: no se le ve ni la barra de vida. */
   get escondido() {
-    return this.encogido > 0.1;
+    return this.encogido > 0.1 && this.orden?.agacha === true;
+  }
+
+  /** Se está recuperando, con los suyos delante. */
+  get curando() {
+    return this.orden?.cura === true && this.orden.llegado === true && this.estado === 'pie' && this.aturdido <= 0;
   }
 
   /** Se sabe el golpe: con escudo lo aguanta y, si no, brinca a un lado. Dice si ha podido. */
   esquivar(jugador: THREE.Vector3, dura: number) {
-    if (this.estado !== 'pie' || !this.sabe) return false;
+    if (this.estado !== 'pie' || !this.sabe || this.curando) return false;
     this.quiebro = dura;
     this.aturdido = 0;
     if (this.cubierto) return true;
@@ -343,7 +349,7 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Puede recibir el turno de atacar. */
   get dispuesto() {
-    return this.estado === 'pie' && this.sabe && this.aturdido <= 0 && (!this.orden || (this.orden.tira === true && this.orden.llegado === true));
+    return this.estado === 'pie' && this.sabe && this.aturdido <= 0 && (!this.orden || ((this.orden.tira === true || this.orden.guarda === true) && this.orden.llegado === true));
   }
 
   /** Puede ver y oír: ni por los aires ni en el suelo. */
@@ -493,7 +499,7 @@ export class Enemigo implements Luchador, Hablante {
     this.herida = this.estado === 'sujeto' && this.clavado ? Math.min(1, this.herida + dt / 0.4) : 0;
     if (this.herida > 0) this.muneco.encajar(0, 1.1 * this.herida * dt * 9, 0, 1);
     this.encoge += ((this.sabe || !this.enPie ? 0 : this.miedo) - this.encoge) * Math.min(1, 5 * dt);
-    this.encogido = THREE.MathUtils.damp(this.encogido, this.estado === 'pie' && this.orden?.agacha && this.orden.llegado ? ESCONDIDO : 0, 10, dt);
+    this.encogido = THREE.MathUtils.damp(this.encogido, this.estado === 'pie' && this.orden?.agacha && this.orden.llegado ? ESCONDIDO : this.curando ? RODILLA : 0, 10, dt);
 
     if (this.estado === 'vuelo') {
       // Lanzado, va recostado en el aire hasta que empieza a caer de verdad.
@@ -617,7 +623,7 @@ export class Enemigo implements Luchador, Hablante {
     // Se va encendiendo de rojo mientras prepara el tajo.
     const carga = this.estado === 'ataca' && !this.porrazo ? THREE.MathUtils.clamp(this.tiempo / this.elegido.activo[0], 0, 1) * (this.tiempo > this.elegido.activo[1] ? 0 : 1) : 0;
     if (this.modo.explota) this.muneco.encender(COLORADO + (1 - COLORADO) * this.furia);
-    this.muneco.destellar(this.temblor ** 2, carga ** 2);
+    this.muneco.destellar(this.temblor ** 2, carga ** 2, 0, this.curando ? 0.45 + 0.35 * Math.sin(performance.now() / 160) : 0);
   }
 
   /** Se acerca, guarda la distancia y elige el momento de atacar. */
@@ -635,7 +641,7 @@ export class Enemigo implements Luchador, Hablante {
 
     if (this.orden) {
       this.acudir(this.orden, haciaDonde, dt);
-      if (!turno || !this.orden.tira || !this.orden.llegado) return;
+      if (!turno || !(this.orden.tira || this.orden.guarda) || !this.orden.llegado) return;
       return this.decidir(jugador, ruta, dt);
     }
     const sube = jugador.y - this.grupo.position.y;
