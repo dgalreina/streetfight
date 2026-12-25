@@ -67,12 +67,19 @@ export interface Tajo {
   vertical?: number;
   /** Levanta también a quien está en pie. */
   lanza?: boolean;
+  /** De 0 a 1, lo vistoso que es: el tamaño y el color de la estela, los destellos y las ondas. Desde `REMATE_DE_COMBO`, la cámara se acerca. */
+  gala?: number;
+  /** Las piernas, si lo da en el aire: tiempo; muslo, rodilla y tobillo de la derecha, y luego los de la izquierda. */
+  vuelo?: readonly Clave[];
   /** Pausa al impactar, en segundos, y temblor de cámara, en metros. */
   pausa: number;
   temblor: number;
 }
 
 const TUMBADO = Math.PI / 2;
+
+/** Desde esta `gala`, el golpe es de los que cierran un combo. */
+export const REMATE_DE_COMBO = 0.9;
 
 /** El combo: tajo a la derecha, a la izquierda, pincho, patada para desclavarlo, y el giro sobre la espada. */
 export const TAJOS: readonly Tajo[] = [
@@ -97,7 +104,7 @@ export const TAJOS: readonly Tajo[] = [
       [0.52, 0.32, 0, -0.36, 0.32, 0.22],
     ],
     filo: TUMBADO, activo: [0.1, 0.28], impacto: 0.17, encadena: 0.3, fin: 0.5,
-    dano: 12, empuje: 3.4, derriba: false, pausa: 0.065, temblor: 0.035,
+    dano: 12, empuje: 3.4, derriba: false, pausa: 0.065, temblor: 0.035, gala: 0.1,
   },
   {
     nombre: 'revés',
@@ -120,7 +127,7 @@ export const TAJOS: readonly Tajo[] = [
       [0.52, 0.49, 0, 0.12, -0.27, -0.05],
     ],
     filo: TUMBADO, activo: [0.09, 0.27], impacto: 0.16, encadena: 0.3, fin: 0.5,
-    dano: 12, empuje: 3.2, derriba: false, pausa: 0.065, temblor: 0.04,
+    dano: 12, empuje: 3.2, derriba: false, pausa: 0.065, temblor: 0.04, gala: 0.25,
   },
   {
     nombre: 'pincho',
@@ -147,7 +154,7 @@ export const TAJOS: readonly Tajo[] = [
       [0.5, 0.3, 0.02, -0.42, -0.06, -0.06],
     ],
     filo: TUMBADO, activo: [0.14, 0.32], impacto: 0.2, encadena: 0.33, fin: 0.5, distancia: 1.25, busca: 4.5, avanza: 2.8, solo: 1.1,
-    dano: 14, empuje: 2, derriba: false, pausa: 0.09, temblor: 0.05,
+    dano: 14, empuje: 2, derriba: false, pausa: 0.09, temblor: 0.05, gala: 0.4,
   },
   {
     nombre: 'empujón',
@@ -179,7 +186,7 @@ export const TAJOS: readonly Tajo[] = [
       [0.5, 0.24, -0.12, 0.3, 0.05, 0],
     ],
     filo: 0, activo: [0.18, 0.33], impacto: 0.18, encadena: 0.36, fin: 0.52, distancia: 0.96, avanza: 2.2, solo: 0.35,
-    dano: 12, empuje: 4.2, derriba: false, aparta: true, pausa: 0.09, temblor: 0.07,
+    dano: 12, empuje: 4.2, derriba: false, aparta: true, pausa: 0.09, temblor: 0.07, gala: 0.5,
   },
   {
     nombre: 'molinete',
@@ -218,7 +225,7 @@ export const TAJOS: readonly Tajo[] = [
     ],
     pivote: { lejos: 0.55, clava: 0.21, sube: [0.28, 0.42], baja: [0.8, 0.94], gira: [0.27, 0.93], vueltas: 2, suelta: 0.97 },
     filo: 0, activo: [0.35, 0.84], impacto: 0.2, encadena: 1.06, fin: 1.3, distancia: 1.6, busca: 4.5, avanza: 1.9, solo: 0.2,
-    dano: 26, empuje: 7, derriba: true, pausa: 0.13, temblor: 0.11,
+    dano: 26, empuje: 7, derriba: true, pausa: 0.13, temblor: 0.11, gala: 1,
   },
 ];
 
@@ -237,7 +244,7 @@ export const MANDOBLE: Tajo = {
     [0.62, 0.08, -0.3, 0.42, 0.54, 0.1, 0.3, 0.5, 0.24, 1],
   ],
   filo: 0, activo: [0.21, 0.38], impacto: 0.28, encadena: 0.56, fin: 0.68,
-  dano: 26, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11,
+  dano: 26, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11, gala: 0.9,
 };
 
 /** De abajo arriba: manda al enemigo por los aires. */
@@ -260,14 +267,80 @@ export const LANZAR: Tajo = {
     [0.3, -0.9, -0.2, 0.2],
   ],
   filo: 0.3, activo: [0.13, 0.33], impacto: 0.2, encadena: 0.42, fin: 0.58,
-  dano: 12, empuje: 0.7, derriba: true, distancia: 0.65, pausa: 0.09, temblor: 0.06, vertical: 7.6, lanza: true,
+  dano: 12, empuje: 0.7, derriba: true, distancia: 0.65, pausa: 0.09, temblor: 0.06, gala: 0.6, vertical: 7.6, lanza: true,
 };
 
-/** En el aire: dos tajos que lo sostienen arriba y uno que lo estampa contra el suelo. */
+/** Cae en picado con la espada por delante, como Clive: la alza, se deja caer sobre ella y revienta el suelo. */
+export const PICADO: Tajo = {
+  nombre: 'picado',
+  claves: [
+    [0, -0.36, 0.1, 0.1, -0.8, -1, -0.3, 0, 0.02, 0.4],
+    [0.09, -0.02, 0.5, 0.1, -1.5, -0.1, -0.25, -0.34, 0, 0.4],
+    [0.16, 0.08, 0.42, 0.24, -0.2, 0, -0.1, -0.2, 0, 0.6],
+    [0.22, 0.14, -0.1, 0.5, 1.12, 0, 0.12, 0.38, 0, 1],
+    [0.3, 0.15, -0.2, 0.48, 1.2, 0, 0.16, 0.46, 0, 1],
+    [0.35, 0.15, -0.3, 0.44, 1.25, 0, 0.18, 0.6, 0.36, 1],
+    [0.56, 0.15, -0.28, 0.44, 1.22, 0, 0.16, 0.54, 0.33, 1],
+    [0.68, -0.2, -0.2, 0.36, 0.7, -0.6, -0.3, 0.2, 0.18, 1],
+    [0.82, -0.44, -0.12, 0.12, 0.4, -1.4, -0.6, 0.02, 0.1, 1],
+  ],
+  cuerpo: [
+    [0, 0.2, 0.1, 0.3, 0, 0],
+    [0.09, -0.3, 0.5, 0.12, -0.3, -0.2],
+    [0.16, -0.26, 0.36, 0.26, -0.2, -0.1],
+    [0.22, -0.24, -0.02, 0.46, 0.2, 0.05],
+    [0.35, -0.24, -0.22, 0.42, 0.25, 0.1],
+    [0.56, -0.24, -0.2, 0.42, 0.2, 0.05],
+    [0.82, 0.4, -0.1, -0.1, -0.05, 0],
+  ],
+  vuelo: [
+    [0, -1, 1.4, 0.5, -0.2, 1.2, 0.7],
+    [0.1, -1.5, 2.1, 0.6, -0.9, 2.2, 0.8],
+    [0.22, -0.55, 1.5, 0.9, 0.35, 1.05, 1],
+    [0.3, -0.6, 1.35, 0.8, 0.3, 0.9, 1],
+  ],
+  filo: 0, activo: [0.16, 0.42], impacto: 0.16, encadena: 0.6, fin: 0.82,
+  dano: 22, empuje: 2.5, derriba: true, pausa: 0.13, temblor: 0.13, gala: 1, vertical: -14,
+};
+/** Hasta que no toca el suelo, se queda en este momento de la caída. */
+export const PICADO_CAE = 0.3;
+/** Lo que alcanza al reventar el suelo, y lo que hace a los de alrededor. */
+export const REVIENTA = { radio: 2.7, dano: 14, empuje: 5 };
+
+/** En el aire: tres tajos que lo sostienen arriba, el último dando una vuelta entera, y la caída en picado. */
 export const AEREOS: readonly Tajo[] = [
-  { ...TAJOS[0], nombre: 'aéreo derecha', empuje: 1.1, dano: 9, vertical: 2.9 },
-  { ...TAJOS[1], nombre: 'aéreo revés', empuje: 1.1, dano: 9, vertical: 2.9 },
-  { ...MANDOBLE, nombre: 'picado', empuje: 2.5, dano: 20, vertical: -14 },
+  {
+    ...TAJOS[0], nombre: 'aéreo derecha', empuje: 1, dano: 9, vertical: 2.9, gala: 0.35,
+    vuelo: [
+      [0, -0.5, 1.2, 0.5, -1.1, 1.6, 0.5],
+      [0.09, 0.25, 1.35, 0.8, -1.5, 1.9, 0.5],
+      [0.2, -1.35, 1.7, 0.5, 0.35, 1.1, 0.95],
+      [0.33, -1.5, 1.95, 0.5, 0.5, 1.2, 1],
+      [0.52, -1.2, 1.6, 0.5, 0.3, 1, 0.9],
+    ],
+  },
+  {
+    ...TAJOS[1], nombre: 'aéreo revés', empuje: 1, dano: 9, vertical: 2.9, gala: 0.5,
+    vuelo: [
+      [0, -1.4, 1.8, 0.5, 0.4, 1.1, 0.9],
+      [0.09, -1.6, 2.2, 0.6, -0.5, 1.8, 0.8],
+      [0.2, 0.1, 0.8, 0.9, -1.5, 1.5, 0.3],
+      [0.32, 0.55, 0.75, 1, -1.65, 1.35, 0.2],
+      [0.52, 0.4, 0.8, 1, -1.3, 1.3, 0.3],
+    ],
+  },
+  {
+    ...TAJOS[0], nombre: 'aéreo vuelta', empuje: 1, dano: 12, vertical: 3.3, gala: 0.75, pausa: 0.09, temblor: 0.06,
+    gira: [0.02, 0.36], encadena: 0.36, fin: 0.54,
+    vuelo: [
+      [0, 0.4, 0.8, 1, -1.3, 1.3, 0.3],
+      [0.1, -0.7, 2.1, 0.8, -0.7, 2.1, 0.8],
+      [0.24, 0.1, 0.5, 1, -0.5, 1.3, 0.8],
+      [0.36, 0.45, 0.6, 1, -1.3, 1.7, 0.4],
+      [0.52, 0.3, 0.7, 1, -1, 1.4, 0.4],
+    ],
+  },
+  PICADO,
 ];
 
 /** Corriendo: se lanza con la espada por delante. */
@@ -281,7 +354,7 @@ export const ESTOCADA: Tajo = {
     [0.46, 0.12, -0.03, 0.51, 0.04, 0.08, 0.78, 0.46, 0.27, 1],
   ],
   filo: TUMBADO, activo: [0.1, 0.36], impacto: 0.3, encadena: 0.4, fin: 0.56,
-  dano: 18, empuje: 8, derriba: true, pausa: 0.11, temblor: 0.08, busca: 6.5, avanza: 5, solo: 3.6,
+  dano: 18, empuje: 8, derriba: true, pausa: 0.11, temblor: 0.08, gala: 0.6, busca: 6.5, avanza: 5, solo: 3.6,
 };
 
 /** Al salir de la voltereta: una vuelta entera que barre todo alrededor. */
@@ -295,7 +368,30 @@ export const GIRATORIO: Tajo = {
     [0.56, -0.36, -0.1, 0.32, 0.1, -0.7, 0.3, 0.12, 0.12, 1],
   ],
   filo: TUMBADO, activo: [0.09, 0.46], impacto: 0.12, encadena: 0.48, fin: 0.64,
-  dano: 16, empuje: 6, derriba: true, pausa: 0.07, temblor: 0.07, gira: [0.07, 0.48], avanza: 0.8,
+  dano: 16, empuje: 6, derriba: true, pausa: 0.07, temblor: 0.07, gala: 0.6, gira: [0.07, 0.48], avanza: 0.8,
+};
+
+/** Tras ganar un choque de espadas: una vuelta entera y lo parte en dos. */
+export const CONTRA: Tajo = {
+  ...GIRATORIO, nombre: 'contragolpe',
+  dano: 38, empuje: 9, pausa: 0.16, temblor: 0.14, gala: 1, busca: 4.5, avanza: 2.6,
+};
+
+/** Espada contra espada. No va con el reloj, sino con quién empuja más: 0, cede; 1, vence. */
+export const CHOQUE: Tajo = {
+  nombre: 'choque',
+  claves: [
+    [0, 0.06, 0.02, 0.24, -1.05, 0.42, -0.3, -0.3, 0.2, 1],
+    [0.5, 0.08, -0.04, 0.38, -0.95, 0.42, 0.05, 0.16, 0.17, 1],
+    [1, 0.08, 0.02, 0.5, -0.72, 0.42, 0.35, 0.5, 0.2, 1],
+  ],
+  cuerpo: [
+    [0, -0.32, -0.08, 0.26, -0.1, 0.1],
+    [0.5, -0.32, -0.14, 0.36, 0.1, -0.05],
+    [1, -0.32, -0.08, 0.46, 0.15, -0.15],
+  ],
+  filo: 0, activo: [9, 9], impacto: 0, encadena: 9, fin: 9,
+  dano: 0, empuje: 0, derriba: false, pausa: 0, temblor: 0,
 };
 
 /** Dos tajos, una pausa y otro: cinco estocadas seguidas que lo dejan clavado en el sitio. */

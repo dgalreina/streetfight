@@ -5,7 +5,7 @@ import type { Golpe, Luchador } from './combate';
 import { alturaSuelo, desplazar, distanciaLibre, ESCALON, type Bloque } from './colisiones';
 import type { Orden } from './mando';
 import { COLORADO, Muneco, pasos, type Estado } from './muneco';
-import { ATAQUES_ENEMIGO, DISPARO, type Tajo } from './tajos';
+import { ATAQUES_ENEMIGO, CHOQUE, DISPARO, type Tajo } from './tajos';
 import { TIPOS, type Clase, type Tipo } from './tipos';
 import type { Hablante } from './voces';
 
@@ -72,6 +72,8 @@ const ESPALDA = { metros: 1.9, coseno: -0.25, jefe: 0.6 };
 const AHOGO = [0.02, 0.1, 0.2, 0.15] as const;
 /** El cabecilla aguanta más. */
 const MANDO = 1.35;
+/** Al perder un choque de espadas: lo que retrocede y lo que se queda vendido, si solo se lo han parado y si le han ganado empujando; y la guardia que le quita al Patrón. */
+const VENDIDO = { empuje: [2.6, 4], dura: [1.25, 1.7], guardia: [30, 60] };
 const EN_SUELO = 0.8;
 const LEVANTARSE = 0.75;
 const DESAPARECER = 2.6;
@@ -102,7 +104,7 @@ export class Enemigo implements Luchador, Hablante {
   private ritmo = 1;
   private pega = 1;
   vida = VIDA;
-  estado: 'pie' | 'ataca' | 'salta' | 'vuelo' | 'suelo' | 'levanta' | 'sujeto' | 'roto' | 'brinca' | 'grita' | 'fuera' = 'pie';
+  estado: 'pie' | 'ataca' | 'salta' | 'vuelo' | 'suelo' | 'levanta' | 'sujeto' | 'roto' | 'brinca' | 'grita' | 'choque' | 'fuera' = 'pie';
   ataques = 0;
   clase: Clase = 'soldado';
   private tipo: Tipo = TIPOS.soldado;
@@ -320,6 +322,36 @@ export class Enemigo implements Luchador, Hablante {
     this.pasar('vuelo');
   }
 
+  /** Con quién empuja más en un choque de espadas: 0, cede; 1, vence. */
+  pulso = 0.5;
+
+  /** Está soltando un tajo de espada de los que se pueden parar con otra. */
+  get chocable() {
+    return this.estado === 'ataca' && !this.amago && !this.porrazo && this.clase !== 'tirador' && this.vida > 0;
+  }
+
+  /** Las espadas se encuentran. */
+  chocar(rumbo: number) {
+    this.velocidad.set(0, 0, 0);
+    this.orden = undefined;
+    this.grupo.rotation.y = rumbo;
+    this.pulso = 0.4;
+    this.pasar('choque');
+  }
+
+  /** Si pierde, sale hacia atrás y se queda vendido. */
+  trasChoque(direccion: THREE.Vector3, pierde: boolean, largo: boolean) {
+    this.pasar('pie');
+    this.esperar();
+    if (!pierde) return;
+    const k = largo ? 1 : 0;
+    this.aturdido = VENDIDO.dura[k];
+    this.velocidad.copy(direccion).multiplyScalar(VENDIDO.empuje[k]);
+    this.temblor = 0.6;
+    this.muneco.encajar(0, -1.1, 0.5, 0.9);
+    this.desequilibrar(VENDIDO.guardia[k]);
+  }
+
   /** Le quita equilibrio: a los de la banda, nada. */
   desequilibrar(_cuanto: number) {}
 
@@ -517,6 +549,7 @@ export class Enemigo implements Luchador, Hablante {
     // Vencido, se hunde: el suelo es el que pisaba al caer.
     if (this.estado !== 'suelo' || this.vida > 0) this.apoyo = posicion.y;
     const suelo = alturaSuelo(this.bloques, { x: posicion.x, y: Math.max(posicion.y, this.apoyo), z: posicion.z });
+    if (this.estado === 'choque') this.velocidad.set(0, 0, 0);
     let agachar = 0;
     // Con la espada dentro se va doblando; asustado, se encoge.
     this.herida = this.estado === 'sujeto' && this.clavado ? Math.min(1, this.herida + dt / 0.4) : 0;
@@ -584,14 +617,15 @@ export class Enemigo implements Luchador, Hablante {
       this.rodeo = 0.9;
       this.lado = Math.random() < 0.5 ? -1 : 1;
     }
-    this.muneco.animar(dt, {
+    // Empujando no le afecta que los demás vayan despacio.
+    this.muneco.animar(this.estado === 'choque' ? dt * 4 : dt, {
       guardia: this.enGuardia ? 1 : 0,
       // Los pasos van hacia donde se mueve, aunque mire al jugador.
       ...(this.enPie || this.estado === 'levanta' || this.estado === 'roto' ? pasos(vx, vz, giro) : { rapidez: 0 }),
       enSuelo: this.estado !== 'salta' && !this.vuela,
       subida: this.estado === 'salta' ? this.velocidad.y : 0,
       giro: 0,
-      tajo: this.tajo && { cual: this.elegido, tiempo: this.tiempo },
+      tajo: this.estado === 'choque' ? { cual: CHOQUE, tiempo: this.pulso } : this.tajo && { cual: this.elegido, tiempo: this.tiempo },
       tumbado: this.tumbado,
       boca: this.boca,
       agachar: agachar + this.encogido + 0.16 * this.herida + 0.17 * this.encoge + this.hunde,
@@ -641,10 +675,10 @@ export class Enemigo implements Luchador, Hablante {
   }
 
   /** Se quita de en medio si está pegado a la cámara. */
-  despejar(camara: THREE.Vector3) {
+  despejar(camara: THREE.Vector3, tapa = TAPA_VISTA) {
     const { x, y, z } = this.grupo.position;
     const alto = THREE.MathUtils.clamp(camara.y, y, y + 1.8);
-    this.muneco.grupo.visible = Math.hypot(camara.x - x, camara.y - alto, camara.z - z) > TAPA_VISTA;
+    this.muneco.grupo.visible = Math.hypot(camara.x - x, camara.y - alto, camara.z - z) > tapa;
   }
 
   /** Vibra en el sitio mientras dura la pausa del impacto; usa el tiempo real, no el del juego. */
@@ -832,7 +866,7 @@ export class Enemigo implements Luchador, Hablante {
 
   private ocupar() {
     const { x, y, z } = this.grupo.position;
-    const alto = this.enPie || this.estado === 'roto' || this.estado === 'grita' || this.estado === 'salta' || this.estado === 'levanta' ? y + 1.8 : -1;
+    const alto = this.enPie || this.estado === 'roto' || this.estado === 'grita' || this.estado === 'choque' || this.estado === 'salta' || this.estado === 'levanta' ? y + 1.8 : -1;
     Object.assign(this.cuerpo, { x0: x - RADIO, x1: x + RADIO, z0: z - RADIO, z1: z + RADIO, y0: alto > 0 ? y : -2, y1: alto });
   }
 }

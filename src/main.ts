@@ -51,7 +51,8 @@ function empezar(oleada = 1) {
   fuego.reiniciar();
   disparos.reiniciar();
   efectos.borrarCerco();
-  combate.lento = 0;
+  combate.reiniciar();
+  camara.cortar();
   cuadrilla.reiniciar(jugador.grupo.position, oleada);
 }
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
@@ -67,6 +68,12 @@ combate.alPasar = (suceso, quien) => {
   }
   cuadrilla.piques.ocurre(suceso, quien);
   if (suceso === 'falla') cuadrilla.aprovechar(jugador.grupo.position);
+};
+combate.alEnfocar = (cual, quien) => camara.enfocar(cual, jugador.grupo.position, quien?.grupo.position);
+combate.alChocar = (largo) => marcador.anunciar('¡Choque!', '', largo ? 700 : 600);
+combate.alAcabarChoque = (gana, largo) => {
+  if (largo) camara.desenfocar();
+  if (gana) marcador.anunciar(largo ? '¡Tuyo!' : '¡Parado!', 'Ataca: contragolpe', 900);
 };
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900);
 /** Vida que se recupera al superar una oleada. */
@@ -173,8 +180,6 @@ ajustarTamano();
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
 if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
 
-/** A qué velocidad van los enemigos tras una esquiva perfecta. */
-const LENTITUD = 0.22;
 const medidas = new Medidas(renderer, cuadrilla.voces.guion);
 const ajustes = new Ajustes(medidas);
 ajustes.alPatron = () => empezar(ESTRENO);
@@ -204,10 +209,7 @@ renderer.setAnimationLoop(() => {
   }
   if (ajustes.abierto || portada.abierta) return dibujar();
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
-  const paso = Math.max(0, dt - combate.pausa);
-  combate.pausa = Math.max(0, combate.pausa - dt);
-  combate.lento = Math.max(0, combate.lento - dt);
-  const pasoEnemigos = combate.lento > 0 ? paso * LENTITUD : paso;
+  const { paso, pasoEnemigos } = combate.tiempos(dt);
   if (leerFijar()) fijado.alternar();
   const toque = leerToque();
   if (toque) fijado.tocar(toque, camara.camara);
@@ -218,7 +220,7 @@ renderer.setAnimationLoop(() => {
   cuadrilla.actualizar(jugador.grupo.position, jugador.vida > 0, pasoEnemigos);
   jugador.vibrar(dt);
   cuadrilla.vibrar(dt);
-  combate.actualizar(paso, pasoEnemigos);
+  combate.actualizar(paso, pasoEnemigos, dt);
   cuadrilla.verFuego(fuego.bolas, jugador.grupo.position);
   fuego.avanzar(paso);
   disparos.actualizar(pasoEnemigos, paso, dt);
@@ -227,14 +229,15 @@ renderer.setAnimationLoop(() => {
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);
-  camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position);
+  camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position);
   for (const e of enemigos) e.marcado = e === jugador.rematable;
-  for (const e of enemigos) e.despejar(camara.camara.position);
+  for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);
   cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   efectos.actualizar(camara.camara, dt);
   fuego.dibujar(camara.camara, dt, jugador.carga > 0 ? jugador.palma(palma) : undefined, jugador.carga);
   fijado.dibujar(camara.camara);
+  marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : undefined);
   marcador.actualizar();
   dibujar();
 });

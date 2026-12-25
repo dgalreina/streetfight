@@ -254,6 +254,9 @@ export class Muneco {
   private readonly enEspalda = new THREE.Object3D();
   /** Lo mismo para la pierna que da la patada. */
   private pesoPatada = 0;
+  /** Las piernas de un tajo en el aire: la derecha y la izquierda. */
+  private vuelo = [0, 0, 0, 0, 0, 0];
+  private pesoVuelo = 0;
   private patada = [0, 0, 0, 0];
   private conLaZurda = false;
   /** Lo que separa el golpe nuevo de la postura del anterior, que se va borrando, y cuál era. */
@@ -453,6 +456,8 @@ export class Muneco {
     if (patea) this.conLaZurda = tajo.cual.zurda === true;
     if (tajo && patea) this.patada = posturaEn(patea, tajo.tiempo);
     this.pesoPatada = damp(this.pesoPatada, patea ? 1 : 0, patea ? 40 : 14, dt);
+    if (tajo?.cual.vuelo) this.vuelo = posturaEn(tajo.cual.vuelo, tajo.tiempo);
+    this.pesoVuelo = damp(this.pesoVuelo, tajo?.cual.vuelo ? 1 : 0, tajo?.cual.vuelo ? 26 : 10, dt);
     const [mx, my, mz, hojaBaja, hojaAbre, tronco, vence, hunde, pies] = this.golpe;
     const pone = tajo ? (tajo.tiempo < tajo.cual.encadena ? tajo.cual.mano : undefined) : mano;
     // En un tajo, la mano libre no lanza magia: agarra.
@@ -565,10 +570,11 @@ export class Muneco {
       const enVuelo = sube === 0 ? mezclar([-1.5, 1.75, 0.5], prota ? [-0.52, 0.28, 0.1] : [-0.62, 0.62, 0.15], cae) : mezclar([0.5, 0.5, 0.85], [prota ? 0.22 : 0.05, prota ? 0.75 : 0.42, 0.55], cae);
       const vuela = mezclar(enVuelo, sube === 0 ? [-0.6, 0.65, 0.5] : [0.38, 0.22, 0.95], estira);
       const salto = mezclar(mezclar(vuela, sube === 0 ? [-1.6, 1.95, 0.55] : [-0.35, 1.75, 0.8], cima * 0.85), i === 0 ? [-1.05, 0.55, -0.15] : [-0.55, 1.15, 0.3], this.atras);
+      const enTajo = mezclar(salto, i === 1 ? this.vuelo.slice(0, 3) : this.vuelo.slice(3), this.pesoVuelo);
       const flojo = boca < 0 ? (volando ? [-0.75 - 0.2 * i, 0.7, 0.5] : [-0.3 - 0.12 * i, 0.5 + 0.2 * i, 0.4]) : [0.05, 0.15 + 0.2 * i, 0.9];
       const patada = tendido > 0 ? TIJERA[i] : this.patada;
       const pesa = tendido > 0 ? tendido : (i === 0) === this.conLaZurda ? this.pesoPatada : 0;
-      const [muslo, rodilla, tobillo] = mezclar(mezclar(mezclar(mezclar(suelo, salto, this.aire), patada, pesa), flojo, caido), i === 0 ? [-2.05, 2.25, 0.4] : [-1.55, 2.05, 0.6], ovillo);
+      const [muslo, rodilla, tobillo] = mezclar(mezclar(mezclar(mezclar(suelo, enTajo, this.aire), patada, pesa), flojo, caido), i === 0 ? [-2.05, 2.25, 0.4] : [-1.55, 2.05, 0.6], ovillo);
       const aLaRodilla = MUSLO * Math.cos(muslo) - alto;
       hundido = Math.max(hundido, TOBILLO + aLaRodilla + PANTORRILLA * Math.cos(muslo + rodilla), prota * (0.09 + aLaRodilla));
       const enTierra = firme * (1 - pesa);

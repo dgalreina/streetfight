@@ -182,6 +182,20 @@ export function fuegoEstalla(carga: number) {
   nota('sine', 120, 30, 0.8 + 0.2 * carga, 0.35 + 0.35 * carga);
 }
 
+/** Dos espadas que se encuentran. */
+export function choque(largo: boolean) {
+  const v = 0.96 + Math.random() * 0.08;
+  for (const [f, fuerza] of [[1240, 0.2], [1870, 0.17], [2790, 0.13], [4180, 0.1], [5630, 0.06]]) nota('triangle', f * v, f * v * 0.992, fuerza, largo ? 1.1 : 0.7);
+  soplo('highpass', 6500, 2200, 0.8, 0.9, 0.001, 0.14);
+  nota('sine', 190, 60, 0.9, 0.22);
+}
+
+/** Las hojas rozan mientras empujan. */
+export function roce() {
+  const f = 2600 + Math.random() * 1600;
+  soplo('bandpass', f, f * 1.25, 5, 0.3, 0.01, 0.09);
+}
+
 /** Un escudo para el golpe, o se aparta. */
 export function escudo(abierto: boolean) {
   for (const f of abierto ? [520, 830, 1310] : [980, 1570, 2480]) nota('triangle', f, f * 0.97, 0.16, abierto ? 0.6 : 0.3);

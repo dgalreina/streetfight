@@ -11,6 +11,7 @@ const GUARDADO = 'streetfight-record';
 /** Uno en cada oleada, para ir descubriendo los movimientos. */
 const CONSEJOS = [
   'Esquiva justo antes del golpe: el tiempo se frena',
+  'Ataca justo cuando te vaya a dar: chocan las espadas',
   'Escudo: dale por la espalda con la magia, o apártaselo con un golpe fuerte',
   'Rápidos: atacan seguido, pero aguantan poco',
   'Tirador: devuélvele los disparos de un tajo',
@@ -22,7 +23,7 @@ const CONSEJOS = [
   'Dos tajos, una pausa y otro: ráfaga',
   'Magia: apareces junto al enemigo señalado, también en el aire',
   'Un tajo, una pausa y sigue: patadas',
-  'En el aire, mantén atacar: caída en picado',
+  'En el aire: tres tajos y caída en picado, que revienta el suelo',
   'Varía los golpes para subir de nota',
 ];
 
@@ -58,6 +59,7 @@ export class Marcador {
   private readonly cartel = crear('cartel', '<strong></strong><span></span>');
   private readonly final = crear('final');
   private readonly jefe = crear('jefe', '<strong>El Patrón</strong><div class="vida"><i></i><b></b></div><div class="guardia"><b></b></div>');
+  private readonly pulso = crear('pulso', '¡Dale a atacar!<div></div>');
   /** Partida de prueba, empezada por el Patrón: no cuenta para el récord. */
   prueba = false;
   private record = leerRecord();
@@ -95,6 +97,12 @@ export class Marcador {
       [{ opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, offset: 0.1 }, { opacity: 1, scale: 1, offset: 0.8 }, { opacity: 0, scale: 1 }],
       { duration: dura, easing: 'ease-out' },
     );
+  }
+
+  /** Quién va ganando el choque de espadas, si lo hay. */
+  empujar(fuerza?: number) {
+    this.pulso.classList.toggle('visible', fuerza !== undefined);
+    if (fuerza !== undefined) this.pulso.style.setProperty('--fuerza', fuerza.toFixed(3));
   }
 
   oleada(cual: number) {

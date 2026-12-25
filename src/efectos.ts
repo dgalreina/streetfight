@@ -7,7 +7,13 @@ import type { Enemigo } from './enemigo';
 /** Cuánto dura la estela, en segundos, y con cuántos trozos se dibuja. */
 const ESTELA = 0.13;
 const TRAMOS = 72;
-const CHISPAS = 72;
+const CHISPAS = 130;
+/** Colores de la estela del protagonista: de un golpe flojo a uno que cierra el combo. */
+const FRIO = new THREE.Color(0.5, 0.75, 1.1);
+const FUEGO = new THREE.Color(1.25, 0.4, 0.07);
+/** Cuántas ondas puede haber a la vez en el suelo y en el aire, y lo que duran. */
+const ONDAS = 3;
+const ONDA = 0.42;
 
 interface Muestra {
   base: THREE.Vector3;
@@ -27,7 +33,7 @@ export class Estela {
 
   constructor(
     private readonly tono: THREE.Color,
-    private readonly dura = ESTELA,
+    private dura = ESTELA,
   ) {
     const forma = new THREE.BufferGeometry();
     for (const datos of [this.sitios, this.colores]) datos.setUsage(THREE.DynamicDrawUsage);
@@ -41,6 +47,18 @@ export class Estela {
     this.malla.frustumCulled = false;
   }
 
+  private alarga = 0;
+  /** Desde qué parte de la hoja empieza: cuanto más vistosa, más hacia la punta, para que no sea una sábana. */
+  private nace = 0.3;
+
+  /** De 0 a 1, lo vistosa que tiene que ser: más ancha, más larga y del azul al fuego. */
+  lucir(gala: number, ancha = false) {
+    this.tono.copy(FRIO).lerp(FUEGO, THREE.MathUtils.smoothstep(gala, 0.3, 0.95)).multiplyScalar(1 + 0.5 * gala);
+    this.dura = ESTELA * (0.9 + 1.1 * gala);
+    this.alarga = ancha ? 0.05 : 0.4 * gala;
+    this.nace = ancha ? 0.72 : 0.3 + 0.35 * gala;
+  }
+
   /** Olvida lo anterior, para que no se una con lo que viene. */
   cortar() {
     this.muestras = [];
@@ -52,7 +70,7 @@ export class Estela {
     if (dt > 0) {
       for (const m of this.muestras) m.edad += dt;
       this.muestras = this.muestras.filter((m) => m.edad < this.dura);
-      if (corta) this.muestras.push({ base: base.clone().lerp(punta, 0.3), punta: punta.clone(), edad: 0 });
+      if (corta) this.muestras.push({ base: base.clone().lerp(punta, this.nace), punta: base.clone().lerp(punta, 1 + this.alarga), edad: 0 });
     }
     const n = this.muestras.length;
     // Se queda un punto sin tamaño cuando no hay estela, en vez de ocultarla: así no hay tirón la primera vez.
@@ -185,6 +203,10 @@ export class Efectos {
   private temblor = 0;
   /** Dónde va a caer el Patrón: el borde, y lo que se va llenando. */
   private readonly cerco: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
+  private readonly ondas: { malla: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | THREE.Sprite; llano: boolean; queda: number; radio: number; color: THREE.Color }[];
+  private turno = 0;
+  private tamano = 1;
+  private readonly rayas = document.createElement('div');
   private readonly caida = { radio: 1, dura: 1, queda: 0, onda: 0 };
 
   constructor(private readonly escena: THREE.Scene, enemigos: readonly Enemigo[]) {
@@ -195,17 +217,53 @@ export class Efectos {
     this.aviso.material.color.set(1, 0.45, 0.35);
     this.rojo.className = 'herida';
     this.frio.className = 'lento';
-    document.body.append(this.frio, this.rojo);
+    this.rayas.className = 'rayas';
+    document.body.append(this.rayas, this.frio, this.rojo);
     escena.add(this.chispas.malla, this.fogonazo, this.aviso);
     const plano = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.cerco = [aro(), aro()].map((map) => new THREE.Mesh(plano, new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
     for (const c of this.cerco) c.scale.setScalar(0.0001);
     escena.add(...this.cerco);
+    const fino = anillo();
+    this.ondas = Array.from({ length: ONDAS * 2 }, (_, i) => {
+      const llano = i < ONDAS;
+      const comun = { map: fino, color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } as const;
+      const malla = llano ? new THREE.Mesh(plano, new THREE.MeshBasicMaterial(comun)) : new THREE.Sprite(new THREE.SpriteMaterial(comun));
+      malla.scale.setScalar(0.0001);
+      escena.add(malla);
+      return { malla, llano, queda: 0, radio: 1, color: new THREE.Color() };
+    });
     this.barras = enemigos.map((e) => new Barra(e));
   }
 
-  impacto(sitio: THREE.Vector3, direccion: THREE.Vector3, fuerte: boolean) {
-    this.chispas.lanzar(sitio, direccion, fuerte ? 34 : 18, fuerte ? 7 : 5);
+  /** Un anillo de luz que se abre, en el suelo o de cara a la cámara. */
+  onda(sitio: THREE.Vector3, radio: number, llano: boolean, color = FUEGO) {
+    const o = this.ondas[(llano ? 0 : ONDAS) + (this.turno++ % ONDAS)];
+    o.malla.position.copy(sitio);
+    if (llano) o.malla.position.y += 0.06;
+    Object.assign(o, { queda: 1, radio });
+    o.color.copy(color);
+  }
+
+  /** Rayas de velocidad en los bordes de la pantalla. */
+  rasgar(fuerza: number, dura = 420) {
+    this.rayas.getAnimations().forEach((a) => a.cancel());
+    this.rayas.animate([{ opacity: fuerza, scale: 1.25 }, { opacity: 0, scale: 1 }], { duration: dura, easing: 'ease-out' });
+  }
+
+  /** Solo chispas, donde se rozan dos espadas. */
+  rozar(sitio: THREE.Vector3, direccion: THREE.Vector3, cuantas: number) {
+    this.chispas.lanzar(sitio, direccion, cuantas, 5, 0.34);
+    this.fogonazo.position.copy(sitio);
+    this.fogonazo.material.rotation = Math.random() * Math.PI;
+    this.tamano = 0.55;
+    this.brillo = Math.max(this.brillo, 0.8);
+  }
+
+  impacto(sitio: THREE.Vector3, direccion: THREE.Vector3, fuerte: boolean, gala = 0) {
+    this.chispas.lanzar(sitio, direccion, (fuerte ? 34 : 18) + Math.round(26 * gala), (fuerte ? 7 : 5) + 3 * gala);
+    this.tamano = 1 + 0.9 * gala;
+    if (gala > 0.55) this.onda(sitio, 0.5 + 0.7 * gala, false);
     this.fogonazo.position.copy(sitio);
     this.fogonazo.material.rotation = Math.random() * Math.PI;
     this.brillo = fuerte ? 1.5 : 1;
@@ -275,7 +333,16 @@ export class Efectos {
     this.dibujarCerco(dt);
 
     this.brillo = Math.max(0, this.brillo - dt / 0.11);
-    this.fogonazo.scale.setScalar(0.0001 + 1.1 * Math.sqrt(this.brillo));
+    this.fogonazo.scale.setScalar(0.0001 + 1.1 * this.tamano * Math.sqrt(this.brillo));
+
+    for (const o of this.ondas) {
+      if (o.queda === 0) continue;
+      o.queda = Math.max(0, o.queda - dt / ONDA);
+      const abierto = o.radio * (1 - o.queda ** 3);
+      // Las que miran a la cámara miden el ancho entero, y las del suelo, la mitad.
+      o.malla.scale.setScalar(o.queda > 0 ? 0.01 + abierto * (o.llano ? 1 : 2) : 0.0001);
+      o.malla.material.color.copy(o.color).multiplyScalar(1.6 * o.queda ** 2);
+    }
 
     this.destello = Math.max(0, this.destello - dt / 0.3);
     this.aviso.scale.setScalar(0.0001 + 1.3 * Math.sin(Math.PI * this.destello));
@@ -290,6 +357,18 @@ export class Efectos {
     camara.updateMatrixWorld();
     for (const barra of this.barras) barra.actualizar(camara, dt);
   }
+}
+
+/** Un anillo fino, dibujado una vez. */
+function anillo() {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = lienzo.height = 256;
+  const c = lienzo.getContext('2d')!;
+  const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (const [donde, a] of [[0, 0], [0.72, 0], [0.88, 0.22], [0.95, 1], [1, 0]]) g.addColorStop(donde, `rgba(255,255,255,${a})`);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(lienzo);
 }
 
 /** Destello en estrella, dibujado una vez. */

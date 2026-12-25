@@ -5,6 +5,8 @@ import type { Enemigo } from './enemigo';
 /** Más lejos que esto no se fija a nadie, y el que se aleja más se suelta. */
 const ALCANCE = 30;
 const SUELTA = 36;
+/** A menos de esto, está peleando con él. */
+const PELEA = 7;
 /** Metros de más que cuentan los que están detrás de una pared: antes van los que se ven. */
 const TAPADO = 40;
 /** Margen alrededor del cuerpo, en píxeles, para acertar con el dedo. */
@@ -82,6 +84,11 @@ export class Fijado {
     if (!this.pendiente) return;
     this.objetivo = this.mejor((e) => (seVen(e.grupo.position, this.jugador.position) ? this.lejos(e) : Infinity));
     this.pendiente = !this.objetivo;
+  }
+
+  /** El más cercano de los que saben dónde está el jugador, si lo hay a mano: con ese está peleando. */
+  cercano() {
+    return this.mejor((e) => (e.sabe && !e.tranquilo && this.lejos(e) < PELEA && seVen(e.grupo.position, this.jugador.position) ? this.lejos(e) : Infinity));
   }
 
   /** Coloca la marca en pantalla. */

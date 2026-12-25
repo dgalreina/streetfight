@@ -4,7 +4,7 @@ import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './
 import type { Golpe, Luchador } from './combate';
 import { leerAgachar, leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
-import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, MANDOBLE, PATADAS, RAFAGA, REMATA, REMATE, TAJOS, type Tajo } from './tajos';
+import { AEREOS, CHOQUE, CONTRA, ESTOCADA, GIRATORIO, LANZAR, MANDOBLE, PATADAS, PICADO, PICADO_CAE, RAFAGA, REMATA, REMATE, TAJOS, type Tajo } from './tajos';
 
 /** Andando: en guardia, y paseando sin peligro. */
 const ANDAR = 2;
@@ -37,11 +37,16 @@ const PASO_MAXIMO = 1.9;
 const RAPIDEZ_MAXIMA = 18;
 /** En el aire: diferencia de altura a la que aún va a por alguien, y velocidad a la que se deja caer con el último tajo. */
 const ALTURA = 2.6;
-const PICADO = -15;
+const CAIDA = -17;
 const ENCIMA = 0.35;
 /** Con un enemigo fijado y más cerca que esto, anda mirándolo. */
 const CARA_A_CARA = 8;
 const VIDA = 100;
+/**
+ * Choque de espadas: cuánto puede llevar el tajo para que valga, si es el primero y si venía dando otros; la pausa sin atacar
+ * que lo hace primero; los segundos para el contragolpe; y lo que recibe si pierde.
+ */
+const CHOCA = { justo: 0.34, seguido: 0.13, pausa: 0.3, contra: 1.15, dano: 8, empuje: 6 };
 /**
  * Teletransporte: lo que dura el viaje, lo que tarda en recargarse, hasta dónde alcanza, a qué distancia
  * del enemigo aparece, y desde qué cercanía sale a su espalda. Sin enemigos, avanza `solo` metros.
@@ -91,7 +96,7 @@ const RESPIRO = { golpe: 0.55, caida: 0.7 };
 export class Jugador implements Luchador {
   readonly vidaMaxima = VIDA;
   vida = VIDA;
-  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' | 'magia' = 'libre';
+  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' | 'magia' | 'choque' = 'libre';
   /** Avisan de que ha dado contra el suelo (con qué velocidad) y de que esquiva. */
   alCaer?: (fuerza: number) => void;
   alEsquivar?: () => void;
@@ -99,6 +104,9 @@ export class Jugador implements Luchador {
   /** Se teletransporta: al salir y al llegar. */
   alSalir?: () => void;
   alLlegar?: () => void;
+  /** Lo agarra por la espalda; y cae en picado y revienta el suelo. */
+  alAgarrar?: (quien: Luchador) => void;
+  alClavar?: (sitio: THREE.Vector3) => void;
   /** Le clava la espada al que tiene sujeto. */
   alRematar?: (quien: Luchador) => void;
   /** Prende el fuego en la mano, y otra vez al llenarse; y lo lanza. */
@@ -173,6 +181,52 @@ export class Jugador implements Luchador {
   hoja(base: THREE.Vector3, punta: THREE.Vector3) {
     if (this.actual?.pierna || this.actual?.pivote) this.muneco.pie(base, punta, this.actual);
     else this.muneco.hoja(base, punta);
+  }
+
+  /** Veces que se ha pulsado atacar. */
+  pulsos = 0;
+  /** Con quién empuja más en un choque de espadas: 0, cede; 1, vence. */
+  pulso = 0.5;
+  /** El tajo de ahora no viene de otro. */
+  private primero = true;
+  /** Segundos que le quedan para soltar el contragolpe. */
+  private contra = 0;
+  private clavado = false;
+
+  /** Está soltando un tajo que puede pararle la espada a otro. */
+  get chocable() {
+    const { tajo } = this;
+    if (!tajo || tajo.pierna || tajo.pivote || tajo === REMATE || !this.enSuelo || this.estado !== 'libre') return false;
+    return this.tiempo <= (this.primero ? CHOCA.justo : CHOCA.seguido);
+  }
+
+  /** Las espadas se encuentran. */
+  chocar(rumbo: number) {
+    if (this.tajo) this.soltar();
+    this.apagar();
+    this.agachado = false;
+    this.velocidad.set(0, 0, 0);
+    this.grupo.rotation.y = this.rumboTajo = rumbo;
+    this.pulso = 0.5;
+    this.desdeAtaque = this.desdeLanzar = this.desdeEsquiva = this.desdeMagia = Infinity;
+    this.pasar('choque');
+  }
+
+  trasChoque(atras: THREE.Vector3, gana: boolean) {
+    this.pasar('libre');
+    this.desdeEsquiva = this.desdeLanzar = this.desdeMagia = this.desdePulsacion = Infinity;
+    if (gana) {
+      this.contra = CHOCA.contra;
+      this.respiro = Math.max(this.respiro, 0.35);
+      return;
+    }
+    this.desdeAtaque = Infinity;
+    this.golpear({ direccion: atras, corte: atras, empuje: CHOCA.empuje, dano: Math.min(CHOCA.dano, this.vida - 1), derriba: false });
+  }
+
+  /** Lo mueve sin meterlo en ningún muro. */
+  apartar(dx: number, dz: number) {
+    desplazar(this.bloques, this.grupo.position, dx, dz, RADIO);
   }
 
   private ultimo?: Tajo;
@@ -261,6 +315,8 @@ export class Jugador implements Luchador {
     this.enSuelo = true;
     this.agachado = this.armado = this.doblado = false;
     this.enCalma = this.pirueta = Infinity;
+    this.contra = 0;
+    this.clavado = false;
     this.respiro = 1;
     this.desdeAtaque = this.desdePulsacion = this.desdeEsquiva = Infinity;
     this.recarga = 0;
@@ -452,7 +508,7 @@ export class Jugador implements Luchador {
     const suelo = alturaSuelo(this.bloques, posicion);
     this.enSuelo = alto - suelo < 0.3;
     posicion.y = this.enSuelo ? suelo : alto;
-    // En el aire queda un momento flotando y puede volver a dar los tres golpes aéreos.
+    // En el aire queda un momento flotando y puede volver a dar los golpes aéreos.
     this.subida = this.enSuelo ? 0 : 2.6;
     this.sinSuelo = this.enSuelo ? 0 : Infinity;
     this.aereos = 0;
@@ -485,8 +541,13 @@ export class Jugador implements Luchador {
 
   /** Empieza, encadena o termina los tajos. */
   private atacar(dt: number, quiereMoverse: boolean) {
-    this.desdeAtaque = leerAtaque() ? 0 : this.desdeAtaque + dt;
+    const pulsa = leerAtaque();
+    if (pulsa) this.pulsos++;
+    this.desdeAtaque = pulsa ? 0 : this.desdeAtaque + dt;
+    this.contra = Math.max(0, this.contra - dt);
     this.tiempo += dt;
+    // En picado aguanta la postura hasta que toca el suelo.
+    if (this.actual === PICADO && !this.clavado) this.tiempo = Math.min(this.tiempo, this.enSuelo ? Infinity : PICADO_CAE);
     this.desdeTajo += dt;
     const tajo = this.tajo;
     this.desdeContra += dt;
@@ -499,6 +560,10 @@ export class Jugador implements Luchador {
     this.rematable = libre && this.enSuelo && !tajo ? this.buscarEspalda() : undefined;
     if (tajo === REMATE) return this.rematar(dt);
     if (this.rematable && (pide || this.desdeLanzar <= MARGEN_ATAQUE)) return this.agarrar(this.rematable);
+    if (this.contra > 0 && pide && this.enSuelo && !tajo) {
+      this.contra = 0;
+      return this.empezar(CONTRA);
+    }
     // Mantener pulsado convierte el primer tajo en el que lanza hacia arriba.
     if (this.desdeLanzar <= MARGEN_ATAQUE && libre && this.enSuelo && tajo !== LANZAR && (!tajo || tajo === TAJOS[0] || this.tiempo >= tajo.encadena)) {
       this.empezar(LANZAR);
@@ -507,16 +572,16 @@ export class Jugador implements Luchador {
     const aereo = this.enElAireConTajo;
     if (!this.enSuelo && (!tajo || aereo)) {
       // Mantener en el aire: cae en picado.
-      if (libre && this.desdeLanzar <= 0.05 && tajo !== AEREOS[2]) {
+      if (libre && this.desdeLanzar <= 0.05 && tajo !== PICADO) {
         this.aereos = AEREOS.length;
-        return this.empezar(AEREOS[2]);
+        return this.empezar(PICADO);
       }
       if (tajo && this.tiempo >= tajo.fin) this.soltar();
       else if (pide && this.aereos < AEREOS.length && (!tajo || this.tiempo >= tajo.encadena)) this.empezar(AEREOS[this.aereos++]);
       return;
     }
     // Al tocar suelo se corta el tajo aéreo, menos el último, que acaba clavado.
-    if (tajo && aereo && tajo !== AEREOS[2]) return this.soltar();
+    if (tajo && aereo && tajo !== PICADO) return this.soltar();
     if (tajo) {
       if (pide && this.tiempo >= tajo.encadena) this.empezar(siguiente(tajo));
       else if (!this.enSuelo || this.tiempo >= tajo.fin || (quiereMoverse && this.tiempo >= tajo.encadena + 0.06)) this.soltar();
@@ -540,6 +605,7 @@ export class Jugador implements Luchador {
   private agarrar(quien: Luchador) {
     this.volverAgachado = this.agachado;
     this.empezar(REMATE);
+    this.alAgarrar?.(quien);
     const [dx, dz] = [quien.grupo.position.x - this.grupo.position.x, quien.grupo.position.z - this.grupo.position.z];
     this.rumboTajo = Math.atan2(dx, dz);
     this.impulso = Math.max(0, Math.hypot(dx, dz) - REMATE.distancia!) / REMATE.impacto;
@@ -580,6 +646,8 @@ export class Jugador implements Luchador {
   }
 
   private empezar(tajo: Tajo) {
+    this.primero = !this.actual && this.desdeTajo > CHOCA.pausa;
+    this.clavado = false;
     this.actual = tajo;
     this.desdeLanzar = Infinity;
     this.tiempo = 0;
@@ -637,6 +705,7 @@ export class Jugador implements Luchador {
     if (lanza) this.pedida.multiplyScalar(0.25);
     this.atacar(dt, this.pedida.lengthSq() > 0);
     if (this.estado === 'magia') return this.viajar();
+    if (this.estado === 'choque') this.velocidad.set(0, 0, 0);
     this.agacharse(dt);
     const libre = this.estado === 'libre';
     const tajo = this.tajo;
@@ -708,7 +777,7 @@ export class Jugador implements Luchador {
       enSuelo: this.enSuelo || derribado,
       subida: derribado ? 0 : this.subida,
       giro,
-      tajo: this.tajo && { cual: this.tajo, tiempo: this.tiempo },
+      tajo: this.estado === 'choque' ? { cual: CHOQUE, tiempo: this.pulso } : this.tajo && { cual: this.tajo, tiempo: this.tiempo },
       tumbado: this.tumbado,
       boca: this.boca,
       agachar: this.encogido + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
@@ -758,7 +827,7 @@ export class Jugador implements Luchador {
     } else {
       this.enSuelo = false;
       const aereo = this.enElAireConTajo;
-      if (aereo && this.actual === AEREOS[2]) this.subida = this.tiempo < this.actual.activo[0] ? 0.8 : PICADO;
+      if (aereo && this.actual === PICADO) this.subida = this.tiempo < PICADO.activo[0] ? 0.8 : CAIDA;
       else if (aereo && this.tiempo >= this.actual!.impacto) this.subida = THREE.MathUtils.damp(this.subida, 0.2, 18, dt);
       else if (!aereo) this.subida -= GRAVEDAD * dt;
       posicion.y += this.subida * dt;
@@ -766,6 +835,12 @@ export class Jugador implements Luchador {
         this.modelo.position.y -= suelo - posicion.y;
         posicion.y = suelo;
         this.enSuelo = true;
+        if (this.actual === PICADO && this.tiempo >= PICADO.activo[0]) {
+          this.clavado = true;
+          this.tiempo = Math.max(this.tiempo, PICADO_CAE);
+          // Donde se hinca la hoja, algo por delante.
+          this.alClavar?.(new THREE.Vector3(posicion.x + Math.sin(this.rumboTajo) * 0.6, posicion.y, posicion.z + Math.cos(this.rumboTajo) * 0.6));
+        }
       }
     }
     this.sinSuelo = this.enSuelo ? 0 : this.sinSuelo + dt;
