@@ -1,6 +1,6 @@
 /** El carácter de los enemigos: se burlan, insultan o se cabrean según lo que va pasando, y se contestan entre ellos. */
 import type { Vector3 } from 'three/webgpu';
-import { CARACTERES, RISAS } from './caracteres';
+import { CARACTERES, MUDO, RISAS } from './caracteres';
 import type { Enemigo } from './enemigo';
 import type { Mando } from './mando';
 import type { Momento } from './guion';
@@ -35,18 +35,20 @@ const CUENTAN: Record<Suceso, (quien?: string) => string> = {
 };
 /** Silencio que dejan antes de comentar algo (si estaban de charla, la cortan), y antes de soltar una pulla porque sí: lo mínimo y lo que se le suma al azar. */
 const RESPIRO = 0.3;
-const PULLA = [4.5, 4.5];
+const PULLA = [0.3, 0.6];
 /** Desde más lejos no se meten con el jugador, en metros. */
 const CERCA = 14;
-/** De camino, sin haber visto al jugador: silencio antes de la primera charla y entre una y otra, y a cuántos metros se oyen. */
-const CHARLA = { primera: 1, luego: [3.5, 4], metros: 7 };
+/** De camino, silencio entre una charla y otra: apenas el de coger aire. */
+const ENTRE_CHARLAS = [0.3, 0.7];
+/** El Mudo, cuando se habla por hablar, deja que hablen los demás. */
+const CALLADO = 6;
 /** Vida, en tanto por ciento, por debajo de la que dan por hundido a un bando. */
 const HUNDIDO = 35;
 
 export class Piques {
   private silencio = 0;
   private pulla = PULLA[0];
-  private charla = CHARLA.primera;
+  private charla = 0;
   private readonly faltan = new Map<Suceso, number>();
   private ultimo?: Enemigo;
   private pelea = false;
@@ -72,22 +74,24 @@ export class Piques {
     for (const [suceso, falta] of this.faltan) this.faltan.set(suceso, falta - dt);
     this.silencio = this.voces.libre ? this.silencio + dt : 0;
     if (pelea && this.mando.reparto.calma) return this.charlar();
-    this.charla = CHARLA.primera;
+    this.charla = 0;
     if (this.silencio < this.pulla) return;
     this.pulla = PULLA[0] + Math.random() * PULLA[1];
-    this.decir(this.animo());
+    if (!this.enemigos.some((e) => e.vida > 0 && e.sabe)) return void this.decir('busca');
+    const animo = this.animo();
+    if (animo === 'pulla' || Math.random() < 0.6 || !this.decir(animo)) this.decir('pulla');
   }
 
   /** Van de camino, hablando de sus cosas. */
   private charlar() {
     if (this.silencio < this.charla) return;
-    const van = this.enemigos.filter((e) => e.vida > 0 && e.tranquilo);
-    const parejas = van.flatMap((a) => van.filter((b) => b !== a && a.grupo.position.distanceTo(b.grupo.position) < CHARLA.metros && this.voces.guion.tieneCharla(a.voz, b.voz)).map((b) => [a, b] as const));
-    if (!parejas.length) return;
-    const [a, b] = parejas[Math.floor(Math.random() * parejas.length)];
-    if (!this.voces.charlar(a, b)) return;
+    const { juntos } = this.mando.reparto;
+    const lista = juntos.length > 1 ? this.voces.guion.sacarCharla(juntos) : undefined;
+    const abre = lista && this.enemigos.find((e) => e.vida > 0 && e.voz === lista.quien);
+    if (!lista || !abre) return;
+    this.voces.charlar(abre, lista);
     this.silencio = 0;
-    this.charla = CHARLA.luego[0] + Math.random() * CHARLA.luego[1];
+    this.charla = ENTRE_CHARLAS[0] + Math.random() * ENTRE_CHARLAS[1];
   }
 
   /** Ha pasado algo. `quien`, si es cosa de uno en concreto, es el que habla. */
@@ -112,10 +116,10 @@ export class Piques {
     if (!this.pelea) return false;
     // Los escondidos no se delatan.
     // Ni los que le han perdido la pista se meten con quien no ven.
-    const pueden = this.enemigos.filter((e) => e.vida > 0 && e.sabe && !e.orden?.agacha && this.lejos(e) < CERCA && this.voces.tiene(e, suceso));
+    const pueden = this.enemigos.filter((e) => e.vida > 0 && (suceso === 'busca' ? !e.sabe && e.despierto : e.sabe) && !e.orden?.agacha && (suceso === 'busca' || this.lejos(e) < CERCA) && this.voces.tiene(e, suceso));
     if (quien && !pueden.includes(quien)) return false;
     // Le suele tocar al más cercano, y no dos veces seguidas al mismo.
-    const nota = (e: Enemigo) => this.lejos(e) + Math.random() * 6 + (e === this.ultimo ? 8 : 0) - (e.voz === RISAS && DE_RISA.includes(suceso) ? 7 : 0);
+    const nota = (e: Enemigo) => this.lejos(e) + Math.random() * 6 + (e === this.ultimo ? 8 : 0) + (e.voz === MUDO && (suceso === 'pulla' || suceso === 'busca') ? CALLADO : 0) - (e.voz === RISAS && DE_RISA.includes(suceso) ? 7 : 0);
     const [habla] = quien ? [quien] : pueden.map((e) => [nota(e), e] as const).sort((a, b) => a[0] - b[0]).map(([, e]) => e);
     if (!habla) return false;
     this.ultimo = habla;

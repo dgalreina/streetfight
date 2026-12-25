@@ -47,6 +47,8 @@ const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
 const ANTELACION = 2.5;
 const RECUERDA = 6;
 const CUENTA: Record<Tactica, string> = { rodear: 'rodear al guerrero', emboscada: 'esconderse para una emboscada', altura: 'al tirador subirse a un alto', muro: 'avanzar detrás del escudo' };
+/** A cuántos metros del cabecilla se puede charlar con él. */
+const JUNTOS = 8;
 /** Milisegundos entre un «¡ahí está!» y otro. */
 const GRITA_CADA = 5000;
 /** Los que no mandan. */
@@ -154,7 +156,21 @@ export class Mando {
   get reparto(): Reparto {
     const { cabecilla } = this;
     const demas = this.porRango.filter((e) => e !== cabecilla).map((e) => e.voz);
-    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, heredero: demas.find((voz) => JEFES.includes(voz)), demas, siguiente: this.siguiente, acompana: this.acompana, calma: this.vivos.length > 0 && this.vivos.every((e) => e.tranquilo) };
+    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, heredero: demas.find((voz) => JEFES.includes(voz)), demas, siguiente: this.siguiente, acompana: this.acompana, juntos: this.juntos, buscan: this.vivos.length > 0 && this.vivos.every((e) => !e.sabe && !e.tranquilo), calma: this.vivos.length > 0 && this.vivos.every((e) => e.tranquilo) };
+  }
+
+  /** Los que van de camino con el cabecilla: al que viene por el otro lado no lo oirían. */
+  private get juntos() {
+    const jefe = this.cabecilla;
+    return jefe ? this.vivos.filter((e) => e.tranquilo && e.grupo.position.distanceTo(jefe.grupo.position) < JUNTOS).map((e) => e.voz) : [];
+  }
+
+  /** Quiénes quedan y qué hace cada uno. */
+  private get lista() {
+    const { vivos } = this;
+    const papel = { soldado: '', escudo: ' (lleva el escudo)', rapido: '', tirador: ' (dispara de lejos)' };
+    const caidos = this.vinieron - vivos.length;
+    return `En pie: ${vivos.map((e) => `${CARACTERES[e.voz]}${papel[e.clase]}`).join(', ')}.${caidos ? ` Han caído ${caidos}.` : ''} `;
   }
 
   /** Cómo va la pelea, en palabras. */
@@ -164,7 +180,7 @@ export class Mando {
     const mandan = this.cabecilla?.vida ? `Manda el ${CARACTERES[this.cabecilla.voz]}.` : 'Ahora mismo no manda nadie.';
     const furia = this.vivos.find((e) => e.voz === MECHA)?.furia;
     const mecha = furia === undefined ? '' : ` El Mecha está ${furia < 0.25 ? 'tranquilo, de momento' : furia < 0.6 ? 'calentándose' : 'a punto de explotar'}.`;
-    return `Oleada ${this.oleada}. Al guerrero le queda ${nivel(suya)} vida; a la banda, ${nivel(nuestra)} vida. Quedan ${this.vivos.length} de ${this.vinieron} en pie. ${mandan}${mecha}`;
+    return `Oleada ${this.oleada}. Al guerrero le queda ${nivel(suya)} vida; a la banda, ${nivel(nuestra)} vida. ${this.lista}${mandan}${mecha}`;
   }
 
   private get porRango() {

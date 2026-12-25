@@ -31,7 +31,7 @@ const CADUCA = 3.5;
 const CADUCA_YA = 0.6;
 const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva'];
 /** Charla: se deja a medias si pasa algo. */
-const CHARLA: readonly Momento[] = ['charla', 'pulla', 'pierden', 'animado'];
+const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'pierden', 'animado'];
 /** Al recibir un golpe sin estar hablando, con qué probabilidad se queja; y lo que tarda en poder quejarse otra vez, en milisegundos. */
 const SE_QUEJA = 0.6;
 const ENTRE_QUEJAS = 350;
@@ -109,11 +109,9 @@ export class Voces {
     this.cola.push({ quien, momento, espera });
   }
 
-  /** Empieza una charla entre los dos, si la tienen pensada. */
-  charlar(a: Hablante, b: Hablante) {
-    const lista = this.guion.sacarCharla(a.voz, b.voz);
-    if (lista) this.cola.push({ quien: a, momento: 'charla', espera: 0, lista });
-    return lista !== undefined;
+  /** Abre una charla; lo que le contestan viene dentro. */
+  charlar(quien: Hablante, lista: Lista) {
+    this.cola.push({ quien, momento: 'charla', espera: 0, lista });
   }
 
   /** Se callan de golpe si estaban charlando de camino. */

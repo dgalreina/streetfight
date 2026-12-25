@@ -64,13 +64,15 @@ export class VozCaida extends Error {
 }
 
 /** El sonido de cada frase, en WAV y en base64, y lo gastado: tokens de sonido, o letras si ha sido la voz de reserva. */
-export async function hablar(frases: readonly Papel[], personaje: number, claves: Claves, corte: AbortSignal) {
+export async function hablar(frases: readonly Papel[], personaje: number, claves: Claves, corte: AbortSignal, rapida = false) {
+  const deReserva = async () => ({ modelo: 'chirp' as const, ...(await recitar(frases.map((f) => f.texto), personaje, claves.chirp, corte)) });
+  if (rapida && claves.chirp) return deReserva();
   try {
     return await actuar(frases, personaje, claves.google, corte);
   } catch (error) {
     if (!claves.chirp || corte.aborted) throw error;
     if (!(error instanceof VozCaida && error.estado === 429)) console.warn(`Voz de reserva: ${error instanceof Error ? error.message : error}`);
-    return { modelo: 'chirp' as const, ...(await recitar(frases.map((f) => f.texto), personaje, claves.chirp, corte)) };
+    return deReserva();
   }
 }
 

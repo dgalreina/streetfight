@@ -54,6 +54,9 @@ oye correr, tajos y magia, y avisa a los que tiene a menos de 10 m; perdido, va 
 El primer tajo a quien lleva 1 s sin saber de él pega el triple y se salta el escudo. Falta la segunda parte: frases y manías de cada uno al buscar.
 Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
 al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada. El que lo descubre lo grita al momento (`visto`).
+Hablan sin parar (lo pidió el 25-12-2026): charlas (de dos o tres), pullas y lo que dicen al buscarte (`busca`) son el «palique» de guion.ts, que va aparte y
+siempre con la voz rápida (Chirp, sin Gemini; 2-3,5 s), con varias preparadas. Saben cuántos son: las órdenes y avisos (DE_GRUPO) se piden para los que
+están en pie y se vuelven a pedir si cae uno; con uno solo le hablan en singular, con más reparten por el nombre (`orden`, en servidor/frases.ts).
 Las historias de cada uno, provisionales, están en voces/personalidades.json: gente lista venida a menos, nada de paletos (lo pidió el 25-12-2026). Hablan con Haiku y no con
 Sonnet, que escribe mejor pero tarda 7-13 s y cuesta unas 20 veces más: le importa más la rapidez. Lo único grabado: los quejidos (voces/quejidos, quejidos.ts), que cortan lo que
 esté diciendo el que recibe un golpe, y las risas (voces/risas.json), que chirp.ts pega a la voz de reserva porque no sabe reírse. Faltan las risas del Risas y del Mecha: hay
