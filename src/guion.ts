@@ -6,13 +6,19 @@ import { Archivo } from './archivo';
 import { apuntar, type Cuenta } from './gasto';
 
 /** Los momentos para los que se inventan frases, de más a menos urgentes. */
-export const MOMENTOS = ['empieza', 'rodear', 'emboscada', 'muro', 'altura', 'falla', 'pulla', 'acierta', 'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria'] as const;
+export const MOMENTOS = [
+  'rodear', 'falla', 'ahora', 'pulla', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
+  'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria',
+] as const;
 export type Momento = (typeof MOMENTOS)[number];
+/** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
+const URGENTES: readonly Momento[] = MOMENTOS.slice(0, 5);
+const JUNTAS = 5;
 /** Los que solo le tocan al cabecilla. */
-const DEL_JEFE: readonly Momento[] = ['empieza', 'rodear', 'emboscada', 'muro', 'altura'];
+const DEL_JEFE: readonly Momento[] = ['empieza', 'rodear', 'emboscada', 'muro', 'altura', 'ahora', 'fuego'];
 
 /** De estos conviene que cada uno tenga el suyo: salen a menudo. */
-const DE_CADA_UNO: readonly Momento[] = ['falla', 'pulla', 'acierta'];
+const DE_CADA_UNO: readonly Momento[] = ['pulla', 'acierta', 'duele'];
 
 export interface Encargo {
   /** `quien` es el carácter: su número en voces/personalidades.json. */
@@ -51,7 +57,9 @@ export interface Reparto {
 }
 
 const servidor = (): string => import.meta.env.VITE_FRASES ?? (import.meta.env.DEV ? '/api/frases' : '');
-const POR_ENCARGO = 6;
+/** Frases por encargo, la primera vez y las demás: se piden de pocos caracteres, porque Google cuenta uno a uno a los que hablan. */
+const POR_ENCARGO = [6, 12];
+const CARAS = 2;
 /** Segundos que se junta trabajo antes de encargarlo, y lo que se espera a que esté todo. */
 const JUNTAR = 2.5;
 const ESPERA = 30;
@@ -70,6 +78,8 @@ export class Guion {
   private readonly pasado: string[] = [];
   private readonly dichas: string[] = [];
   private espera = 0;
+  /** Aún no ha encargado nada. */
+  sinEstrenar = true;
   private fallos = 0;
 
   tiene(quien: number, momento: string) {
@@ -99,9 +109,13 @@ export class Guion {
     if (!this.activo || this.pedidas.size) return;
     this.espera -= dt;
     if (this.espera > 0) return;
-    const pide = this.faltan(reparto).slice(0, POR_ENCARGO);
-    if (!pide.length) return;
+    const faltan = this.faltan(reparto);
+    const caras = [...new Set(faltan.map((f) => f.quien))].slice(0, CARAS);
+    const pide = faltan.filter((f) => caras.includes(f.quien)).slice(0, POR_ENCARGO[this.sinEstrenar ? 0 : 1]);
+    // Se junta trabajo, salvo que falte algo de lo que más se usa.
+    if (!pide.length || (pide.length < JUNTAS && !URGENTES.includes(pide[0].momento))) return;
     this.espera = JUNTAR;
+    this.sinEstrenar = false;
     void this.encargar({
       pide,
       presentes: [...new Set([...(reparto.jefe === undefined ? [] : [reparto.jefe]), ...reparto.demas])],
@@ -123,7 +137,7 @@ export class Guion {
       if (momento === 'solo') return todos.length < 3 ? a(todos) : [];
       if (DE_CADA_UNO.includes(momento)) return a(todos);
       // De lo demás basta con que haya uno que tenga algo que decir.
-      const pueden = momento === 'caido' ? demas : todos;
+      const pueden = momento === 'caido' || momento === 'voy' ? demas : todos;
       const sin = a(pueden);
       return sin.length && sin.length === pueden.length ? [sin[Math.floor(Math.random() * sin.length)]] : [];
     });

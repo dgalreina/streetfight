@@ -52,11 +52,16 @@ export class Piques {
     private readonly voces: Voces,
   ) {}
 
+  /** Encarga las primeras frases mientras espera la portada. */
+  preparar() {
+    if (this.voces.guion.sinEstrenar) this.voces.guion.actualizar(this.mando.reparto, () => this.mando.situacion, 0);
+  }
+
   /** Con el tiempo real: hablar no va a cámara lenta. */
   actualizar({ x, z }: Vector3, pelea: boolean, dt: number) {
     Object.assign(this.sitio, { x, z });
     this.pelea = pelea;
-    // Hasta que no se toca la pantalla no suena nada: tampoco se gasta en inventar.
+    // Si no puede sonar nada, tampoco se gasta en inventar.
     if (altavoz()) this.voces.guion.actualizar(this.mando.reparto, () => this.mando.situacion, dt);
     for (const [suceso, falta] of this.faltan) this.faltan.set(suceso, falta - dt);
     this.silencio = this.voces.libre ? this.silencio + dt : 0;

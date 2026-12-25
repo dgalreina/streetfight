@@ -14,6 +14,7 @@ import { Fuego } from './fuego';
 import { Jugador } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
+import { Portada } from './portada';
 import { bloques } from './obstaculos';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -51,7 +52,10 @@ combate.alPasar = (suceso, quien) => cuadrilla.piques.ocurre(suceso, quien);
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900);
 /** Vida que se recupera al superar una oleada. */
 const DESCANSO = 20;
-cuadrilla.alEmpezar = (oleada) => marcador.oleada(oleada);
+const portada = new Portada(() => marcador.oleada(cuadrilla.oleada));
+cuadrilla.alEmpezar = (oleada) => {
+  if (!portada.abierta) marcador.oleada(oleada);
+};
 cuadrilla.alVencer = () => jugador.curar(DESCANSO);
 cuadrilla.mando.rival = jugador;
 cuadrilla.reiniciar(jugador.grupo.position);
@@ -97,7 +101,13 @@ const ajustes = new Ajustes();
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   reloj.update();
-  if (ajustes.abierto) return void renderer.render(escena, camara.camara);
+  if (portada.abierta) {
+    cuadrilla.piques.preparar();
+    camara.actualizar(jugador.grupo.position, 0);
+    efectos.actualizar(camara.camara, 0);
+    marcador.actualizar();
+  }
+  if (ajustes.abierto || portada.abierta) return void renderer.render(escena, camara.camara);
   // Tope para que una pausa larga (pestaña oculta) no provoque un salto.
   const dt = Math.min(reloj.getDelta(), 0.1);
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.

@@ -5,7 +5,9 @@ let ruido: AudioBuffer;
 let tope: AudioNode;
 let eco: AudioNode;
 
-function despertar() {
+function despertar(gesto: Event) {
+  // Poner el dedo no cuenta como toque hasta que se levanta: encenderlo ahí lo deja mudo en el iPhone.
+  if (gesto instanceof PointerEvent && gesto.type === 'pointerdown' && gesto.pointerType !== 'mouse') return;
   if (!audio) {
     audio = new AudioContext();
     tope = audio.createDynamicsCompressor();
@@ -24,7 +26,9 @@ function despertar() {
   }
   if (audio.state !== 'running') void audio.resume().catch(() => {});
 }
-for (const gesto of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.addEventListener(gesto, despertar, { capture: true });
+for (const gesto of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(gesto, despertar, { capture: true });
+
+export const despierto = () => audio?.state === 'running';
 
 /** Por dónde sacar las voces, si ya puede sonar algo. */
 export function altavoz() {

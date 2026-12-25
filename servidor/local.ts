@@ -61,7 +61,7 @@ export function mandoLocal(claves: { haiku: string; google: string }): Plugin {
         try {
           const datos = await leer(peticion);
           if (!claves.google || ++encargos > TOPE_FRASES) {
-            logger.warn(claves.google ? 'Frases: tope de encargos; siguen con las grabadas hasta reiniciar.' : 'Frases: falta GEMINI_API_KEY en .env; siguen con las grabadas.');
+            logger.warn(claves.google ? 'Frases: tope de encargos; siguen con lo guardado hasta reiniciar.' : 'Frases: falta GEMINI_API_KEY en .env; no hablarán.');
             respuesta.statusCode = 503;
             return void respuesta.end();
           }

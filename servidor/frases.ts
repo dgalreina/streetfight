@@ -7,10 +7,10 @@ import { hablar, sitio } from './voz.ts';
 // Haiku se inventa lo que van a decir los enemigos y Google le pone voz, unos segundos antes de que haga falta.
 
 const MODELO = 'claude-haiku-5-5';
-const RESPUESTA = 1200;
-const ESPERA = 8000;
+const RESPUESTA = 2000;
+const ESPERA = 10_000;
 /** Frases por encargo, y letras de cada una, como mucho. */
-const PEDIDAS = 8;
+const PEDIDAS = 12;
 const LARGO = 100;
 
 const CUANDO: Record<Momento, string> = {
@@ -19,6 +19,10 @@ const CUANDO: Record<Momento, string> = {
   emboscada: 'es el cabecilla y ORDENA a los suyos esconderse detrás de los muros y cajas mientras uno lo entretiene',
   altura: 'es el cabecilla y ORDENA al tirador subirse a un sitio alto y disparar desde allí',
   muro: 'es el cabecilla y ORDENA que el del escudo vaya delante y los demás detrás',
+  ahora: 'es el cabecilla y da la SEÑAL de atacar todos a la vez ya mismo (de 1 a 4 palabras)',
+  fuego: 'es el cabecilla y AVISA de que el guerrero va a lanzar una bola de fuego: que se aparten (de 2 a 5 palabras)',
+  voy: 'le acaban de dar una orden y responde que va, con más o menos ganas (de 1 a 5 palabras)',
+  duele: 'el guerrero le acaba de dar un golpe a él mismo y se queja (de 1 a 6 palabras)',
   caido: 'acaba de caer su cabecilla',
   relevo: 'toma el mando porque ha caído el cabecilla',
   solo: 'han caído todos los demás y se queda solo contra el guerrero',
@@ -51,7 +55,7 @@ Cómo escribes:
 - Al guerrero le hablan de tú. Pueden soltar tacos e insultos, sobre todo el malhablado, pero nada de meterse con la raza, el origen, el sexo, la orientación o la discapacidad de nadie.
 - texto: solo lo que se oye. Si se ríe o suspira, pon <laugh> o <sigh> en su sitio, y no lo escribas con letras.
 - actua: en menos de ocho palabras, cómo lo dice (por ejemplo: «aguantándose la risa», «a voz en grito», «entre dientes»).
-- responde: cuando pegue, más o menos en la mitad de las pullas y comentarios y nunca en las órdenes, el número de otro personaje de los presentes que le contesta: le manda callar, le sigue la broma, le lleva la contraria. Si nadie contesta, -1.
+- responde: cuando pegue, más o menos en la mitad de las pullas y comentarios y nunca en las órdenes, señales, avisos ni quejas, el número del personaje que le contesta, de los que pueden: le manda callar, le sigue la broma, le lleva la contraria. Si nadie contesta, -1.
 - respuesta y actua_respuesta: lo que contesta, aún más corto (de 1 a 5 palabras), y cómo. Vacíos si nadie contesta.`;
 
 const FORMA = {
@@ -100,11 +104,14 @@ function leer(datos: unknown): Encargo {
   };
 }
 
+/** Solo contestan los que ya tienen algo encargado: así no hay que pedir otra voz. */
+const contestan = (pide: Encargo['pide'], presentes: number[]) => presentes.filter((p) => pide.some(({ quien }) => quien === p));
+
 const contar = ({ pide, presentes, pasado, dichas, situacion }: Encargo) =>
   [
     situacion,
     pasado.length ? `Lo último que ha pasado, de lo más antiguo a lo más reciente: ${pasado.join('; ')}.` : 'Acaba de empezar.',
-    `Presentes: ${presentes.map((p) => `${p} (${personalidades[p].nombre})`).join(', ')}.`,
+    `Presentes: ${presentes.map((p) => personalidades[p].nombre).join(', ')}. Pueden contestar: ${contestan(pide, presentes).map((p) => `${p} (${personalidades[p].nombre})`).join(', ') || 'nadie'}.`,
     dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
     'Escribe una frase para cada encargo:',
     ...pide.map(({ quien, momento }, i) => `${i}. ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}): ${CUANDO[momento]}.`),
@@ -123,7 +130,9 @@ export async function* inventar(datos: unknown, claves: { haiku: string; google:
   const encargo = leer(datos);
   const { caben, espera } = sitio();
   if (caben < 1) return yield { gasto: { entra: 0, sale: 0, voz: 0, buena: 0 }, espera };
-  encargo.pide = encargo.pide.slice(0, caben);
+  // Cada personaje es una petición de voz.
+  const caras = [...new Set(encargo.pide.map((p) => p.quien))].slice(0, caben);
+  encargo.pide = encargo.pide.filter((p) => caras.includes(p.quien));
   const cliente = new Anthropic({ ...(claves.haiku && { apiKey: claves.haiku }), logLevel: 'off', timeout: ESPERA, maxRetries: 0 });
   const respuesta = await cliente.messages.create(
     {
@@ -138,48 +147,61 @@ export async function* inventar(datos: unknown, claves: { haiku: string; google:
   );
   if (respuesta.stop_reason !== 'end_turn') throw new Error(`Frases sin acabar: ${respuesta.stop_reason}`);
   const gasto: Gasto = { entra: respuesta.usage.input_tokens, sale: respuesta.usage.output_tokens, voz: 0, buena: 0 };
-  // Las respuestas, solo con el sitio que sobre.
-  let sobran = caben - encargo.pide.length;
+
   const { frases } = JSON.parse(respuesta.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as { frases: Record<string, any>[] };
 
-  const decir = async (texto: string, quien: number, actua: unknown) => {
-    const { audio, tokens, modelo } = await hablar(texto, quien, linea(actua, 80), claves.google, corte);
-    gasto[modelo] += tokens;
-    return { quien, texto, audio };
-  };
   let fallo: string | undefined;
+  const contestanAqui = contestan(encargo.pide, encargo.presentes);
+  /** Lo que dice cada personaje, seguido. */
+  const papeles = new Map(caras.map((quien) => [quien, [] as { texto: string; actua: string }[]]));
+  const anotar = (quien: number, texto: string, actua: unknown) => papeles.get(quien)!.push({ texto, actua: linea(actua, 80) }) - 1;
   const vistas = new Set<number>();
-  const enMarcha = new Map<number, Promise<{ i: number; hecha?: Ocurrencia }>>();
-  frases.forEach((f, i) => {
+  const dichas = frases.flatMap((f) => {
     const pedida = encargo.pide[f.encargo];
     const texto = linea(f.texto, LARGO);
-    if (!pedida || vistas.has(f.encargo) || !texto) return;
+    if (!pedida || vistas.has(f.encargo) || !texto) return [];
     vistas.add(f.encargo);
     const contesta = linea(f.respuesta, LARGO);
-    const replica = f.responde !== pedida.quien && encargo.presentes.includes(f.responde) && contesta && sobran-- > 0;
-    const hacer = async () => {
-      const [dicha, respuesta] = await Promise.all([
-        decir(texto, pedida.quien, f.actua),
-        // Si falla la respuesta, la frase vale igual.
-        replica ? decir(contesta, f.responde, f.actua_respuesta).catch(() => undefined) : undefined,
-      ]);
-      return { ...dicha, momento: pedida.momento, ...(respuesta && { replica: respuesta }) };
-    };
-    enMarcha.set(
-      i,
-      hacer().then(
-        (hecha) => ({ i, hecha }),
-        (error) => {
-          fallo = error instanceof Error ? error.message : String(error);
-          return { i };
-        },
-      ),
-    );
+    const hay = contesta && f.responde !== pedida.quien && contestanAqui.includes(f.responde);
+    return [
+      {
+        ...pedida,
+        texto,
+        cual: anotar(pedida.quien, texto, f.actua),
+        replica: hay ? { quien: f.responde as number, texto: contesta, cual: anotar(f.responde, contesta, f.actua_respuesta) } : undefined,
+      },
+    ];
   });
+  const voces = new Map(
+    [...papeles].map(([quien, papel]) => [
+      quien,
+      (async () => {
+        if (!papel.length) return [];
+        const { audios, modelo, tokens } = await hablar(papel, quien, claves.google, corte);
+        gasto[modelo] += tokens;
+        return audios;
+      })().catch((error) => {
+        fallo = error instanceof Error ? error.message : String(error);
+        return [] as string[];
+      }),
+    ]),
+  );
+  const enMarcha = new Map(
+    dichas.map(({ quien, momento, texto, cual, replica }, i) => [
+      i,
+      (async (): Promise<{ i: number; hecha?: Ocurrencia }> => {
+        const audio = (await voces.get(quien)!)[cual];
+        const suya = replica && (await voces.get(replica.quien)!)[replica.cual];
+        return { i, hecha: audio ? { quien, momento, texto, audio, ...(suya && { replica: { quien: replica.quien, texto: replica.texto, audio: suya } }) } : undefined };
+      })(),
+    ]),
+  );
   while (enMarcha.size) {
     const { i, hecha } = await Promise.race(enMarcha.values());
     enMarcha.delete(i);
     if (hecha) yield hecha;
   }
-  yield { gasto, ...(fallo && { fallo }) };
+  // Si es que Google ha dicho basta, que no se insista.
+  const despues = sitio();
+  yield { gasto, ...(fallo && { fallo }), ...(despues.caben < 1 && { espera: despues.espera }) };
 }

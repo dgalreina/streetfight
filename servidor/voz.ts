@@ -1,35 +1,40 @@
 import personalidades from '../voces/personalidades.json' with { type: 'json' };
+import { cortar } from './cortar.ts';
 
-// Le pone voz a una frase, con las voces de Google que actúan.
+// Le pone voz a lo que dice un personaje, con las voces de Google que actúan. Google cuenta peticiones, no frases (10 por minuto y 100
+// al día con cada voz), así que se piden varias juntas y luego se separan.
 
-/** La barata, y la buena para cuando la otra no da más de sí. Cada una admite unas cuantas peticiones por minuto. */
+/** La barata, y la buena para cuando la otra no da más de sí. */
 const MODELOS = { voz: 'gemini-3.8-flash-lite-tts', buena: 'gemini-3.8-flash-tts' };
 export type Modelo = keyof typeof MODELOS;
+const TODOS = Object.keys(MODELOS) as Modelo[];
 const POR_MINUTO = 10;
 const usos: Record<Modelo, number[]> = { voz: [], buena: [] };
+/** Hasta qué hora no hay que contar con ella, porque Google ha dicho que ya vale. */
+const cerrada: Record<Modelo, number> = { voz: 0, buena: 0 };
 
-/** Cuántas frases caben ahora en cada una, y los segundos que faltan para que quepa otra. */
-export function sitio() {
+/** Cuántas peticiones caben ahora con esa voz. */
+function quedan(modelo: Modelo) {
   const hora = Date.now();
-  const quedan = (Object.keys(usos) as Modelo[]).map((m) => {
-    usos[m] = usos[m].filter((t) => hora - t < 60_000);
-    return POR_MINUTO - usos[m].length;
-  });
-  const primera = Math.min(...Object.values(usos).map((u) => u[0] ?? hora));
-  return { caben: quedan[0] + quedan[1], espera: Math.ceil((primera + 60_000 - hora) / 1000) };
+  usos[modelo] = usos[modelo].filter((t) => hora - t < 60_000);
+  return cerrada[modelo] > hora ? 0 : POR_MINUTO - usos[modelo].length;
 }
 
-/** Se guarda el turno en la primera que tenga sitio. */
-function turno(): Modelo {
-  sitio();
-  const modelo = usos.voz.length < POR_MINUTO ? 'voz' : 'buena';
-  if (usos[modelo].length >= POR_MINUTO) throw new VozCaida(429, 'No caben más frases en este minuto');
-  usos[modelo].push(Date.now());
-  return modelo;
+/** Cuántas caben entre las dos, y los segundos que faltan para que quepa otra. */
+export function sitio() {
+  const caben = TODOS.reduce((s, m) => s + quedan(m), 0);
+  const abre = Math.min(...TODOS.map((m) => Math.max(cerrada[m], (usos[m][0] ?? 0) + 60_000)));
+  return { caben, espera: Math.min(900, Math.max(1, Math.ceil((abre - Date.now()) / 1000))) };
+}
+
+/** Lo que Google pide esperar, en milisegundos. */
+function plazo(mensaje: string) {
+  const [, h = 0, m = 0, s = 0] = /retry in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/.exec(mensaje) ?? [];
+  return (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000 || (/per day/.test(mensaje) ? 3_600_000 : 60_000);
 }
 
 const BASE = 'Español de España, acento de Madrid, en plena pelea callejera, natural y nada de locutor. ';
-const ESPERA = 12_000;
+const ESPERA = 18_000;
 
 export class VozCaida extends Error {
   constructor(
@@ -40,24 +45,34 @@ export class VozCaida extends Error {
   }
 }
 
-/** Devuelve el sonido en WAV y en base64, y los tokens de sonido que ha gastado. */
-export async function hablar(texto: string, personaje: number, actua: string, clave: string, corte: AbortSignal) {
+/** Devuelve el sonido de cada frase, en WAV y en base64, y los tokens de sonido gastados entre todas. */
+export async function hablar(frases: readonly { texto: string; actua: string }[], personaje: number, clave: string, corte: AbortSignal) {
   const { voz, estilo } = personalidades[personaje];
-  const modelo = turno();
-  const respuesta = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: { 'x-goog-api-key': clave, 'Content-Type': 'application/json' },
-    signal: AbortSignal.any([corte, AbortSignal.timeout(ESPERA)]),
-    body: JSON.stringify({
-      model: MODELOS[modelo],
-      input: [{ type: 'user_input', content: [{ type: 'text', text: texto, annotations: [{ type: 'speech_metadata', style: `${BASE}${estilo}. ${actua}` }] }] }],
-      response_format: { type: 'audio' },
-      generation_config: { speech_config: [{ voice: voz }] },
-    }),
-  });
-  if (!respuesta.ok) throw new VozCaida(respuesta.status, `Google respondió ${respuesta.status}: ${(await respuesta.text()).slice(0, 200)}`);
-  const { steps, usage } = (await respuesta.json()) as { steps?: { content?: { data?: string }[] }[]; usage?: { total_output_tokens?: number } };
-  const audio = steps?.flatMap((s) => s.content ?? []).find((c) => c.data)?.data;
-  if (!audio) throw new VozCaida(502, 'Google no ha mandado sonido');
-  return { audio, modelo, tokens: usage?.total_output_tokens ?? 0 };
+  for (;;) {
+    const modelo = TODOS.find((m) => quedan(m) > 0);
+    if (!modelo) throw new VozCaida(429, 'No caben más frases por ahora');
+    usos[modelo].push(Date.now());
+    const respuesta = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'x-goog-api-key': clave, 'Content-Type': 'application/json' },
+      signal: AbortSignal.any([corte, AbortSignal.timeout(ESPERA)]),
+      body: JSON.stringify({
+        model: MODELOS[modelo],
+        input: [{ type: 'user_input', content: frases.map(({ texto, actua }) => ({ type: 'text', text: texto, annotations: [{ type: 'speech_metadata', style: `${BASE}${estilo}. ${actua}` }] })) }],
+        response_format: { type: 'audio' },
+        generation_config: { speech_config: [{ voice: voz }] },
+      }),
+    });
+    if (!respuesta.ok) {
+      const mensaje = (await respuesta.text()).slice(0, 400);
+      if (respuesta.status !== 429) throw new VozCaida(respuesta.status, `Google respondió ${respuesta.status}: ${mensaje.slice(0, 200)}`);
+      cerrada[modelo] = Date.now() + plazo(mensaje);
+      continue; // Con la otra, si queda.
+    }
+    const { steps, usage } = (await respuesta.json()) as { steps?: { content?: { data?: string }[] }[]; usage?: { total_output_tokens?: number } };
+    const audio = steps?.flatMap((s) => s.content ?? []).find((c) => c.data)?.data;
+    const trozos = audio && cortar(Buffer.from(audio, 'base64'), frases.map((f) => f.texto));
+    if (!trozos) throw new VozCaida(502, audio ? 'No se han podido separar las frases' : 'Google no ha mandado sonido');
+    return { audios: trozos.map((t) => t.toString('base64')), modelo, tokens: usage?.total_output_tokens ?? 0 };
+  }
 }

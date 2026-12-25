@@ -1,14 +1,8 @@
-/** Lo que dicen los enemigos, de viva voz y cada uno con su carácter: lo que se inventan (guion.ts) o los gritos ya grabados en public/voces. */
+/** Lo que dicen los enemigos, de viva voz y cada uno con su carácter: todo se lo inventan mientras se juega (guion.ts). */
 import type * as THREE from 'three/webgpu';
 import { apuntar } from './gasto';
 import { Guion, type Lista, type Momento } from './guion';
 import { altavoz } from './sonido';
-
-/** Los gritos que no pueden esperar: están siempre grabados. */
-type Grito = 'ahora' | 'fuego' | 'orden' | 'voy' | 'duele';
-export type Frase = Momento | Grito;
-/** Lo que se dice si no hay nada inventado para ese momento. */
-const REPUESTO: Partial<Record<Frase, Grito>> = { rodear: 'orden', emboscada: 'orden', altura: 'orden', muro: 'orden' };
 
 export interface Hablante {
   readonly grupo: THREE.Object3D;
@@ -21,7 +15,8 @@ export interface Hablante {
 
 /** Los caracteres, por el orden de voces/personalidades.json. */
 export const CARACTERES = ['burlón', 'malhablado', 'serio', 'cabreado', 'cobarde'] as const;
-export const VOCES = CARACTERES.length;
+/** Por cuánto se cambia el tono de cada uno: más de 1, más agudo. */
+const TONOS = [1.05, 0.92, 0.88, 0.96, 1.1];
 const VOLUMEN = 0.8;
 /** A partir de estos metros se oye a la mitad; de lejos nunca se pierde del todo. */
 const MITAD = 12;
@@ -59,16 +54,9 @@ function recortar(audio: AudioBuffer) {
 /** Le da fuerza a la voz sin subirla de volumen: aplasta lo alto y levanta lo bajo. */
 const GARRA = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 3.6) / Math.tanh(3.6));
 
-interface Voz {
-  /** Por cuánto se cambia el tono: más de 1, más agudo. */
-  tono: number;
-  /** Dónde está cada frase en su MP3, en bytes. */
-  frases: Partial<Record<Frase, [number, number][]>>;
-}
-
 interface Dicho {
   quien: Hablante;
-  frase: Frase;
+  momento: Momento;
   /** Segundos hasta decirla; en negativo, los que lleva esperando su turno. */
   espera: number;
   /** Una respuesta, que ya viene con su sonido. */
@@ -79,29 +67,9 @@ export class Voces {
   readonly guion = new Guion();
   /** Quién contesta con ese carácter, si está para contestar. */
   buscar?: (voz: number) => Hablante | undefined;
-  private indice: Voz[] = [];
-  private grabado: ArrayBuffer[] = [];
   private cola: Dicho[] = [];
   private suena?: { quien: Hablante; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode };
   private queda = 0;
-  private readonly ultima = new Map<string, number>();
-
-  constructor() {
-    void this.cargar().catch((error) => console.warn('Sin voces:', error));
-  }
-
-  private async cargar() {
-    const pedir = async (archivo: string) => {
-      const respuesta = await fetch(`${import.meta.env.BASE_URL}voces/${archivo}`);
-      if (!respuesta.ok) throw new Error(`${archivo}: ${respuesta.status}`);
-      return respuesta;
-    };
-    const [indice, ...grabado] = await Promise.all([
-      pedir('voces.json').then((r) => r.json()),
-      ...Array.from({ length: VOCES }, (_, i) => pedir(`${i}.mp3`).then((r) => r.arrayBuffer())),
-    ]);
-    [this.grabado, this.indice] = [grabado, indice];
-  }
 
   /** Nadie habla ni espera para hablar. */
   get libre() {
@@ -109,26 +77,21 @@ export class Voces {
   }
 
   /** Tiene algo que decir en ese momento. */
-  tiene({ voz }: Hablante, frase: Frase) {
-    return this.guion.tiene(voz, frase) || this.grabadas(voz, frase) !== undefined;
+  tiene({ voz }: Hablante, momento: Momento) {
+    return this.guion.tiene(voz, momento);
   }
 
   /** De entre varios, uno al azar que tenga algo que decir; si no hay ninguno, cualquiera. */
-  alguno<T extends Hablante>(entre: readonly T[], frase: Frase) {
-    const pueden = entre.filter((e) => this.tiene(e, frase));
+  alguno<T extends Hablante>(entre: readonly T[], momento: Momento) {
+    const pueden = entre.filter((e) => this.tiene(e, momento));
     const elegibles = pueden.length ? pueden : entre;
     return elegibles[Math.floor(Math.random() * elegibles.length)];
   }
 
-  private grabadas(voz: number, frase: Frase) {
-    const { frases } = this.indice[voz] ?? {};
-    return frases?.[frase] ?? frases?.[REPUESTO[frase] ?? frase];
-  }
-
-  /** Dice algo que venga a cuento. Las órdenes (`corta`) callan a los demás. */
-  decir(quien: Hablante, frase: Frase, espera = 0, corta = false) {
+  /** Dice algo que venga a cuento, si lo tiene pensado. Las órdenes (`corta`) callan a los demás. */
+  decir(quien: Hablante, momento: Momento, espera = 0, corta = false) {
     if (corta) this.callar();
-    this.cola.push({ quien, frase, espera });
+    this.cola.push({ quien, momento, espera });
   }
 
   callar() {
@@ -165,19 +128,18 @@ export class Voces {
     if (toca >= 0) this.empezar(this.cola.splice(toca, 1)[0], oido);
   }
 
-  private empezar({ quien, frase, lista = this.guion.sacar(quien.voz, frase) }: Dicho, oido: THREE.Camera) {
-    const audio = lista ? lista.audio : this.elegir(quien.voz, frase);
+  private empezar({ quien, momento, lista = this.guion.sacar(quien.voz, momento) }: Dicho, oido: THREE.Camera) {
+    if (!lista) return; // Se queda sin decir.
     const salida = altavoz();
-    if (salida && !audio) return; // Se queda sin decir.
     const suena: NonNullable<Voces['suena']> = (this.suena = { quien });
     quien.habla = this.queda = CALLADA;
-    const contesta = lista?.replica && this.buscar?.(lista.replica.quien);
-    if (contesta) this.cola.unshift({ quien: contesta, frase, lista: lista.replica, espera: 0 });
-    if (!salida || !audio) return;
+    const contesta = lista.replica && this.buscar?.(lista.replica.quien);
+    if (contesta) this.cola.unshift({ quien: contesta, momento, lista: lista.replica, espera: 0 });
+    if (!salida) return;
     const { contexto, tope, eco } = salida;
-    const { tono } = this.indice[quien.voz] ?? { tono: 1 };
+    const tono = TONOS[quien.voz];
     void contexto
-      .decodeAudioData(audio)
+      .decodeAudioData(lista.audio)
       .then((audio) => {
         if (this.suena !== suena) return;
         const { de, dura, fuerza } = recortar(audio);
@@ -204,17 +166,6 @@ export class Voces {
         quien.habla = this.queda = dura / tono;
       })
       .catch(() => {});
-  }
-
-  /** Una de las grabadas, que no sea la misma que la última vez. */
-  private elegir(voz: number, frase: Frase) {
-    const sitios = this.grabadas(voz, frase);
-    if (!sitios) return;
-    const clave = `${voz} ${frase}`;
-    let cual = Math.floor(Math.random() * sitios.length);
-    if (cual === this.ultima.get(clave)) cual = (cual + 1) % sitios.length;
-    this.ultima.set(clave, cual);
-    return this.grabado[voz].slice(...sitios[cual]);
   }
 
   /** Suena desde donde está quien habla. */

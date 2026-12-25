@@ -358,7 +358,7 @@ export class Mando {
     this.voces.decir(this.cabecilla!, tactica, 0, true);
     this.voces.guion.contar(`el cabecilla ha mandado ${CUENTA[tactica]}`);
     const mandados = this.vivos.filter((e) => e.orden && e !== this.cabecilla);
-    if (mandados.length) this.voces.decir(alAzar(mandados), 'voy', 0.3);
+    if (mandados.length) this.voces.decir(this.voces.alguno(mandados, 'voy'), 'voy', 0.3);
   }
 
   /** Los lleva a su sitio y ve si ya es el momento. */

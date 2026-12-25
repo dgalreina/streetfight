@@ -375,6 +375,22 @@ canvas {
   pointer-events: auto;
 }
 
+/* Por encima de los controles y del botón de ajustes. */
+.portada {
+  z-index: 10;
+  touch-action: none;
+}
+
+.portada > strong {
+  animation: latir 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes latir {
+  to {
+    opacity: 0.45;
+  }
+}
+
 @media (any-pointer: coarse) {
   .boton {
     display: flex;

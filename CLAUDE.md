@@ -18,11 +18,11 @@ mando.ts es el cabecilla (cresta roja): elige táctica (rodear, emboscada tras l
 muro tras el escudo), manda a cada uno a su sitio con `orden` y da la señal; si cae, 5 s de desorden y otro toma el mando.
 Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con eco de calle. Cada enemigo tiene al
 azar uno de cinco caracteres (burlón, malhablado, serio, cabreado, cobarde) con su voz y sus frases, en voces/personalidades.json;
-piques.ts decide cuándo se burlan, insultan o se contestan. Casi todo lo inventa Haiku mientras se juega (servidor/frases.ts) y le
-pone voz Google (servidor/voz.ts; voz barata, y la buena cuando se llena su cupo de 10 por minuto): guion.ts lo encarga con antelación,
-porque tarda 5-8 s, y archivo.ts guarda en el aparato lo ya dicho para reutilizarlo. Solo los gritos que no pueden esperar (`grabadas`)
-están en public/voces; se graban con voces/grabar.mjs, que deja las tomas en voces/tomas, fuera del repositorio. Todo esto gasta en
-Google (GEMINI_API_KEY en .env): pedir permiso antes de grabar. En la web lo sirve servidor/lambda-frases.ts, con la clave en SSM
+piques.ts decide cuándo se burlan, insultan o se contestan. No hay nada grabado (así lo quiso probar el usuario el 25-12-2026; lo
+anterior está en el commit «Las frases inventadas llegan también a la web»): todo lo inventa Haiku mientras se juega (servidor/frases.ts)
+y le pone voz Google (servidor/voz.ts; la barata, y la buena cuando se llena su cupo de 10 por minuto). guion.ts lo encarga con
+antelación, porque tarda 5-8 s, y archivo.ts guarda en el aparato lo ya dicho para reutilizarlo; si no hay nada pensado, callan.
+Gasta en Google (GEMINI_API_KEY en .env). En la web lo sirve servidor/lambda-frases.ts, con la clave en SSM
 (/streetfight/gemini-api-key) y su dirección en .env.production como VITE_FRASES.
 voces/frases.json es solo el menú de órdenes que ve Haiku al elegir táctica.
 El cabecilla es Haiku: consejo.ts le cuenta la pelea unos segundos antes de cada orden y servidor/mando.ts le pregunta. En
@@ -31,6 +31,7 @@ desarrollo lo sirve servidor/local.ts, con la clave de .env y el gasto en la con
 Tras cambiar servidor/ o voces/*.json hay que volver a desplegar, con permiso: cd infra && npm ci && npx cdk deploy
 En la web no hay tope de gasto: el usuario prefirió no ponerlo por ahora (25-12-2026). Si Haiku falla o tarda, mando.ts decide al azar.
 ajustes.ts, el botón pequeño que para el juego y enseña lo gastado; gasto.ts lleva la cuenta en cada aparato y tiene los precios.
+portada.ts, el «Toca para empezar»: el iPhone no deja sonar nada sin un toque limpio, y arrastrar el joystick no le vale.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
 turnos para atacar; tipos.ts, los tipos de enemigo (soldado, escudo, rápido y tirador) y en qué oleada sale cada uno;
 disparos.ts, lo que lanza el tirador, que se devuelve de un tajo; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o el
