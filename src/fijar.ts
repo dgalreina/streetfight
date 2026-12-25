@@ -1,9 +1,12 @@
 import * as THREE from 'three/webgpu';
+import { seVen } from './calle';
 import type { Enemigo } from './enemigo';
 
 /** Más lejos que esto no se fija a nadie, y el que se aleja más se suelta. */
 const ALCANCE = 30;
 const SUELTA = 36;
+/** Metros de más que cuentan los que están detrás de una pared: antes van los que se ven. */
+const TAPADO = 40;
 /** Margen alrededor del cuerpo, en píxeles, para acertar con el dedo. */
 const DEDO = 34;
 
@@ -25,7 +28,7 @@ export class Fijado {
 
   /** Fija al más cercano; si ya era ese, lo suelta. */
   alternar() {
-    const cercano = this.mejor((e) => this.lejos(e));
+    const cercano = this.mejor((e) => this.cercania(e));
     this.objetivo = cercano === this.objetivo ? undefined : cercano;
     this.pendiente = false;
   }
@@ -77,7 +80,7 @@ export class Fijado {
     if (objetivo?.vida === 0) this.pendiente = true;
     if (objetivo && (objetivo.vida === 0 || this.lejos(objetivo) > SUELTA)) this.objetivo = undefined;
     if (!this.pendiente) return;
-    this.objetivo = this.mejor((e) => this.lejos(e));
+    this.objetivo = this.mejor((e) => this.cercania(e));
     this.pendiente = !this.objetivo;
   }
 
@@ -92,6 +95,10 @@ export class Fijado {
       if (seVe) this.mira.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -50%) rotate(45deg)`;
     }
     this.mira.style.opacity = seVe ? '1' : '0';
+  }
+
+  private cercania(e: Enemigo) {
+    return this.lejos(e) + (seVen(e.grupo.position, this.jugador.position) ? 0 : TAPADO);
   }
 
   private lejos(e: Enemigo) {

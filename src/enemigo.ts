@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { camino } from './calle';
 import type { Golpe, Luchador } from './combate';
 import { alturaSuelo, desplazar, type Bloque } from './colisiones';
 import { Muneco, pasos } from './muneco';
@@ -266,14 +267,17 @@ export class Enemigo implements Luchador {
   /** Se acerca, guarda la distancia y elige el momento de atacar. */
   private acechar(jugador: THREE.Vector3, pelea: boolean, turno: boolean, dt: number) {
     const [dx, dz] = [jugador.x - this.grupo.position.x, jugador.z - this.grupo.position.z];
-    const lejos = Math.hypot(dx, dz);
+    // Si hay una pared por medio, va por la calle hasta dar con él.
+    const ruta = camino(this.grupo.position, jugador);
+    const lejos = ruta.queda;
     this.aturdido -= dt;
     if (this.aturdido > 0) return this.frenar(5.5, dt);
-    if (lejos > 0.1) this.encarar(Math.atan2(dx, dz), 6, dt);
+    const haciaDonde = ruta.seVe ? Math.atan2(dx, dz) : Math.atan2(ruta.x - this.grupo.position.x, ruta.z - this.grupo.position.z);
+    if (lejos > 0.1) this.encarar(haciaDonde, 6, dt);
     if (!pelea) return this.frenar(6, dt);
 
     this.rodeo -= dt;
-    let rumbo = Math.atan2(dx, dz);
+    let rumbo = haciaDonde;
     if (this.rodeo > 0) rumbo += this.lado * 1.35;
     const quiere = THREE.MathUtils.clamp((lejos - (turno ? GUARDIA : CORRO)) * 3, -1.3, lejos > PERDIDO ? ALCANZAR : lejos > LEJOS ? CORRER : ANDAR);
     const suave = 1 - Math.exp(-7 * dt);
@@ -283,7 +287,7 @@ export class Enemigo implements Luchador {
     this.velocidad.x += (Math.sin(rumbo) * quiere + Math.cos(rumbo) * vuelta - this.velocidad.x) * suave;
     this.velocidad.z += (Math.cos(rumbo) * quiere - Math.sin(rumbo) * vuelta - this.velocidad.z) * suave;
 
-    if (!turno) return;
+    if (!turno || !ruta.seVe) return;
     if (lejos < ALCANCE + 0.5) this.espera -= dt;
     if (this.espera > 0 || lejos > ALCANCE || Math.abs(jugador.y - this.grupo.position.y) > 0.9) return;
     this.elegido = ATAQUES_ENEMIGO[Math.random() < 0.62 ? 0 : 1];

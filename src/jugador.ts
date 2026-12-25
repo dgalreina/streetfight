@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { llevar, seVen } from './calle';
 import { alturaSuelo, desplazar, ESCALON, type Bloque } from './colisiones';
 import type { Golpe, Luchador } from './combate';
 import { leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
@@ -364,7 +365,8 @@ export class Jugador implements Luchador {
       const lejos = Math.hypot(dx, dz);
       if (e.vida === 0 || lejos > alcance) continue;
       const angulo = Math.atan2(dx, dz) - giro;
-      const nota = lejos + 6 * Math.abs(Math.atan2(Math.sin(angulo), Math.cos(angulo)));
+      const tapado = seVen(aqui, e.grupo.position) ? 0 : 40;
+      const nota = tapado + lejos + 6 * Math.abs(Math.atan2(Math.sin(angulo), Math.cos(angulo)));
       if (nota < menor) [menor, elegido] = [nota, e];
     }
     return elegido;
@@ -381,7 +383,9 @@ export class Jugador implements Luchador {
       // Si ya estaba pegado a él, sale a su espalda.
       const k = ((lejos < MAGIA.espalda ? -1 : 1) * MAGIA.junto) / Math.max(lejos, 0.05);
       const alto = this.destino.enElAire ? y : this.enSuelo ? y : Math.max(y, Math.min(this.origen.y, y + SOBREVUELO));
-      this.meta.set(x + dx * k, Math.max(0, alto), z + dz * k);
+      // Se llega andando desde el enemigo, que siempre está en la calle: así no se aparece tras una pared.
+      this.meta.set(x, Math.max(0, alto), z);
+      llevar(this.meta, dx * k, dz * k, RADIO);
       this.grupo.rotation.y = Math.atan2(x - this.meta.x, z - this.meta.z);
     }
     const s = Math.min(1, this.reloj / MAGIA.dura);

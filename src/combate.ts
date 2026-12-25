@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { seVen } from './calle';
 import type { Efectos, Estela } from './efectos';
 import type { Enemigo } from './enemigo';
 import type { Estilo } from './estilo';
@@ -207,7 +208,7 @@ export class Combate {
     for (const rival of this.enemigos) {
       if (!rival.golpeable) continue;
       centro.copy(rival.grupo.position).y += 0.9;
-      if (rival !== tocado && centro.distanceTo(sitio) > radioOnda(carga)) continue;
+      if (rival !== tocado && (centro.distanceTo(sitio) > radioOnda(carga) || !seVen(centro, sitio))) continue;
       const direccion = (rival === tocado ? rumbo.clone() : centro.clone().sub(sitio)).setY(0);
       if (direccion.lengthSq() < 1e-6) direccion.set(0, 0, 1);
       direccion.normalize();

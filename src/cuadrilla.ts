@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three/webgpu';
+import { recorrido, seVen, sitioCerca, tramo } from './calle';
 import type { Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
 
@@ -8,6 +9,11 @@ const VUELTA = 1.2;
 /** Respiro entre el ataque de uno y el del siguiente, y lo que se espera a que uno se decida. */
 const RELEVO = [0.35, 0.6];
 const PACIENCIA = 4;
+/** A qué distancia salen, por la calle, y cada cuántos sale uno por detrás del jugador. */
+const SALIDA = [8, 6];
+const DETRAS = 4;
+/** Metros seguidos que hay que andar hacia atrás para que cuente como cambio de sentido. */
+const MEDIA_VUELTA = 6;
 /** Lo más cerca que pueden estar dos de ellos. */
 const HUECO = 0.75;
 
@@ -42,8 +48,12 @@ export class Cuadrilla {
   private relevo = 1;
   private vuelta = 0;
   private vencida = false;
+  /** Hacia dónde recorre la calle el jugador, 1 o -1, por dónde va y lo que ha desandado. */
+  private sentido = 1;
+  private vaPor = 0;
+  private desandado = 0;
 
-  constructor(private readonly bloques: readonly Bloque[]) {
+  constructor(bloques: readonly Bloque[]) {
     this.enemigos = COLORES.map((color) => new Enemigo(bloques, color));
     for (const e of this.enemigos) e.retirar();
   }
@@ -51,11 +61,15 @@ export class Cuadrilla {
   /** Desde la primera oleada. */
   reiniciar(jugador: Vector3) {
     this.oleada = 1;
+    this.sentido = 1;
+    this.vaPor = recorrido(jugador);
+    this.desandado = 0;
     this.empezar(jugador);
   }
 
   /** `dt` es el tiempo de los enemigos, que va más lento tras una esquiva perfecta. */
   actualizar(jugador: Vector3, pelea: boolean, dt: number) {
+    this.orientar(jugador);
     this.repartir(jugador, dt);
     for (const e of this.enemigos) e.actualizar(jugador, pelea, this.turnos.some((t) => t.enemigo === e), dt);
     this.separar();
@@ -74,6 +88,16 @@ export class Cuadrilla {
 
   vibrar(dt: number) {
     for (const e of this.enemigos) e.vibrar(dt);
+  }
+
+  /** Apunta en qué sentido avanza, para que las oleadas salgan por delante. */
+  private orientar(jugador: Vector3) {
+    const s = recorrido(jugador);
+    this.desandado = Math.max(0, this.desandado - tramo(this.vaPor, s) * this.sentido);
+    this.vaPor = s;
+    if (this.desandado < MEDIA_VUELTA) return;
+    this.sentido *= -1;
+    this.desandado = 0;
   }
 
   private repartir(jugador: Vector3, dt: number) {
@@ -114,24 +138,21 @@ export class Cuadrilla {
     });
   }
 
-  /** Salen alrededor del jugador, en sitios libres. */
+  /** Salen por delante del jugador, y alguno por detrás, donde los vea venir. */
   private empezar(jugador: Vector3) {
     const { cuantos, vida, ritmo, fuerza } = dificultad(this.oleada);
-    const inicio = Math.random() * Math.PI * 2;
     this.turnos = [];
     this.relevo = 0.8;
     this.vuelta = 0;
     this.vencida = false;
     this.enemigos.forEach((e, k) => {
       if (k >= cuantos) return e.retirar();
-      let [x, z] = [0, 0];
-      for (let i = 0; i < 80; i++) {
-        // En la primera, de frente; luego, por todas partes.
-        const base = this.oleada === 1 ? Math.PI + (k - 0.5) * 0.7 : inicio + (k * Math.PI * 2) / cuantos;
-        const giro = base + (Math.random() - 0.5) * (0.5 + i * 0.1);
-        const lejos = 6.5 + Math.random() * 2.5;
-        [x, z] = [jugador.x + Math.sin(giro) * lejos, jugador.z + Math.cos(giro) * lejos];
-        if (!this.bloques.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1)) break;
+      const hacia = k % DETRAS === DETRAS - 1 ? -this.sentido : this.sentido;
+      let [x, z] = [jugador.x, jugador.z];
+      for (let i = 0; i < 40; i++) {
+        ({ x, z } = sitioCerca(jugador, SALIDA[0] + Math.random() * SALIDA[1], hacia));
+        const libre = this.enemigos.slice(0, k).every(({ grupo: { position: p } }) => Math.hypot(p.x - x, p.z - z) > 1.5);
+        if (libre && Math.hypot(x - jugador.x, z - jugador.z) > 6 && seVen(jugador, { x, z })) break;
       }
       e.reiniciar(x, z, Math.atan2(jugador.x - x, jugador.z - z), vida, ritmo, fuerza);
     });

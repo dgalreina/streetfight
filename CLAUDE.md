@@ -4,7 +4,7 @@ Juego 3D de acción y combate al estilo de Devil May Cry. Es un proyecto aparte
 de «Primaveras y Otoños» (../palacio-zhou), en el que se trabaja en paralelo.
 
 ## Estado
-Funciona una escena de prueba: una llanura sin límites (el suelo y la luz siguen al jugador), un muñeco articulado con espada que anda, corre y
+Funciona una escena de prueba: una calle ancha en circuito cerrado, hecha de planos como una maqueta, un muñeco articulado con espada que anda, corre y
 salta, y un combo de tres tajos contra otros muñecos. Manteniendo atacar los lanza al
 aire, y allí hay otro combo de tres. Cada enemigo recibe los golpes, retrocede, cae, se
 levanta. Vienen por oleadas cada vez más difíciles, con récord guardado. El enemigo persigue, avisa (se pone rojo y le brilla la espada)
@@ -31,7 +31,8 @@ Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa 
 TypeScript, Vite y Three.js (WebGPURenderer), como en ../palacio-zhou. Es provisional
 mientras no se decida entre navegador y motor.
 - src: el juego. main.ts arranca; jugador.ts, el protagonista; muneco.ts, los muñecos
-  provisionales; tajos.ts, combate.ts, enemigo.ts, efectos.ts y sonido.ts, el combate; escena.ts, la llanura y sus bloques; entrada.ts y joystick.ts, los
+  provisionales; tajos.ts, combate.ts, enemigo.ts, efectos.ts y sonido.ts, el combate; calle.ts, el trazado de la calle, sus paredes y aceras (se
+  cambia en TRAZADO, MEDIO y PLAZAS); escena.ts, lo que la dibuja y la luz; entrada.ts y joystick.ts, los
   controles; camara.ts y colisiones.ts; vivo.ts, piel y pelo (aún sin usar).
 - blender: los scripts para hacer personajes (ver blender/LEEME.md).
 - public/modelos: los GLB exportados. personajes: un JSON por luchador.

@@ -1,3 +1,5 @@
+import { alturaCalle, apartarDeParedes, libreHastaPared } from './calle';
+
 /** Bloque macizo alineado con los ejes, en metros. */
 export interface Bloque {
   x0: number;
@@ -21,9 +23,9 @@ export const ESCALON = 0.35;
 const ALTURA_CUERPO = 1.65;
 const TRAMO_MAXIMO = 0.1;
 
-/** Altura del suelo bajo un punto; el terreno está a cota 0. */
+/** Altura del suelo bajo un punto: la calle o lo que haya encima. */
 export function alturaSuelo(bloques: readonly Bloque[], p: Punto) {
-  let altura = 0;
+  let altura = alturaCalle(p);
   for (const b of bloques) {
     if (p.x < b.x0 || p.x > b.x1 || p.z < b.z0 || p.z > b.z1) continue;
     if (b.y1 <= p.y + ESCALON && b.y1 > altura) altura = b.y1;
@@ -32,6 +34,7 @@ export function alturaSuelo(bloques: readonly Bloque[], p: Punto) {
 }
 
 function separar(bloques: readonly Bloque[], p: Punto, radio: number) {
+  apartarDeParedes(p, radio);
   for (const b of bloques) {
     // Lo que se puede pisar y lo que queda por encima de la cabeza no estorba.
     if (b.y1 <= p.y + ESCALON || b.y0 >= p.y + ALTURA_CUERPO) continue;
@@ -104,6 +107,8 @@ export function distanciaLibre(
 ) {
   // El terreno, a cota 0, también frena.
   let libre = d.y < 0 ? Math.min(maxima, Math.max(0, (margen - o.y) / d.y)) : maxima;
+  // Las paredes cuentan como si no acabaran por arriba: la cámara no se asoma por encima.
+  libre = libreHastaPared(o, d.x, d.z, libre, margen);
   for (const b of bloques) {
     if (b.dejaVer) continue;
     let corte = corteRayo(b, o, d, margen);

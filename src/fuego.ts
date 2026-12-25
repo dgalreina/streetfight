@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import type { Bloque } from './colisiones';
+import { tocaPared } from './calle';
+import { alturaSuelo, type Bloque } from './colisiones';
 import type { Luchador } from './combate';
 
 const BOLAS = 3;
@@ -179,10 +180,11 @@ export class Fuego {
   }
 
   private alumbrar(luz: Fuego['luces'][number], sitio: THREE.Vector3 | undefined, fuerza: number) {
-    const cerca = sitio ? clamp(1 - sitio.y / 3.5, 0, 1) * fuerza : 0;
+    const suelo = sitio ? alturaSuelo(this.bloques, sitio) : 0;
+    const cerca = sitio ? clamp(1 - (sitio.y - suelo) / 3.5, 0, 1) * fuerza : 0;
     luz.material.color.setRGB(0.6, 0.24, 0.06).multiplyScalar(cerca);
     luz.scale.setScalar(cerca > 0 ? 4.5 : 0.0001);
-    if (sitio) luz.position.set(sitio.x, 0.012, sitio.z);
+    if (sitio) luz.position.set(sitio.x, suelo + 0.012, sitio.z);
   }
 
   private toca({ sitio, carga }: Bola, { grupo: { position }, enElAire }: Luchador) {
@@ -190,8 +192,9 @@ export class Fuego {
     return Math.hypot(sitio.x - position.x, sitio.y - y, sitio.z - position.z) < 0.36 + 0.2 * carga + (enElAire ? 0.15 : 0);
   }
 
-  private choca({ sitio: { x, y, z } }: Bola) {
-    return y < 0.08 || this.bloques.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1);
+  private choca({ sitio }: Bola) {
+    const { x, y, z } = sitio;
+    return y < alturaSuelo(this.bloques, sitio) + 0.08 || tocaPared(sitio, 0.12) || this.bloques.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1);
   }
 
   private estallar(b: Bola, tocado?: Luchador) {
