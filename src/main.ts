@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
+import { CARACTERES } from './caracteres';
 import { Combate } from './combate';
 import { Disparos } from './disparos';
 import { Efectos } from './efectos';
@@ -51,7 +52,12 @@ const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
 combate.alPasar = (suceso, quien) => {
-  if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien);
+  if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien, quien.estado === 'sujeto');
+  // Si no lo ha visto nadie, no hay quien lo comente: ya lo echarán en falta.
+  if (suceso === 'compi' && quien && sigilo.caer(quien)) {
+    cuadrilla.voces.guion.contar(`el ${CARACTERES[quien.voz]} ha desaparecido sin que nadie sepa qué le ha pasado`);
+    return;
+  }
   cuadrilla.piques.ocurre(suceso, quien);
   if (suceso === 'falla') cuadrilla.aprovechar(jugador.grupo.position);
 };
@@ -191,6 +197,7 @@ renderer.setAnimationLoop(() => {
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position);
+  for (const e of enemigos) e.marcado = e === jugador.rematable;
   for (const e of enemigos) e.despejar(camara.camara.position);
   cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
   cuadrilla.voces.actualizar(camara.camara, dt);

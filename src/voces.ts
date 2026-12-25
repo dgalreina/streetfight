@@ -12,6 +12,8 @@ export interface Hablante {
   voz: number;
   /** Segundos que le quedan hablando. */
   habla: number;
+  /** De 0 a 1, el miedo que tiene. */
+  readonly miedo?: number;
 }
 
 /** Por cuánto se cambia el tono de cada uno: más de 1, más agudo. */
@@ -37,6 +39,7 @@ const ENTRE_QUEJAS = 200;
 /** Más fuerte que hablando, que si no lo tapan los golpes. */
 const FUERZA = 1.5;
 /** El grito al morir: se le va la voz, de aguda a grave, y suena más fuerte. */
+const AHOGADO = 0.35;
 const GRITO = { empieza: 1.12, acaba: 0.62, fuerza: 1.8 };
 /** Por debajo de esto es silencio: las grabaciones traen medio segundo al principio y algo al final. */
 const SILENCIO = 0.03;
@@ -60,6 +63,9 @@ function recortar(audio: AudioBuffer) {
   const fuerza = Math.min(SUBE, MEDIA / Math.sqrt(suma / (cuantas || 1) || 1));
   return { de, fuerza, dura: Math.max(0.1, fin / audio.sampleRate + 0.08 - de) };
 }
+
+/** La voz de quien tiene miedo: lo que sube, y cuántas veces por segundo y cuánto tiembla. */
+const TIEMBLA = { sube: 0.07, veces: 7.5, hondo: 0.4 };
 
 /** Le da fuerza a la voz sin subirla de volumen: aplasta lo alto y levanta lo bajo. */
 const GARRA = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 3.6) / Math.tanh(3.6));
@@ -124,7 +130,7 @@ export class Voces {
   }
 
   /** Le han dado: si estaba hablando se corta a media palabra, y se queja. Si lo han matado, grita siempre. */
-  golpear(quien: Hablante) {
+  golpear(quien: Hablante, ahogado = false) {
     const hablaba = this.suena?.quien === quien;
     if (hablaba) {
       // Lo que le iban a contestar ya no viene a cuento.
@@ -155,7 +161,7 @@ export class Voces {
     // Su quejido anterior no se le monta encima.
     for (const a of this.ayes) if (a.quien === quien) a.fuente.stop();
     const empuje = contexto.createGain();
-    empuje.gain.value = fuerza * (muere ? GRITO.fuerza : FUERZA);
+    empuje.gain.value = fuerza * (ahogado ? AHOGADO : muere ? GRITO.fuerza : FUERZA);
     const volumen = contexto.createGain();
     const lado = contexto.createStereoPanner();
     const rebote = contexto.createGain();
@@ -214,7 +220,9 @@ export class Voces {
     if (contesta) this.cola.unshift({ quien: contesta, momento, lista: lista.replica, espera: 0 });
     if (!salida) return;
     const { contexto, tope, eco } = salida;
-    const tono = TONOS[quien.voz];
+    // Con miedo, la voz sube y tiembla.
+    const miedo = quien.miedo ?? 0;
+    const tono = TONOS[quien.voz] * (1 + TIEMBLA.sube * miedo);
     void contexto
       .decodeAudioData(lista.audio)
       .then((audio) => {
@@ -233,9 +241,19 @@ export class Voces {
         presencia.gain.value = 4;
         const rebote = contexto.createGain();
         rebote.gain.value = ECO;
+        const tiembla = contexto.createGain();
+        if (miedo > 0) {
+          const onda = contexto.createOscillator();
+          const cuanto = contexto.createGain();
+          onda.frequency.value = TIEMBLA.veces;
+          cuanto.gain.value = TIEMBLA.hondo * miedo;
+          onda.connect(cuanto).connect(tiembla.gain);
+          onda.start();
+          onda.stop(contexto.currentTime + dura / tono + 0.3);
+        }
         suena.volumen = contexto.createGain();
         suena.lado = contexto.createStereoPanner();
-        suena.fuente.connect(empuje).connect(garra).connect(presencia).connect(suena.volumen).connect(suena.lado).connect(tope);
+        suena.fuente.connect(empuje).connect(garra).connect(presencia).connect(tiembla).connect(suena.volumen).connect(suena.lado).connect(tope);
         suena.lado.connect(rebote).connect(eco);
         this.situar(oido);
         suena.fuente.start(0, de, dura);

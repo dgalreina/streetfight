@@ -234,6 +234,12 @@ canvas {
   pointer-events: none;
 }
 
+/* Se le puede rematar por la espalda. */
+.alerta.remate {
+  color: #fff;
+  -webkit-text-stroke: 1.5px #d3301c;
+}
+
 .alerta.visto {
   color: #ff5a3c;
   font-size: 40px;

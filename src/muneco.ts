@@ -295,8 +295,9 @@ export class Muneco {
     if (tajo && patea) this.patada = posturaEn(patea, tajo.tiempo);
     this.pesoPatada = damp(this.pesoPatada, patea ? 1 : 0, patea ? 40 : 14, dt);
     const [mx, my, mz, hojaBaja, hojaAbre, tronco, vence, hunde, pies] = this.golpe;
-    this.pesoMano = damp(this.pesoMano, mano && !tajo ? 1 : 0, mano ? 24 : 10, dt);
-    if (mano) this.sitioMano = this.sitioMano.map((v, i) => damp(v, mano[i], 34, dt));
+    const pone = tajo ? tajo.cual.mano : mano;
+    this.pesoMano = damp(this.pesoMano, pone ? 1 : 0, pone ? 24 : 10, dt);
+    if (pone) this.sitioMano = this.sitioMano.map((v, i) => damp(v, pone[i], 34, dt));
     const marcha = smoothstep(rapidez, 0, 1.2) * (1 - corta);
     const c = smoothstep(rapidez, 2.2, 7);
     const zancada = lerp(1.35, 3.6, c);

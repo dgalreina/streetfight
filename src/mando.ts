@@ -175,7 +175,7 @@ export class Mando {
   get reparto(): Reparto {
     const { cabecilla } = this;
     const demas = this.porRango.filter((e) => e !== cabecilla).map((e) => e.voz);
-    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, heredero: demas.find((voz) => JEFES.includes(voz)), demas, siguiente: this.siguiente, acompana: this.acompana, juntos: this.juntos, buscan: this.vivos.length > 0 && this.vivos.every((e) => !e.sabe && !e.tranquilo), calma: this.vivos.length > 0 && this.vivos.every((e) => e.tranquilo), cebo: this.pareja()?.cebo.voz, punal: this.pareja()?.punal.voz, aprende: cabecilla?.vida && this.oleada >= SE_FIJA ? this.costumbres.sospecha : undefined };
+    return { jefe: cabecilla?.vida ? cabecilla.voz : undefined, heredero: demas.find((voz) => JEFES.includes(voz)), demas, siguiente: this.siguiente, acompana: this.acompana, juntos: this.juntos, buscan: this.vivos.length > 0 && this.vivos.every((e) => !e.sabe && !e.tranquilo), calma: this.vivos.length > 0 && this.vivos.every((e) => e.tranquilo), cebo: this.pareja()?.cebo.voz, punal: this.pareja()?.punal.voz, aprende: cabecilla?.vida && this.oleada >= SE_FIJA ? this.costumbres.sospecha : undefined, miedo: this.vivos.some((e) => e.miedo > 0) };
   }
 
   /** Los que van de camino con el cabecilla: al que viene por el otro lado no lo oirían. */
@@ -247,7 +247,7 @@ export class Mando {
     if (!vivos.length) return;
     if (this.cabecilla?.vida === 0) this.perder(jugador);
     this.aprender(dt);
-    if (vivos.length === 1 && !this.dicho && this.enemigos.some((e) => e.vida === 0 && e.estado !== 'fuera')) {
+    if (vivos.length === 1 && vivos[0].sabe && !this.dicho && this.enemigos.some((e) => e.vida === 0 && e.estado !== 'fuera')) {
       this.dicho = true;
       this.soltar();
       this.voces.decir(vivos[0], 'solo', 0.5, true);
@@ -257,7 +257,7 @@ export class Mando {
       if (this.desorden < DESORDEN - 2) this.soltar(); // Se les pasa el susto, pero cada uno va por su lado.
       if (this.desorden > 0) return;
       this.nombrar();
-      if (vivos.length > 1 && this.cabecilla) this.voces.decir(this.cabecilla, 'relevo', 0, true);
+      if (vivos.length > 1 && this.cabecilla?.sabe) this.voces.decir(this.cabecilla, 'relevo', 0, true);
       this.falta = DESCANSO[0] / 2;
     }
     if (this.aparta > 0) {
@@ -389,7 +389,8 @@ export class Mando {
     this.cabecilla = undefined;
     this.desorden = DESORDEN;
     const { vivos } = this;
-    if (vivos.length < 2) return;
+    // Si nadie lo ha visto caer, tampoco lo dicen.
+    if (vivos.length < 2 || !vivos.some((e) => e.sabe)) return;
     this.voces.decir(this.voces.alguno(vivos, 'caido'), 'caido', 0.4, true);
     for (const e of vivos) {
       if (!e.sabe) continue;

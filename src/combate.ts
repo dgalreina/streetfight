@@ -9,7 +9,7 @@ import { radioOnda } from './fuego';
 import type { Suceso } from './piques';
 import { vibrarMando } from './entrada';
 import * as sonido from './sonido';
-import { DISPARO, type Tajo } from './tajos';
+import { DISPARO, REMATE, type Tajo } from './tajos';
 
 export interface Golpe {
   /** Hacia dónde sale empujado; horizontal y de largo 1. */
@@ -41,6 +41,12 @@ export interface Luchador {
   /** Cuántos tajos ha empezado. */
   readonly ataques: number;
   hoja(base: THREE.Vector3, punta: THREE.Vector3): void;
+  /** Está de espaldas y sin enterarse de nada: se le puede rematar desde ahí. */
+  aTiro?(desde: THREE.Vector3): boolean;
+  /** Lo agarran por detrás; lo llevan a ese sitio; y lo sueltan. */
+  sujetar?(): void;
+  colgar?(x: number, z: number, giro: number): void;
+  soltarse?(): void;
   /** Tiene un escudo por delante. */
   readonly cubierto?: boolean;
   /** Dice si lo ha parado con el escudo, o si el golpe se lo ha apartado: en los dos casos, sin daño. */
@@ -49,6 +55,9 @@ export interface Luchador {
 
 /** El primer tajo a quien no sabe que estás ahí: por cuánto se multiplica, y puntos de estilo. */
 const SORPRESA = { dano: 3, puntos: 120 };
+
+/** El remate por la espalda: puntos de estilo. */
+const REMATADO = 160;
 
 /** El cuerpo, para los golpes: una cápsula de pie. */
 const DE_PIE = { bajo: 0.3, alto: 1.62, radio: 0.21 };
@@ -199,6 +208,19 @@ export class Combate {
         sonido.disparo();
       };
     });
+    jugador.alRematar = (rival) => {
+      const quien = rival as Enemigo;
+      quien.rematar();
+      const { x, y, z } = quien.grupo.position;
+      const rumbo = new THREE.Vector3(Math.sin(quien.grupo.rotation.y), 0, Math.cos(quien.grupo.rotation.y));
+      efectos.impacto(new THREE.Vector3(x, y + 1.1, z), rumbo, false);
+      efectos.temblar(REMATE.temblor);
+      this.pausa = REMATE.pausa;
+      sonido.remate();
+      estilo.sumar(REMATADO);
+      if (quien.vida > 0) this.alTocar?.(quien); // El que aguanta se entera, claro.
+      this.premiar(quien);
+    };
     jugador.alCaer = sonido.caida;
     jugador.alEsquivar = () => {
       sonido.esquiva();
@@ -245,7 +267,7 @@ export class Combate {
     const mio = this.delJugador;
     mio.actualizar(dt, () => {
       const { tajo, movimientos } = this.jugador;
-      sonido.tajo(tajo?.derriba ?? false);
+      if (tajo !== REMATE) sonido.tajo(tajo?.derriba ?? false);
       if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
       this.empezado = movimientos;
     }, (rival, punto) => {

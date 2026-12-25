@@ -79,6 +79,8 @@ const CUANDO: Record<Momento, string> = {
   distrae: 'DISTRAE al guerrero, cara a cara: le habla a él para que lo mire y no se fije en nada más (un reto, una pregunta, un farol, un cumplido envenenado). Es una trampa: no se le escapa, no menciona a ningún compañero ni a nadie más, y no describe cómo va vestido',
   pillado: 'iba en silencio hacia la espalda del guerrero para atacarlo, y el guerrero se ha girado y lo ha PILLADO: se le escapa algo, cortado o con descaro (de 1 a 5 palabras)',
   aprende: 'manda y se ha dado cuenta de que el guerrero ABUSA de un golpe',
+  falta: 'se da cuenta de que FALTA un compañero, que iba con ellos hace un momento: lo llama por su nombre, no contesta, y se empieza a asustar. No sabe qué le ha pasado',
+  miedo: 'están MUERTOS DE MIEDO: van desapareciendo compañeros sin un ruido y no ven a nadie. Habla en voz baja, cada uno a su manera de tener miedo: el que bromea, el que reza, el que echa cuentas, el que se hace el valiente. Sin llamar a los que faltan ni decir cuántos quedan',
   pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado',
 };
 
@@ -171,7 +173,7 @@ function leer(datos: unknown): Encargo {
   const pide = d.pide.slice(0, PEDIDAS).map((p: any) => {
     const quien = entero(p?.quien, personalidades.length - 1);
     if (quien === undefined || !MOMENTOS.includes(p.momento)) throw new PeticionMala('Encargo desconocido');
-    if (p.momento !== 'charla') return { quien, momento: p.momento as Momento, ...(typeof p.golpe === 'string' && Object.hasOwn(GOLPES, p.golpe) && { golpe: p.golpe as Aprendido }) };
+    if (p.momento !== 'charla') return { quien, momento: p.momento as Momento, ...(typeof p.golpe === 'string' && Object.hasOwn(GOLPES, p.golpe) && { golpe: p.golpe as Aprendido }), ...(entero(p.de, personalidades.length - 1) !== undefined && { de: p.de as number }) };
     const con = (Array.isArray(p.con) ? p.con : []).slice(0, 2).filter((c: unknown): c is number => entero(c, personalidades.length - 1) !== undefined && c !== quien);
     if (!con.length) throw new PeticionMala('Charla sin pareja');
     return { quien, momento: 'charla' as Momento, con };
@@ -223,7 +225,7 @@ const contar = (encargo: Encargo) => {
     `Presentes (${presentes.length}): ${presentes.map((p) => personalidades[p].nombre).join(', ')}. Pueden contestar: ${contestan(encargo).map((p) => `${p} (${personalidades[p].nombre})`).join(', ') || 'nadie'}.`,
     dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
     'Escribe una frase para cada encargo, sin saltarte ninguno y sin pasar de 50 letras (unas ocho palabras), salvo en las charlas, que van en charlas y no en frases:',
-    ...pide.map(({ quien, momento, con, golpe }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento]}${golpe ? `: ${GOLPES[golpe]}. ${presentes.length > 1 ? 'Avisa a los suyos de cuál es, para que se aparten cuando lo repita' : 'Lo dice en voz alta, y que ya no le pilla'}. Tiene que entenderse qué golpe es` : ''}.${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
+    ...pide.map(({ quien, momento, con, golpe, de }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento]}${golpe ? `: ${GOLPES[golpe]}. ${presentes.length > 1 ? 'Avisa a los suyos de cuál es, para que se aparten cuando lo repita' : 'Lo dice en voz alta, y que ya no le pilla'}. Tiene que entenderse qué golpe es` : ''}${momento === 'miedo' ? (presentes.length > 1 ? '. Ya están todos pegados, cada uno vigilando un lado: que no hable de espaldas ni de juntarse' : '. Se ha quedado SOLO y habla consigo mismo') : ''}${de === undefined ? '' : `: el que falta es el ${personalidades[de].nombre}`}.${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
   ].join('\n');
 };
 

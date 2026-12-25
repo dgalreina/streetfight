@@ -60,6 +60,11 @@ const INTUYE = 5;
 /** El que la paga con las cajas: con qué probabilidad, sereno y harto, y cuántos golpes. */
 const RABIA = { sereno: 0.35, harto: 1, golpes: [2, 3] };
 
+/** Uno ha caído sin que nadie lo vea: segundos hasta que lo echan en falta, y lo más que se espera a tener pensado cómo llamarlo. */
+const FALTA = { minimo: 3, maximo: 6 };
+/** Entonces se juntan espalda con espalda: cuánto duran, lo separados que están, y lo que van girando. */
+const CORRO = { dura: 9, solo: 5, radio: 0.42, gira: 0.22, giraSolo: 1.7 };
+
 interface Idea {
   /** Segundos desde la última noticia. */
   sinNoticia: number;
@@ -96,6 +101,14 @@ export class Sigilo {
   /** Hace como que se va; y lo ha visto, pero se hace el loco. */
   alFingir?: (quien: Enemigo) => void;
   alDisimular?: (quien: Enemigo) => void;
+  /** ¿Tienen ya pensado cómo llamar al que falta? Y lo echan en falta. */
+  sabeLlamar?: (quien: Enemigo) => boolean;
+  alEcharEnFalta?: (quien: Enemigo) => void;
+  /** El último que ha caído sin que lo vean, quién lo va a llamar y hace cuánto. */
+  falta?: { de: number; quien: Enemigo; hace: number };
+  /** Los que han caído así en esta oleada. */
+  private perdidos = 0;
+  private corro?: { x: number; z: number; giro: number; queda: number };
   /** Dan con el jugador por primera vez en la oleada; y dejan de estar tranquilos. */
   alEncontrar?: () => void;
   alAlarmarse?: () => void;
@@ -129,6 +142,8 @@ export class Sigilo {
   /** Sale una oleada: vienen de lejos, sin saber dónde está el jugador, que recorre la calle en ese `sentido`. */
   empezar(jugador: Vector3, sentido: number) {
     this.comun = new Map();
+    this.falta = this.corro = undefined;
+    this.perdidos = 0;
     this.perdido = true;
     this.encontrado = false;
     const vivos = this.enemigos.filter((e) => e.vida > 0);
@@ -154,7 +169,8 @@ export class Sigilo {
       for (const e of vivos) if (!e.sabe && !e.tranquilo) this.registrar(e, !!manda);
     }
     this.ronda.avanzar(jugador, dt);
-    for (const e of vivos) if (!e.sabe && !e.tranquilo) this.buscar(e, vivos, jugador, !!manda, dt);
+    this.asustarse(vivos, dt);
+    for (const e of vivos) if (!e.sabe && !e.tranquilo && !this.corro) this.buscar(e, vivos, jugador, !!manda, dt);
     if (!this.encontrado && this.sabeAlguno) {
       this.encontrado = true;
       this.alEncontrar?.();
@@ -162,6 +178,60 @@ export class Sigilo {
     const perdido = vivos.length > 0 && !this.sabeAlguno;
     if (perdido && !this.perdido) this.alPerder?.();
     this.perdido = perdido;
+  }
+
+  /** Ha caído uno: si nadie más sabe del jugador, tardarán en darse cuenta. */
+  caer(quien: Enemigo) {
+    const vivos = this.enemigos.filter((e) => e.vida > 0 && e !== quien);
+    if (!vivos.length || vivos.some((e) => e.sabe)) return false;
+    this.perdidos++;
+    const hablan = vivos.filter((e) => !OLFATOS[e.voz].callado);
+    const [llama] = (hablan.length ? hablan : vivos).sort((a, b) => a.grupo.position.distanceTo(quien.grupo.position) - b.grupo.position.distanceTo(quien.grupo.position));
+    this.falta = { de: quien.voz, quien: llama, hace: 0 };
+    return true;
+  }
+
+  /** Echan en falta al que ha caído y se juntan, mirando cada uno a un lado. */
+  private asustarse(vivos: readonly Enemigo[], dt: number) {
+    if (vivos.some((e) => e.sabe)) this.falta = this.corro = undefined;
+    const { falta } = this;
+    if (falta) {
+      falta.hace += dt;
+      if (falta.quien.vida === 0) this.falta = undefined;
+      else if (falta.hace > FALTA.minimo && (falta.hace > FALTA.maximo || (this.sabeLlamar?.(falta.quien) ?? true))) {
+        this.falta = undefined;
+        for (const e of vivos) {
+          this.alarmar(e);
+          e.miedo = Math.min(1, 0.4 + 0.3 * this.perdidos);
+        }
+        // Donde esté el que más a mano les queda a todos.
+        const lejos = (e: Enemigo) => vivos.reduce((s, o) => s + o.grupo.position.distanceTo(e.grupo.position), 0);
+        const { x, z } = [...vivos].sort((a, b) => lejos(a) - lejos(b))[0].grupo.position;
+        this.corro = { x, z, giro: Math.random() * 6, queda: vivos.length > 1 ? CORRO.dura : CORRO.solo };
+        this.alEcharEnFalta?.(falta.quien);
+      }
+    }
+    const { corro } = this;
+    if (!corro) return;
+    const n = vivos.length;
+    corro.giro += (n > 1 ? CORRO.gira : CORRO.giraSolo) * dt;
+    // El rato cuenta desde que están todos.
+    if (vivos.every((e) => e.rastro?.mira !== undefined && e.rastro.llegado)) corro.queda -= dt;
+    else corro.queda -= dt / 4;
+    const radio = n > 1 ? CORRO.radio / Math.sin(Math.PI / n) : 0;
+    // A cada uno, el hueco que le queda más cerca según por dónde viene.
+    const rumbo = (e: Enemigo) => Math.atan2(e.grupo.position.x - corro.x, e.grupo.position.z - corro.z);
+    const enOrden = [...vivos].sort((a, b) => (a.rastro?.mira ?? rumbo(a)) - (b.rastro?.mira ?? rumbo(b)));
+    enOrden.forEach((e, i) => {
+      const mira = corro.giro + (2 * Math.PI * i) / n;
+      e.rastro = { sitio: { x: corro.x + Math.sin(mira) * radio, z: corro.z + Math.cos(mira) * radio }, deprisa: true, mira, llegado: e.rastro?.mira !== undefined && e.rastro.llegado, vuelta: 0.35 * Math.sin(this.reloj * 2.2 + i * 2) };
+    });
+    if (corro.queda > 0) return;
+    this.corro = undefined;
+    for (const e of vivos) {
+      e.rastro = undefined;
+      Object.assign(this.idea(e), { registra: true, duda: 0, acecha: 0, finge: false, edad: 0, parado: 0 });
+    }
   }
 
   /** Suena algo en un sitio: quien ande perdido y lo oiga va a ver. */
@@ -269,6 +339,7 @@ export class Sigilo {
     if (e.grupo.position.distanceTo(sitio) > metros * (seVen(e.grupo.position, sitio) ? 1 : 0.5)) return;
     const idea = this.idea(e);
     this.alarmar(e);
+    this.corro = undefined; // Han oído algo: a ver qué es.
     e.pista.copy(sitio);
     // Si ya iba a ver qué era, no vuelve a pararse.
     if (idea.registra || !e.rastro) idea.duda = DUDA;
@@ -284,6 +355,7 @@ export class Sigilo {
     this.alarmar(e);
     e.sabe = true;
     e.disimula = false;
+    e.miedo = 0;
     e.rastro = undefined;
   }
 

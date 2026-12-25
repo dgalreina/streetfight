@@ -4,7 +4,7 @@ import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './
 import type { Golpe, Luchador } from './combate';
 import { leerAgachar, leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
-import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, PATADAS, RAFAGA, TAJOS, type Tajo } from './tajos';
+import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, PATADAS, RAFAGA, REMATA, REMATE, TAJOS, type Tajo } from './tajos';
 
 const ANDAR = 2;
 /** Agachado: lo que anda, lo que dobla las piernas, y lo que hay que mantener la carrera para que se levante. */
@@ -92,6 +92,8 @@ export class Jugador implements Luchador {
   /** Se teletransporta: al salir y al llegar. */
   alSalir?: () => void;
   alLlegar?: () => void;
+  /** Le clava la espada al que tiene sujeto. */
+  alRematar?: (quien: Luchador) => void;
   /** Prende el fuego en la mano, y otra vez al llenarse; y lo lanza. */
   alCargar?: (lleno: boolean) => void;
   alLanzar?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, carga: number, blanco?: Luchador) => void;
@@ -128,6 +130,10 @@ export class Jugador implements Luchador {
   private desdeTajo = Infinity;
   private rumboTajo = 0;
   private impulso = 0;
+  /** A quién podría rematar ahora mismo por la espalda, y a quién tiene sujeto. */
+  rematable?: Luchador;
+  private preso?: Luchador;
+  private volverAgachado = false;
   /** A quién va el tajo: se le sigue apuntando hasta casi dar. */
   private blanco?: Luchador;
 
@@ -185,6 +191,7 @@ export class Jugador implements Luchador {
   /** A cuántos metros se le oye. */
   get ruido() {
     if (this.invisible) return 0;
+    if (this.tajo === REMATE) return 0;
     if (this.tajo) return RUIDO.tajo;
     const v = this.velocidad.length();
     if (this.agachado || !this.enSuelo || v < 1) return 0;
@@ -228,7 +235,7 @@ export class Jugador implements Luchador {
 
   /** Vuelve al centro, entero. */
   reiniciar() {
-    this.actual = undefined;
+    this.actual = this.preso = this.rematable = undefined;
     this.ultimo = undefined;
     this.desdeTajo = this.desdeLanzar = this.desdeContra = Infinity;
     this.grupo.position.set(0, 0, 0);
@@ -281,6 +288,7 @@ export class Jugador implements Luchador {
     this.desdeMagia = magia.toque ? 0 : this.desdeMagia + dt;
     this.prender(magia, dt);
     this.recarga -= dt;
+    if (this.tajo === REMATE) this.desdeMagia = this.desdeEsquiva = Infinity; // Hasta que lo suelta, no puede hacer otra cosa.
     if ((this.estado === 'libre' || this.estado === 'esquiva') && this.recarga <= 0 && this.desdeMagia <= MARGEN_ESQUIVA) this.desaparecer();
     if (this.estado === 'libre' && this.enSuelo && this.descanso <= 0 && this.desdeEsquiva <= MARGEN_ESQUIVA) this.esquivar();
     else if (this.estado === 'esquiva' && (this.brinco ? this.enSuelo && this.reloj > 0.1 : this.reloj >= ESQUIVA.dura)) {
@@ -473,6 +481,9 @@ export class Jugador implements Luchador {
     if (this.enSuelo) this.aereos = 0;
     const libre = this.estado === 'libre';
     const pide = this.desdeAtaque <= MARGEN_ATAQUE && libre;
+    this.rematable = libre && this.enSuelo && !tajo ? this.buscarEspalda() : undefined;
+    if (tajo === REMATE) return this.rematar(dt);
+    if (this.rematable && (pide || this.desdeLanzar <= MARGEN_ATAQUE)) return this.agarrar(this.rematable);
     // Mantener pulsado convierte el primer tajo en el que lanza hacia arriba.
     if (this.desdeLanzar <= MARGEN_ATAQUE && libre && this.enSuelo && tajo !== LANZAR && (!tajo || tajo === TAJOS[0] || this.tiempo >= tajo.encadena)) {
       this.empezar(LANZAR);
@@ -502,12 +513,52 @@ export class Jugador implements Luchador {
     }
   }
 
+  /** El más cercano que esté de espaldas y sin enterarse. */
+  private buscarEspalda() {
+    const aqui = this.grupo.position;
+    let elegido: Luchador | undefined;
+    for (const e of this.enemigos) if (e.aTiro?.(aqui) && (!elegido || e.grupo.position.distanceTo(aqui) < elegido.grupo.position.distanceTo(aqui))) elegido = e;
+    return elegido;
+  }
+
+  /** Lo agarra por detrás. Mientras dura no le pueden dar. */
+  private agarrar(quien: Luchador) {
+    this.volverAgachado = this.agachado;
+    this.empezar(REMATE);
+    const [dx, dz] = [quien.grupo.position.x - this.grupo.position.x, quien.grupo.position.z - this.grupo.position.z];
+    this.rumboTajo = Math.atan2(dx, dz);
+    this.impulso = Math.max(0, Math.hypot(dx, dz) - REMATE.distancia!) / REMATE.impacto;
+    this.blanco = this.rematable = undefined;
+    this.preso = quien;
+    this.respiro = REMATE.fin;
+    this.velocidad.set(0, 0, 0);
+    quien.sujetar?.();
+  }
+
+  private rematar(dt: number) {
+    const { preso, tiempo } = this;
+    if (preso && tiempo >= REMATE.impacto) {
+      const { x, z } = this.grupo.position;
+      preso.colgar?.(x + Math.sin(this.rumboTajo) * REMATE.distancia!, z + Math.cos(this.rumboTajo) * REMATE.distancia!, this.rumboTajo);
+      if (tiempo >= REMATA.clava && tiempo - dt < REMATA.clava) this.alRematar?.(preso);
+      if (tiempo >= REMATA.suelta) this.dejar();
+    }
+    if (tiempo >= REMATE.fin || (tiempo >= REMATE.encadena && this.pedida.lengthSq() > 0)) this.soltar();
+  }
+
+  private dejar() {
+    this.preso?.soltarse?.();
+    this.preso = undefined;
+  }
+
   /** El tajo que está dando es de los aéreos. */
   private get enElAireConTajo() {
     return this.actual !== undefined && AEREOS.includes(this.actual);
   }
 
   private soltar() {
+    this.dejar();
+    if (this.actual === REMATE) this.agachado = this.volverAgachado;
     this.ultimo = this.enElAireConTajo ? undefined : this.actual;
     this.actual = undefined;
     this.desdeTajo = 0;

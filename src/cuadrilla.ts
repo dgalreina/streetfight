@@ -82,6 +82,9 @@ export class Cuadrilla {
     this.mando = new Mando(this.enemigos, bloques, this.voces);
     this.piques = new Piques(this.enemigos, this.mando, this.voces);
     this.sigilo = new Sigilo(this.enemigos, bloques);
+    this.piques.falta = () => this.sigilo.falta && { de: this.sigilo.falta.de, quien: this.sigilo.falta.quien.voz };
+    this.sigilo.sabeLlamar = (quien) => this.voces.tiene(quien, 'falta');
+    this.sigilo.alEcharEnFalta = (quien) => this.voces.decir(quien, 'falta', 0, true);
     this.sigilo.alEncontrar = () => this.mando.saludar();
     this.sigilo.alAlarmarse = () => this.voces.dejarCharla();
     this.voces.buscar = (voz) => this.enemigos.find((e) => e.voz === voz && e.vida > 0 && !e.orden?.agacha && !e.orden?.calla);

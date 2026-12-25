@@ -13,6 +13,8 @@ export interface Tajo {
   toques?: readonly number[];
   /** Es una patada con la derecha: tiempo; giro del muslo, la rodilla y el tobillo; cuánto abre la pierna. Da con el pie. */
   pierna?: readonly Clave[];
+  /** Dónde pone la mano izquierda mientras (como `mano`, en muneco.ts). */
+  mano?: readonly [number, number, number, number];
   /** A qué distancia se planta para darlo. */
   distancia?: number;
   /** Da una vuelta entera sobre sí mismo entre estos dos momentos. */
@@ -161,6 +163,25 @@ export const RAFAGA: Tajo = {
   filo: TUMBADO, activo: [0.03, 0.6], toques: [0.13, 0.24, 0.35, 0.48], impacto: 0.07, encadena: 0.62, fin: 0.8,
   dano: 6, empuje: 1.5, derriba: false, pausa: 0.035, temblor: 0.03,
 };
+
+/** Por la espalda, a quien no sabe que está ahí: le tapa la boca, le clava la espada y lo deja caer. No corta con la hoja: lo lleva jugador.ts. */
+export const REMATE: Tajo & { mano: NonNullable<Tajo['mano']> } = {
+  nombre: 'remate',
+  claves: [
+    [0, -0.3, -0.25, 0.05, 0.4, -1.2, -0.2, 0.1, 0.1, 0],
+    [0.16, -0.32, -0.3, 0.05, 0.1, -0.6, -0.4, 0.1, 0.12, 1],
+    [0.38, -0.3, -0.28, -0.24, 0, 0.02, -0.75, 0.05, 0.14, 1],
+    [0.48, -0.03, -0.24, 0.34, -0.05, 0.02, 0.1, 0.16, 0.12, 1],
+    [0.84, -0.03, -0.26, 0.35, -0.02, 0.02, 0.15, 0.18, 0.12, 1],
+    [0.98, -0.36, -0.26, -0.12, 0.1, -0.1, -0.5, 0.05, 0.12, 1],
+    [1.2, -0.38, -0.12, 0.05, 0.5, -0.8, -0.2, 0.06, 0.08, 0.2],
+  ],
+  mano: [-0.17, 0.12, 0.45, 0],
+  filo: 0, activo: [9, 9], impacto: 0.16, encadena: 1.02, fin: 1.2, distancia: 0.42, avanza: 2,
+  dano: 0, empuje: 0, derriba: false, pausa: 0.09, temblor: 0.05,
+};
+/** Cuándo clava y cuándo lo suelta. */
+export const REMATA = { clava: 0.47, suelta: 0.98 };
 
 /** Patadas: la mano deja la espada atrás. La postura del brazo es siempre la misma. */
 const postura = (t: number, tronco: number, vence: number, hunde: number): Clave => [t, -0.32, -0.3, 0.08, 0.3, -2.3, tronco, vence, hunde, 0];

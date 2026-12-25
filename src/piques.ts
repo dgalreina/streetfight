@@ -54,6 +54,8 @@ export class Piques {
   private readonly faltan = new Map<Suceso, number>();
   private ultimo?: Enemigo;
   private pelea = false;
+  /** Al que van a echar en falta (sigilo.ts). */
+  falta?: () => { de: number; quien: number } | undefined;
   private readonly sitio: { x: number; z: number } = { x: 0, z: 0 };
 
   constructor(
@@ -72,14 +74,14 @@ export class Piques {
     Object.assign(this.sitio, { x, z });
     this.pelea = pelea;
     // Si no puede sonar nada, tampoco se gasta en inventar.
-    if (altavoz()) this.voces.guion.actualizar(this.mando.reparto, () => this.mando.situacion, dt);
+    if (altavoz()) this.voces.guion.actualizar({ ...this.mando.reparto, falta: this.falta?.() }, () => this.mando.situacion, dt);
     for (const [suceso, falta] of this.faltan) this.faltan.set(suceso, falta - dt);
     this.silencio = this.voces.libre ? this.silencio + dt : 0;
     if (pelea && this.mando.reparto.calma) return this.charlar();
     this.charla = 0;
     if (this.silencio < this.pulla) return;
     this.pulla = PULLA[0] + Math.random() * PULLA[1];
-    if (!this.enemigos.some((e) => e.vida > 0 && e.sabe)) return void this.decir('busca');
+    if (!this.enemigos.some((e) => e.vida > 0 && e.sabe)) return void this.decir(this.mando.reparto.miedo ? 'miedo' : 'busca');
     const animo = this.animo();
     if (animo === 'pulla' || Math.random() < 0.6 || !this.decir(animo)) this.decir('pulla');
   }
@@ -118,7 +120,7 @@ export class Piques {
     if (!this.pelea) return false;
     // Los escondidos no se delatan.
     // Ni los que le han perdido la pista se meten con quien no ven.
-    const pueden = this.enemigos.filter((e) => e.vida > 0 && (suceso === 'busca' ? !e.sabe && e.despierto && !e.disimula && !OLFATOS[e.voz].callado : e.sabe) && !e.orden?.agacha && !e.orden?.calla && (suceso === 'busca' || this.lejos(e) < CERCA) && this.voces.tiene(e, suceso));
+    const pueden = this.enemigos.filter((e) => e.vida > 0 && (suceso === 'busca' || suceso === 'miedo' ? !e.sabe && e.despierto && !e.disimula && (suceso === 'miedo' || !OLFATOS[e.voz].callado) : e.sabe) && !e.orden?.agacha && !e.orden?.calla && (suceso === 'busca' || suceso === 'miedo' || this.lejos(e) < CERCA) && this.voces.tiene(e, suceso));
     if (quien && !pueden.includes(quien)) return false;
     // Le suele tocar al más cercano, y no dos veces seguidas al mismo.
     const nota = (e: Enemigo) => this.lejos(e) + Math.random() * 6 + (e === this.ultimo ? 8 : 0) + (e.voz === MUDO && suceso === 'pulla' ? CALLADO : 0) - (e.voz === BOCAS && suceso === 'busca' ? CALLADO : 0) - (e.voz === RISAS && DE_RISA.includes(suceso) ? 7 : 0);

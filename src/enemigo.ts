@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { camino } from './calle';
+import { camino, seVen } from './calle';
 import { FURIA, MODOS } from './caracteres';
 import type { Golpe, Luchador } from './combate';
-import { alturaSuelo, desplazar, ESCALON, type Bloque } from './colisiones';
+import { alturaSuelo, desplazar, distanciaLibre, ESCALON, type Bloque } from './colisiones';
 import type { Orden } from './mando';
 import { COLORADO, Muneco, pasos } from './muneco';
 import { ATAQUES_ENEMIGO, DISPARO, type Tajo } from './tajos';
@@ -65,6 +65,10 @@ const SENALA = [-0.05, 0.12, 0.5, -0.35] as const;
 const RASTREA = { corre: 4.4, anda: 1.9, nervioso: 4 };
 /** Tiene que llevar perdido al jugador este rato para que un golpe lo pille por sorpresa. */
 const DESPREVENIDO = 1;
+/** Por la espalda: desde qué distancia se le puede agarrar, lo de espaldas que tiene que estar (coseno), y la parte de su vida que pierde el que manda. */
+const ESPALDA = { metros: 1.9, coseno: -0.25, jefe: 0.6 };
+/** Lo que se lleva las manos al cuello, sujeto. */
+const AHOGO = [0.02, 0.1, 0.2, 0.15] as const;
 /** El cabecilla aguanta más. */
 const MANDO = 1.35;
 const EN_SUELO = 0.8;
@@ -81,6 +85,8 @@ export interface Rastro {
   /** Se queda parado, mirando hacia allí. */
   quieto?: boolean;
   llegado?: boolean;
+  /** Va a juntarse con los demás, y allí mira hacia este rumbo. */
+  mira?: number;
   /** Lo que gira la cabeza al mirar alrededor, en radianes. */
   vuelta?: number;
 }
@@ -95,7 +101,7 @@ export class Enemigo implements Luchador, Hablante {
   private ritmo = 1;
   private pega = 1;
   vida = VIDA;
-  estado: 'pie' | 'ataca' | 'salta' | 'vuelo' | 'suelo' | 'levanta' | 'fuera' = 'pie';
+  estado: 'pie' | 'ataca' | 'salta' | 'vuelo' | 'suelo' | 'levanta' | 'sujeto' | 'fuera' = 'pie';
   ataques = 0;
   clase: Clase = 'soldado';
   private tipo: Tipo = TIPOS.soldado;
@@ -115,6 +121,13 @@ export class Enemigo implements Luchador, Hablante {
   /** La está pagando a golpes con un muro o una caja, y los que le quedan. */
   private porrazo?: { sitio: { x: number; z: number }; quedan: number };
   alAporrear?: (sitio: { x: number; z: number }) => void;
+  /** De 0 a 1, el miedo que tiene: van cayendo y no sabe cómo. */
+  miedo = 0;
+  private clavado = false;
+  private herida = 0;
+  private encoge = 0;
+  /** El jugador lo tiene a tiro por la espalda. */
+  marcado = false;
   /** Entretiene al jugador: solo amaga. */
   distrae = false;
   /** Segundos que le quedan de esquivar, o de aguantar firme con el escudo. */
@@ -255,6 +268,49 @@ export class Enemigo implements Luchador, Hablante {
     this.carrera = 2.5;
   }
 
+  aTiro(desde: THREE.Vector3) {
+    if (this.estado !== 'pie' || this.vida === 0 || !this.desprevenido) return false;
+    const { position: p, rotation } = this.grupo;
+    const [dx, dy, dz] = [desde.x - p.x, desde.y - p.y, desde.z - p.z];
+    const lejos = Math.hypot(dx, dz);
+    if (lejos > ESPALDA.metros || lejos < 0.05 || Math.abs(dy) > 0.5) return false;
+    if ((dx * Math.sin(rotation.y) + dz * Math.cos(rotation.y)) / lejos > ESPALDA.coseno || !seVen(p, desde)) return false;
+    const libre = this.bloques.filter((b) => !b.dejaVer);
+    return distanciaLibre(libre, { x: p.x, y: p.y + 0.8, z: p.z }, { x: dx / lejos, y: 0, z: dz / lejos }, lejos, 0) > lejos - 0.05;
+  }
+
+  sujetar() {
+    this.clavado = false;
+    this.orden = this.rastro = undefined;
+    this.velocidad.set(0, 0, 0);
+    this.habla = 0;
+    this.pasar('sujeto');
+  }
+
+  colgar(x: number, z: number, giro: number) {
+    if (this.estado !== 'sujeto') return;
+    this.grupo.position.x = x;
+    this.grupo.position.z = z;
+    this.grupo.rotation.y = giro;
+  }
+
+  /** Le clavan la espada. El que manda aguanta, si le quedaba vida. */
+  rematar() {
+    this.vida = this.manda ? Math.max(0, this.vida - Math.round(this.vidaMaxima * ESPALDA.jefe)) : 0;
+    this.temblor = 1;
+    this.clavado = true;
+    this.muneco.encajar(0, -0.9, 0, 0.8);
+  }
+
+  soltarse() {
+    if (this.estado !== 'sujeto') return;
+    const giro = this.grupo.rotation.y;
+    this.velocidad.set(Math.sin(giro) * 0.9, 0.8, Math.cos(giro) * 0.9);
+    this.boca = 1;
+    this.lanzado = false;
+    this.pasar('vuelo');
+  }
+
   get aporrea() {
     return this.porrazo !== undefined;
   }
@@ -326,7 +382,8 @@ export class Enemigo implements Luchador, Hablante {
     this.nervios = this.aCiegas = 0;
     this.sabe = this.ve = true;
     this.tranquilo = this.disimula = this.distrae = false;
-    this.quiebro = 0;
+    this.quiebro = this.miedo = 0;
+    this.marcado = false;
     this.manda = this.avisado = false;
     vida = Math.round(vida * this.tipo.vida);
     this.pega = fuerza * this.tipo.fuerza;
@@ -432,6 +489,10 @@ export class Enemigo implements Luchador, Hablante {
     if (this.estado !== 'suelo' || this.vida > 0) this.apoyo = posicion.y;
     const suelo = alturaSuelo(this.bloques, { x: posicion.x, y: Math.max(posicion.y, this.apoyo), z: posicion.z });
     let agachar = 0;
+    // Con la espada dentro se va doblando; asustado, se encoge.
+    this.herida = this.estado === 'sujeto' && this.clavado ? Math.min(1, this.herida + dt / 0.4) : 0;
+    if (this.herida > 0) this.muneco.encajar(0, 1.1 * this.herida * dt * 9, 0, 1);
+    this.encoge += ((this.sabe || !this.enPie ? 0 : this.miedo) - this.encoge) * Math.min(1, 5 * dt);
     this.encogido = THREE.MathUtils.damp(this.encogido, this.estado === 'pie' && this.orden?.agacha && this.orden.llegado ? ESCONDIDO : 0, 10, dt);
 
     if (this.estado === 'vuelo') {
@@ -501,9 +562,9 @@ export class Enemigo implements Luchador, Hablante {
       tajo: this.tajo && { cual: this.elegido, tiempo: this.tiempo },
       tumbado: this.tumbado,
       boca: this.boca,
-      agachar: agachar + this.encogido,
+      agachar: agachar + this.encogido + 0.16 * this.herida + 0.17 * this.encoge,
       volando: this.estado === 'vuelo',
-      mano: !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.sabe && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
+      mano: this.estado === 'sujeto' ? AHOGO : !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.sabe && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
     });
     this.encender();
     this.ocupar();
@@ -552,7 +613,7 @@ export class Enemigo implements Luchador, Hablante {
   /** Vibra en el sitio mientras dura la pausa del impacto; usa el tiempo real, no el del juego. */
   vibrar(dt: number) {
     this.temblor = Math.max(0, this.temblor - dt / 0.14);
-    this.muneco.grupo.position.x = this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0;
+    this.muneco.grupo.position.x = (Math.random() - 0.5) * (0.07 * this.temblor + (this.sabe ? 0 : 0.014 * this.miedo));
     // Se va encendiendo de rojo mientras prepara el tajo.
     const carga = this.estado === 'ataca' && !this.porrazo ? THREE.MathUtils.clamp(this.tiempo / this.elegido.activo[0], 0, 1) * (this.tiempo > this.elegido.activo[1] ? 0 : 1) : 0;
     if (this.modo.explota) this.muneco.encender(COLORADO + (1 - COLORADO) * this.furia);
@@ -612,16 +673,16 @@ export class Enemigo implements Luchador, Hablante {
       return this.frenar(8, dt);
     }
     if (rastro.llegado) {
-      this.encarar(this.frente + (rastro.vuelta ?? 0), 8, dt);
+      this.encarar((rastro.mira ?? this.frente) + (rastro.vuelta ?? 0), rastro.mira === undefined ? 8 : 5, dt);
       return this.frenar(8, dt);
     }
     const ruta = camino(this.grupo.position, rastro.sitio);
     const lejos = ruta.queda > PERDIDO;
-    rastro.llegado = rastro.paso === undefined && ruta.queda < 0.7;
+    rastro.llegado = rastro.paso === undefined && ruta.queda < (rastro.mira === undefined ? 0.7 : 0.2);
     this.rodeo -= dt;
     let rumbo = Math.atan2(ruta.x - x, ruta.z - z);
     if (this.rodeo > 0) rumbo += this.lado * 1.35;
-    const v = rastro.paso ?? (lejos ? ALCANZAR : rastro.deprisa ? RASTREA.corre : THREE.MathUtils.lerp(RASTREA.anda, RASTREA.nervioso, this.nervios));
+    const v = rastro.mira !== undefined && ruta.queda < 1.2 ? ruta.queda * 3.5 + 0.3 : rastro.paso ?? (lejos ? ALCANZAR : rastro.deprisa ? RASTREA.corre : THREE.MathUtils.lerp(RASTREA.anda, RASTREA.nervioso, this.nervios));
     const suave = 1 - Math.exp(-7 * dt);
     this.velocidad.x += (Math.sin(rumbo) * v - this.velocidad.x) * suave;
     this.velocidad.z += (Math.cos(rumbo) * v - this.velocidad.z) * suave;

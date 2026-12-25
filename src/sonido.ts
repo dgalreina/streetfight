@@ -101,6 +101,12 @@ export function impacto(fuerte: boolean) {
   for (const f of [2150, 3270, 4720]) nota('triangle', f * v, f * v * 0.985, 0.07, fuerte ? 0.5 : 0.28);
 }
 
+/** El remate por la espalda: sordo, que no se entere nadie. */
+export function remate() {
+  soplo('bandpass', 1500, 500, 1.4, 0.5, 0.004, 0.12);
+  nota('sine', 120, 48, 0.7, 0.2);
+}
+
 /** Un golpe contra un muro o una caja; `cerca`, de 0 a 1. */
 export function porrazo(cerca: number) {
   const v = 0.9 + Math.random() * 0.2;

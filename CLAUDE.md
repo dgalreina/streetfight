@@ -56,7 +56,9 @@ El primer tajo a quien lleva 1 s sin saber de él pega el triple y se salta el e
 el Mudo, callado, adivina por dónde andas; el Mecha la paga a golpes con las cajas y no oye; el Bocas no calla; el Risas finge que se va (`finge`) y se vuelve a mirar; el Primo tarda en verte y a veces se hace el loco (`disimula`, «…»).
 La pinza (mando.ts): el cebo te habla (`distrae`) y solo amaga mientras otro va callado a tu espalda; nadie la canta, esa voz es la pista, y si te giras a tiempo se corta (`pillado`).
 aprender.ts: desde la oleada 2, si repites un golpe el jefe lo dice (`aprende`) y lo esquivan (`esquivar`, en enemigo.ts) hasta que cambies o caiga él.
-Aprobado y sin hacer (25-12-2026): falsa retirada, proteger al jefe, ataque por la espalda con animación propia y que se asusten si caen sin verte. La piedra, no.
+Por la espalda (REMATE, en tajos.ts; lo lleva jugador.ts, con `agarrar` y `rematar`): atacar a menos de 1,9 m detrás de quien no sabe nada de ti (sale «▼» sobre él) lo mata sin hacer ruido; el que manda pierde el 60 % y se entera.
+Si cae uno sin que nadie sepa del jugador, a los 3-6 s lo llaman (`falta`), se juntan espalda con espalda unos 9 s (`corro`, en sigilo.ts), con la voz temblorosa (`miedo`), y vuelven a buscar; verte u oírte lo corta.
+Aprobado y sin hacer (25-12-2026): falsa retirada y proteger al jefe. La piedra, no.
 Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
 al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada. El que lo descubre lo grita al momento (`visto`).
 Hablan sin parar (lo pidió el 25-12-2026): charlas (de dos o tres), pullas y lo que dicen al buscarte (`busca`) son el «palique» de guion.ts, que va aparte y
