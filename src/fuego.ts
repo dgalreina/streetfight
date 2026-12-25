@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { tocaPared } from './calle';
-import { alturaSuelo, type Bloque } from './colisiones';
+import { alturaSuelo, dentroDeBloque, type Bloque } from './colisiones';
 import type { Luchador } from './combate';
 
 const BOLAS = 3;
@@ -193,8 +193,7 @@ export class Fuego {
   }
 
   private choca({ sitio }: Bola) {
-    const { x, y, z } = sitio;
-    return y < alturaSuelo(this.bloques, sitio) + 0.08 || tocaPared(sitio, 0.12) || this.bloques.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1);
+    return sitio.y < alturaSuelo(this.bloques, sitio) + 0.08 || tocaPared(sitio, 0.12) || dentroDeBloque(this.bloques, sitio);
   }
 
   private estallar(b: Bola, tocado?: Luchador) {

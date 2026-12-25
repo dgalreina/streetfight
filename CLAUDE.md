@@ -14,6 +14,10 @@ Las posturas se calculan por código en src/muneco.ts (los pies se apoyan sin pa
 Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; combate.ts sigue la
 hoja y solo hay golpe si toca el cuerpo; enemigo.ts, sus estados y su física; efectos.ts,
 estela, chispas, temblor y barra de vida; sonido.ts, sonidos hechos por código.
+mando.ts es el cabecilla (cresta roja): elige táctica (rodear, emboscada tras los muretes, tirador en alto,
+muro tras el escudo), manda a cada uno a su sitio con `orden` y da la señal; si cae, 5 s de desorden y otro toma el mando.
+Las órdenes se oyen, nunca salen escritas: voces.ts las hace sonar desde quien habla, con una voz por enemigo. Las frases
+están en voces/frases.json y se graban con voces/grabar.mjs en public/voces (gasta en Google: pedir permiso antes).
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
 turnos para atacar; tipos.ts, los tipos de enemigo (soldado, escudo, rápido y tirador) y en qué oleada sale cada uno;
 disparos.ts, lo que lanza el tirador, que se devuelve de un tajo; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o el
@@ -33,7 +37,8 @@ TypeScript, Vite y Three.js (WebGPURenderer), como en ../palacio-zhou. Es provis
 mientras no se decida entre navegador y motor.
 - src: el juego. main.ts arranca; jugador.ts, el protagonista; muneco.ts, los muñecos
   provisionales; tajos.ts, combate.ts, enemigo.ts, efectos.ts y sonido.ts, el combate; calle.ts, el trazado de la calle, sus paredes y aceras (se
-  cambia en TRAZADO, MEDIO y PLAZAS); escena.ts, lo que la dibuja y la luz; entrada.ts y joystick.ts, los
+  cambia en TRAZADO, MEDIO y PLAZAS); obstaculos.ts, los muretes, cajas y
+  tarimas con escaleras; escena.ts, lo que la dibuja y la luz; entrada.ts y joystick.ts, los
   controles; camara.ts y colisiones.ts; vivo.ts, piel y pelo (aún sin usar).
 - blender: los scripts para hacer personajes (ver blender/LEEME.md).
 - public/modelos: los GLB exportados. personajes: un JSON por luchador.

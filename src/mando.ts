@@ -1,0 +1,347 @@
+/** El cabecilla: reparte órdenes de viva voz para que los demás rodeen al jugador, le tiendan emboscadas o busquen un alto. */
+import type { Vector3 } from 'three/webgpu';
+import { alturaCalle, seVen, tocaPared } from './calle';
+import { alturaSuelo, dentroDeBloque, distanciaLibre, type Bloque } from './colisiones';
+import type { Enemigo } from './enemigo';
+import { VOCES, type Voces } from './voces';
+
+export type Tactica = 'rodear' | 'emboscada' | 'altura' | 'muro';
+
+/** A dónde tiene que ir un enemigo y qué hace al llegar. */
+export interface Orden {
+  sitio: { x: number; z: number };
+  /** Altura a la que está ese sitio, si es un alto. */
+  alto?: number;
+  /** Se queda agachado. */
+  agacha?: boolean;
+  /** Puede disparar desde ahí. */
+  tira?: boolean;
+  llegado?: boolean;
+}
+
+/** Segundos hasta la primera orden de la oleada, y entre una y otra: lo mínimo y lo que se le suma al azar. */
+const PRIMERA = 2.6;
+const DESCANSO = [4, 3.5];
+/** Lo que se espera, como mucho, a que se coloquen o a que el jugador caiga en la trampa. */
+const TOPE: Record<Tactica, number> = { rodear: 4.5, emboscada: 7, altura: 13, muro: 6 };
+/** A qué distancia lo rodean. */
+const CERCO = 4;
+/** Con el jugador así de cerca, los escondidos saltan. */
+const TRAMPA = 3.4;
+/** Hasta dónde se busca dónde esconderse o subirse. */
+const ALCANCE = 13;
+/** Más lejos que esto no se esconden: tardarían demasiado en salir. */
+const LEJOS = 9;
+/** Altura de los ojos del jugador y de la cabeza de uno agachado. */
+const OJOS = 1.5;
+const AGACHADO = 0.9;
+/** Sin cabecilla andan perdidos estos segundos, hasta que otro toma el mando. */
+const DESORDEN = 5;
+/** Lo que corren para apartarse del fuego, y cada cuánto se avisa. */
+const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
+const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3 };
+
+const alAzar = <T>(cosas: readonly T[]) => cosas[Math.floor(Math.random() * cosas.length)];
+
+export class Mando {
+  cabecilla?: Enemigo;
+  tactica?: Tactica;
+  /** Segundos que les queda de andar desorganizados. */
+  desorden = 0;
+  private reloj = 0;
+  private falta = PRIMERA;
+  private anterior?: Tactica;
+  private aparta = 0;
+  private sinAvisar = 0;
+  private desconcierto = 0;
+  private dicho = false;
+  private celebrado = false;
+  /** Lo que se ha acercado el muro de escudos. */
+  private muro = 0;
+
+  constructor(
+    private readonly enemigos: readonly Enemigo[],
+    private readonly bloques: readonly Bloque[],
+    readonly voces: Voces,
+  ) {}
+
+  private get vivos() {
+    return this.enemigos.filter((e) => e.vida > 0);
+  }
+
+  /** Empieza una oleada: elige quién manda y reparte las voces. */
+  empezar(oleada: number) {
+    this.voces.callar();
+    this.enemigos.forEach((e, i) => {
+      e.voz = (i + oleada - 1) % VOCES;
+      e.orden = undefined;
+    });
+    this.tactica = undefined;
+    this.desorden = this.aparta = this.sinAvisar = 0;
+    this.dicho = this.celebrado = false;
+    this.falta = PRIMERA;
+    this.nombrar();
+    this.cabecilla?.ascender();
+    if (this.cabecilla) this.voces.decir(this.cabecilla, 'empieza', 0.7);
+  }
+
+  private nombrar() {
+    this.cabecilla = this.vivos.sort((a, b) => MANDAN[a.clase] - MANDAN[b.clase])[0];
+    for (const e of this.enemigos) e.manda = e === this.cabecilla;
+  }
+
+  /** Cuando da la señal de atacar todos a la vez, devuelve quiénes van los primeros. */
+  actualizar(jugador: Vector3, pelea: boolean, dt: number): Enemigo[] | undefined {
+    this.sinAvisar -= dt;
+    this.desconcierto -= dt;
+    const { vivos } = this;
+    if (!pelea) {
+      if (!this.celebrado && vivos.length) this.voces.decir(alAzar(vivos), 'victoria', 0.9, true);
+      this.celebrado = true;
+      this.soltar();
+      return;
+    }
+    if (!vivos.length) return;
+    if (this.cabecilla?.vida === 0) this.perder(jugador);
+    if (vivos.length === 1 && !this.dicho && this.enemigos.some((e) => e.vida === 0 && e.estado !== 'fuera')) {
+      this.dicho = true;
+      this.soltar();
+      this.voces.decir(vivos[0], 'solo', 0.5, true);
+    }
+    if (this.desorden > 0) {
+      this.desorden -= dt;
+      if (this.desorden < DESORDEN - 2) this.soltar(); // Se les pasa el susto, pero cada uno va por su lado.
+      if (this.desorden > 0) return;
+      this.nombrar();
+      if (vivos.length > 1) this.voces.decir(this.cabecilla!, 'relevo', 0, true);
+      this.falta = DESCANSO[0] / 2;
+    }
+    if (this.aparta > 0) {
+      this.aparta -= dt;
+      if (this.aparta <= 0) this.soltar();
+      return;
+    }
+    if (this.tactica) return this.seguir(this.tactica, jugador, dt);
+    this.falta -= dt;
+    if (this.falta <= 0 && vivos.length > 1) this.ordenar(jugador);
+  }
+
+  /** El jugador tiene el fuego a punto. */
+  avisarFuego(jugador: Vector3) {
+    const { vivos, cabecilla } = this;
+    if (this.sinAvisar > 0 || this.desorden > 0 || vivos.length < 2 || !cabecilla?.vida) return;
+    this.sinAvisar = APARTARSE.cada;
+    this.soltar();
+    this.aparta = APARTARSE.dura;
+    this.voces.decir(cabecilla, 'fuego', 0, true);
+    // Cada uno a un lado, de través al jugador.
+    vivos.forEach((e, i) => {
+      const { x, z } = e.grupo.position;
+      const [dx, dz] = [x - jugador.x, z - jugador.z];
+      const d = Math.hypot(dx, dz) || 1;
+      const k = ((i % 2 ? 1 : -1) * APARTARSE.metros) / d;
+      e.orden = { sitio: { x: x + dz * k, z: z - dx * k } };
+    });
+  }
+
+  /** El jugador se ha teletransportado. */
+  desconcertar() {
+    const { vivos } = this;
+    if (this.desconcierto > 0 || !vivos.length || Math.random() < 0.4) return;
+    this.desconcierto = 9;
+    this.voces.decir(alAzar(vivos), 'magia', 0.25);
+  }
+
+  private soltar() {
+    this.tactica = undefined;
+    for (const e of this.enemigos) e.orden = undefined;
+  }
+
+  /** Cae el cabecilla: se asustan y se echan atrás. */
+  private perder(jugador: Vector3) {
+    this.soltar();
+    this.aparta = 0;
+    this.cabecilla = undefined;
+    this.desorden = DESORDEN;
+    const { vivos } = this;
+    if (vivos.length < 2) return;
+    this.voces.decir(alAzar(vivos), 'caido', 0.4, true);
+    for (const e of vivos) {
+      const { x, z } = e.grupo.position;
+      const rumbo = Math.atan2(x - jugador.x, z - jugador.z) + (Math.random() - 0.5) * 1.6;
+      e.orden = { sitio: this.alrededor(jugador, rumbo, 6.5) };
+    }
+  }
+
+  private ordenar(jugador: Vector3) {
+    const { vivos, cabecilla } = this;
+    this.falta = DESCANSO[0] + Math.random() * DESCANSO[1];
+    if (!cabecilla) return;
+    // Hasta que no están cerca no hay plan que valga.
+    if (vivos.some((e) => !seVen(e.grupo.position, jugador)) || cabecilla.grupo.position.distanceTo(jugador) > ALCANCE) {
+      this.falta = 1;
+      return;
+    }
+    const demas = vivos.filter((e) => e !== cabecilla);
+    const planes: Partial<Record<Tactica, () => void>> = { rodear: () => demas.forEach((e) => (e.orden = { sitio: e.grupo.position })) };
+
+    const huecos = this.escondites(jugador);
+    if (huecos.length) {
+      planes.emboscada = () => {
+        // Uno se queda peleando; si son más de dos, no es el cabecilla. Se esconden primero los más heridos.
+        const cebo = demas.length > 1 ? (demas.find((e) => e.clase === 'escudo' || e.clase === 'soldado') ?? demas[0]) : cabecilla;
+        const heridos = vivos.filter((e) => e !== cebo).sort((a, b) => a.vida / a.vidaMaxima - b.vida / b.vidaMaxima);
+        for (const e of heridos) {
+          const sitio = huecos.shift();
+          if (!sitio) break;
+          e.orden = { sitio, agacha: true };
+        }
+      };
+    }
+    const tirador = demas.find((e) => e.clase === 'tirador');
+    const alto = tirador && this.altos(jugador, tirador.grupo.position)[0];
+    if (alto) planes.altura = () => (tirador.orden = { ...alto, tira: true });
+    const escudo = vivos.find((e) => e.clase === 'escudo');
+    if (escudo && vivos.length > 2) {
+      planes.muro = () => {
+        this.muro = Math.min(6, Math.max(4, escudo.grupo.position.distanceTo(jugador)));
+        for (const e of vivos) if (e.clase !== 'tirador') e.orden = { sitio: e.grupo.position };
+      };
+    }
+
+    const posibles = Object.keys(planes) as Tactica[];
+    const nuevas = posibles.filter((t) => t !== this.anterior);
+    this.mandar(alAzar(nuevas.length ? nuevas : posibles), planes);
+  }
+
+  private mandar(tactica: Tactica, planes: Partial<Record<Tactica, () => void>>) {
+    this.soltar();
+    planes[tactica]!();
+    this.tactica = this.anterior = tactica;
+    this.reloj = 0;
+    for (const e of this.enemigos) e.avisado = false;
+    this.voces.decir(this.cabecilla!, tactica, 0, true);
+    const mandados = this.vivos.filter((e) => e.orden && e !== this.cabecilla);
+    if (mandados.length) this.voces.decir(alAzar(mandados), 'voy', 0.3);
+  }
+
+  /** Los lleva a su sitio y ve si ya es el momento. */
+  private seguir(tactica: Tactica, jugador: Vector3, dt: number) {
+    const antes = this.reloj;
+    this.reloj += dt;
+    const mandados = this.vivos.filter((e) => e.orden);
+    const colocados = mandados.length > 0 && mandados.every((e) => e.orden!.llegado);
+    if (tactica === 'rodear') this.cercar(mandados, jugador);
+    if (tactica === 'muro') this.avanzarMuro(mandados, jugador, dt);
+    const cerca = (e: Enemigo, metros: number) => Math.hypot(e.grupo.position.x - jugador.x, e.grupo.position.z - jugador.z) < metros;
+
+    if (tactica === 'altura') {
+      const [arriba] = mandados;
+      if (arriba?.orden!.llegado && !arriba.avisado) {
+        arriba.avisado = true;
+        this.voces.decir(arriba, 'listo');
+      }
+      // Si el jugador llega hasta él, o lo tira abajo, se acabó el plan.
+      if (!arriba || this.reloj > TOPE.altura || (arriba.orden!.llegado && cerca(arriba, 1.8))) this.soltar();
+      return;
+    }
+    let ya = !mandados.length || this.reloj > TOPE[tactica];
+    // Antes de dar la señal acaba de decir la orden.
+    const callado = !this.cabecilla?.habla;
+    if (tactica === 'rodear') ya ||= colocados && callado && this.reloj > 1.6;
+    if (tactica === 'muro') ya ||= callado && this.muro <= 2.5;
+    if (tactica === 'emboscada') ya ||= this.reloj > 1.2 && mandados.some((e) => e.orden!.llegado && cerca(e, TRAMPA));
+    if (!ya) return;
+    this.soltar();
+    // Si no ha dado tiempo ni a oír la orden, no hay señal que dar.
+    if (antes < 0.8 || !this.cabecilla) return;
+    this.voces.decir(this.cabecilla, 'ahora', 0, true);
+    return mandados;
+  }
+
+  /** Se abren en círculo; el cabecilla, si no lleva orden, queda de frente. */
+  private cercar(mandados: Enemigo[], jugador: Vector3) {
+    const { x, z } = this.cabecilla!.grupo.position;
+    const frente = Math.atan2(x - jugador.x, z - jugador.z);
+    const vuelta = 2 * Math.PI;
+    mandados
+      .map((e) => {
+        const p = e.grupo.position;
+        const angulo = Math.atan2(p.x - jugador.x, p.z - jugador.z) - frente;
+        return { e, angulo: ((angulo % vuelta) + vuelta) % vuelta };
+      })
+      .sort((a, b) => a.angulo - b.angulo)
+      .forEach(({ e, angulo }, i) => {
+        // Van dando la vuelta por fuera, no a través de él.
+        const falta = (vuelta * (i + 1)) / (mandados.length + 1) - angulo;
+        const paso = Math.min(0.8, Math.max(-0.8, falta));
+        const { llegado } = e.orden!;
+        e.orden = { sitio: this.alrededor(jugador, frente + angulo + paso, CERCO), llegado: llegado && Math.abs(falta) < 0.5 };
+      });
+  }
+
+  private avanzarMuro(mandados: Enemigo[], jugador: Vector3, dt: number) {
+    const escudo = mandados.find((e) => e.clase === 'escudo');
+    if (!escudo) return this.soltar();
+    const { x, z } = escudo.grupo.position;
+    const rumbo = Math.atan2(x - jugador.x, z - jugador.z);
+    const detras = mandados.filter((e) => e !== escudo);
+    // Avanza cuando ya están todos detrás.
+    if (this.reloj > 1.8) this.muro -= 1.3 * dt;
+    escudo.orden = { sitio: this.alrededor(jugador, rumbo, this.muro) };
+    detras.forEach((e, i) => {
+      const fila = this.muro + 1.15 + 0.85 * Math.floor(i / 2);
+      const lado = detras.length === 1 ? 0 : i % 2 ? 0.45 : -0.45;
+      e.orden = { sitio: this.alrededor(jugador, rumbo + lado / fila, fila) };
+    });
+  }
+
+  /** Un sitio despejado a esos metros del jugador, o a menos si no cabe. */
+  private alrededor(jugador: Vector3, rumbo: number, metros: number) {
+    for (let r = metros; r > 1.8; r -= 0.6) {
+      const p = { x: jugador.x + Math.sin(rumbo) * r, y: 0.5, z: jugador.z + Math.cos(rumbo) * r };
+      if (seVen(jugador, p) && !tocaPared(p, 0.5) && !dentroDeBloque(this.bloques, p, 0.35)) return p;
+    }
+    return { x: jugador.x + Math.sin(rumbo) * 1.8, z: jugador.z + Math.cos(rumbo) * 1.8 };
+  }
+
+  /** Sitios detrás de muretes y cajas donde el jugador no los vería, del más cercano al más lejano. */
+  private escondites(jugador: Vector3) {
+    const ojos = { x: jugador.x, y: jugador.y + OJOS, z: jugador.z };
+    const sitios: { x: number; z: number; lejos: number }[] = [];
+    for (const b of this.cercanos(jugador)) {
+      if (b.y0 > 0 || b.y1 < 1 || b.y1 > 1.5) continue;
+      const [cx, cz, mx, mz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2];
+      const [cos, sen] = [Math.cos(b.giro ?? 0), Math.sin(b.giro ?? 0)];
+      const caras: [number, number][] = [];
+      for (const signo of [1, -1]) {
+        for (let u = 0; u <= mx - 0.4; u += 1.2) caras.push([u, signo * (mz + 0.6)], ...(u ? [[-u, signo * (mz + 0.6)] as [number, number]] : []));
+        for (let u = 0; u <= mz - 0.4; u += 1.2) caras.push([signo * (mx + 0.6), u], ...(u ? [[signo * (mx + 0.6), -u] as [number, number]] : []));
+      }
+      for (const [u, v] of caras) {
+        const p = { x: cx + u * cos + v * sen, y: 0.5, z: cz + v * cos - u * sen };
+        const lejos = Math.hypot(p.x - jugador.x, p.z - jugador.z);
+        if (lejos < 3 || lejos > LEJOS || !seVen(jugador, p) || tocaPared(p, 0.45) || dentroDeBloque(this.bloques, p, 0.35)) continue;
+        const y = alturaCalle(p) + AGACHADO;
+        const d = Math.hypot(lejos, y - ojos.y);
+        const hacia = { x: (p.x - ojos.x) / d, y: (y - ojos.y) / d, z: (p.z - ojos.z) / d };
+        if (distanciaLibre(this.bloques, ojos, hacia, d, 0) > d - 0.2) continue;
+        if (sitios.every((s) => Math.hypot(s.x - p.x, s.z - p.z) > 0.9)) sitios.push({ x: p.x, z: p.z, lejos });
+      }
+    }
+    return sitios.sort((a, b) => a.lejos - b.lejos);
+  }
+
+  /** Sitios altos donde cabe uno de pie, y al alcance de un salto: primero, el que más cerca le queda. */
+  private altos(jugador: Vector3, desde: Vector3) {
+    return this.cercanos(jugador)
+      .filter((b) => b.y1 >= 1 && Math.min(b.x1 - b.x0, b.z1 - b.z0) > 1)
+      .map((b) => ({ sitio: { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }, alto: b.y1 }))
+      .filter(({ sitio, alto }) => alto < 2.3 && alturaSuelo(this.bloques, { ...sitio, y: 9 }) === alto && Math.hypot(sitio.x - jugador.x, sitio.z - jugador.z) > 4)
+      .sort((a, b) => Math.hypot(a.sitio.x - desde.x, a.sitio.z - desde.z) - Math.hypot(b.sitio.x - desde.x, b.sitio.z - desde.z));
+  }
+
+  private cercanos(jugador: Vector3) {
+    return this.bloques.filter((b) => Math.hypot((b.x0 + b.x1) / 2 - jugador.x, (b.z0 + b.z1) / 2 - jugador.z) < ALCANCE);
+  }
+}

@@ -8,11 +8,12 @@ import { Estilo } from './estilo';
 import { Fijado } from './fijar';
 import * as sonido from './sonido';
 import { iniciarEntrada, leerFijar, leerToque } from './entrada';
-import { bloques, crearEscena } from './escena';
+import { crearEscena } from './escena';
 import { Fuego } from './fuego';
 import { Jugador } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
+import { bloques } from './obstaculos';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -43,7 +44,7 @@ const marcador = new Marcador(jugador, cuadrilla, estilo, () => {
   disparos.reiniciar();
   cuadrilla.reiniciar(jugador.grupo.position);
 });
-const disparos = new Disparos(escena, jugador, enemigos);
+const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900);
 /** Vida que se recupera al superar una oleada. */
@@ -58,6 +59,7 @@ jugador.alSalir = () => {
 };
 jugador.alLlegar = () => {
   magia.llegar();
+  cuadrilla.mando.desconcertar();
   sonido.magiaLlega();
 };
 const fuego = new Fuego(escena, bloques, enemigos);
@@ -65,7 +67,10 @@ jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
   fuego.lanzar(sitio, rumbo, carga, blanco);
   sonido.fuegoSale(carga);
 };
-jugador.alCargar = sonido.fuegoCarga;
+jugador.alCargar = (lleno) => {
+  sonido.fuegoCarga(lleno);
+  if (lleno) cuadrilla.mando.avisarFuego(jugador.grupo.position);
+};
 fuego.alEstallar = (sitio, rumbo, carga, tocado) => combate.estallar(sitio, rumbo, carga, tocado);
 const palma = new THREE.Vector3();
 const fijado = new Fijado(jugador.grupo, enemigos);
@@ -111,6 +116,8 @@ renderer.setAnimationLoop(() => {
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position);
+  for (const e of enemigos) e.despejar(camara.camara.position);
+  cuadrilla.voces.actualizar(camara.camara, dt);
   efectos.actualizar(camara.camara, dt);
   fuego.dibujar(camara.camara, dt, jugador.carga > 0 ? jugador.palma(palma) : undefined, jugador.carga);
   fijado.dibujar(camara.camara);

@@ -1,0 +1,16 @@
+{
+  "empieza": ["¡Ahí está!", "¡A ver de qué eres capaz!", "¡No dejéis que pase!"],
+  "rodear": ["¡Rodeadlo! ¡Que no tenga salida!", "¡Vosotros, por los lados! ¡Yo voy de frente!", "¡Abríos! ¡Cogedlo por detrás!"],
+  "emboscada": ["¡Escondeos! ¡Y esperad a que se acerque!", "¡Detrás de los muros! ¡Y ni un ruido!", "¡Tú, entretenlo! ¡Los demás, a cubierto!"],
+  "altura": ["¡Tú, arriba! ¡Dispárale desde ahí!", "¡Sube a lo alto, que yo lo distraigo!"],
+  "muro": ["¡El del escudo, delante! ¡Los demás, detrás de él!", "¡Todos detrás del escudo!"],
+  "ahora": ["¡Ahora!", "¡A por él!", "¡Todos a la vez!"],
+  "fuego": ["¡Cuidado, fuego! ¡Separaos!", "¡Va a lanzar una bola! ¡Dispersaos!"],
+  "voy": ["¡Voy!", "¡Hecho, jefe!", "¡Entendido!", "¡Por aquí!"],
+  "listo": ["¡En posición!", "Estoy listo.", "Cuando tú digas."],
+  "caido": ["¡Han tumbado al jefe!", "¡El jefe ha caído!", "¿Y ahora qué hacemos?"],
+  "relevo": ["¡Ahora mando yo!", "¡Tranquilos! ¡Seguidme a mí!"],
+  "solo": ["¡Me he quedado solo!", "¡No te tengo miedo!"],
+  "magia": ["¿Dónde se ha metido?", "¡Está detrás!"],
+  "victoria": ["¡Ha caído!", "¡Así se hace!"]
+}

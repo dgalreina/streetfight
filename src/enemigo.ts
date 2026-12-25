@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { camino } from './calle';
 import type { Golpe, Luchador } from './combate';
-import { alturaSuelo, desplazar, type Bloque } from './colisiones';
+import { alturaSuelo, desplazar, ESCALON, type Bloque } from './colisiones';
+import type { Orden } from './mando';
 import { Muneco, pasos } from './muneco';
 import { ATAQUES_ENEMIGO, DISPARO, type Tajo } from './tajos';
 import { TIPOS, type Clase, type Tipo } from './tipos';
+import type { Hablante } from './voces';
 
 const RADIO = 0.3;
 const GRAVEDAD = 20;
@@ -40,12 +42,30 @@ const CUBIERTO = [-0.16, -0.12, 0.42, 0] as const;
 const APARTADO = [0.42, -0.2, -0.05, 0.5] as const;
 /** El tirador recula si el jugador se acerca más que esto. */
 const AGOBIO = 5;
+/** Salta lo que le corta el paso, si no es más alto que esto. En el salto avanza a esta velocidad. */
+const SALTA = 2.4;
+const AVANCE = 3.6;
+const AVANCE_RAPIDO = 6;
+/** Si el jugador se queda subido a algo estos segundos, sube a por él desde esta distancia. */
+const SUBIDO = 0.7;
+const DESDE = 3.6;
+/** Más cerca de la cámara que esto taparía la pantalla: no se dibuja. */
+const TAPA_VISTA = 2;
+/** Cumpliendo una orden: a qué velocidad va, y a cuánto del sitio cuenta como llegado (y como salido). */
+const ACUDIR = 5;
+const LLEGA = 0.4;
+const SALE = 0.9;
+/** Lo que se encoge al esconderse, y la mano izquierda del cabecilla al dar órdenes. */
+const ESCONDIDO = 0.5;
+const SENALA = [-0.05, 0.12, 0.5, -0.35] as const;
+/** El cabecilla aguanta más. */
+const MANDO = 1.35;
 const EN_SUELO = 0.8;
 const LEVANTARSE = 0.75;
 const DESAPARECER = 2.6;
 
 /** Enemigo de prueba: persigue, avisa y ataca; recibe golpes, retrocede, cae y se levanta. */
-export class Enemigo implements Luchador {
+export class Enemigo implements Luchador, Hablante {
   readonly grupo = new THREE.Group();
   /** Lo que ocupa; se mueve con él y desaparece cuando está en el suelo. */
   readonly cuerpo: Bloque = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, dejaVer: true };
@@ -55,10 +75,19 @@ export class Enemigo implements Luchador {
   /** Por cuánto se multiplica el daño que hace. */
   fuerza = 1;
   vida = VIDA;
-  estado: 'pie' | 'ataca' | 'vuelo' | 'suelo' | 'levanta' | 'fuera' = 'pie';
+  estado: 'pie' | 'ataca' | 'salta' | 'vuelo' | 'suelo' | 'levanta' | 'fuera' = 'pie';
   ataques = 0;
   clase: Clase = 'soldado';
   private tipo: Tipo = TIPOS.soldado;
+  voz = 0;
+  habla = 0;
+  /** Lo que le ha mandado el cabecilla. Se le olvida si lo hieren. */
+  orden?: Orden;
+  /** Ya ha dicho que está en su sitio. */
+  avisado = false;
+  private encogido = 0;
+  /** Segundos que le quedan de lanzarse a la carrera a por el jugador. */
+  private carrera = 0;
   /** Le han apartado el escudo: segundos que le quedan sin él. */
   private abierto = 0;
   /** Ataques que lleva seguidos. */
@@ -90,6 +119,9 @@ export class Enemigo implements Luchador {
   private lado = Math.random() < 0.5 ? -1 : 1;
   private lanzado = false;
   private toques = 0;
+  private apoyo = 0;
+  /** Segundos que lleva el jugador más alto que él. */
+  private subido = 0;
 
   constructor(private readonly bloques: readonly Bloque[]) {
     this.muneco = new Muneco(TIPOS.soldado.color, true, true);
@@ -98,7 +130,32 @@ export class Enemigo implements Luchador {
   }
 
   get golpeable() {
-    return (this.enPie || this.enElAire) && this.vida > 0;
+    return (this.enPie || this.estado === 'salta' || this.enElAire) && this.vida > 0;
+  }
+
+  /** Es el que da las órdenes. */
+  set manda(si: boolean) {
+    this.muneco.penacho.visible = si;
+  }
+
+  get manda() {
+    return this.muneco.penacho.visible;
+  }
+
+  /** Sale de cabecilla: con más vida. */
+  ascender() {
+    this.vida = this.vidaMaxima = Math.round(this.vidaMaxima * MANDO);
+  }
+
+  /** Está escondido: no se le ve ni la barra de vida. */
+  get escondido() {
+    return this.encogido > 0.1;
+  }
+
+  /** Le toca atacar ya, dentro de esos segundos. */
+  apremiar(espera: number) {
+    this.espera = espera;
+    this.carrera = 2.5;
   }
 
   get tajo() {
@@ -120,7 +177,7 @@ export class Enemigo implements Luchador {
 
   /** Puede recibir el turno de atacar. */
   get dispuesto() {
-    return this.estado === 'pie' && this.aturdido <= 0;
+    return this.estado === 'pie' && this.aturdido <= 0 && (!this.orden || (this.orden.tira === true && this.orden.llegado === true));
   }
 
   get enPie() {
@@ -144,7 +201,9 @@ export class Enemigo implements Luchador {
     this.muneco.pintar(this.tipo.color);
     this.muneco.escudo!.visible = clase === 'escudo';
     this.muneco.acero!.visible = clase !== 'tirador';
-    this.abierto = this.seguidos = 0;
+    this.carrera = this.abierto = this.seguidos = this.habla = this.encogido = 0;
+    this.orden = undefined;
+    this.manda = this.avisado = false;
     vida = Math.round(vida * this.tipo.vida);
     this.fuerza = fuerza * this.tipo.fuerza;
     this.vidaMaxima = vida;
@@ -189,6 +248,7 @@ export class Enemigo implements Luchador {
       } else this.espera = Math.min(this.espera, 0.35); // Tras parar, contesta pronto.
       return derriba ? 'abierto' : 'parado';
     }
+    this.orden = undefined;
     // Con la espada ya brillando no se detiene por un golpe flojo: hay que esquivar o darle fuerte.
     if (this.estado === 'ataca' && !derriba && this.tiempo >= this.elegido.activo[0] - AVISO && this.vida > dano) {
       this.vida -= dano;
@@ -232,8 +292,11 @@ export class Enemigo implements Luchador {
     if (this.estado === 'pie') this.acechar(jugador, pelea, turno, dt);
     else if (this.estado === 'ataca') this.atacar(jugador, antes, dt);
     desplazar(this.bloques, posicion, this.velocidad.x * dt, this.velocidad.z * dt, RADIO);
-    const suelo = alturaSuelo(this.bloques, posicion);
+    // Vencido, se hunde: el suelo es el que pisaba al caer.
+    if (this.estado !== 'suelo' || this.vida > 0) this.apoyo = posicion.y;
+    const suelo = alturaSuelo(this.bloques, { x: posicion.x, y: Math.max(posicion.y, this.apoyo), z: posicion.z });
     let agachar = 0;
+    this.encogido = THREE.MathUtils.damp(this.encogido, this.estado === 'pie' && this.orden?.agacha && this.orden.llegado ? ESCONDIDO : 0, 10, dt);
 
     if (this.estado === 'vuelo') {
       // Lanzado, va recostado en el aire hasta que empieza a caer de verdad.
@@ -250,6 +313,17 @@ export class Enemigo implements Luchador {
         this.velocidad.y *= -0.3;
         if (this.velocidad.y < 1) this.pasar('suelo');
       }
+    } else if (this.estado === 'salta') {
+      this.velocidad.y -= GRAVEDAD * dt;
+      posicion.y += this.velocidad.y * dt;
+      if (this.velocidad.y < 0 && posicion.y <= suelo) {
+        posicion.y = suelo;
+        this.pasar('pie');
+      }
+    } else if (posicion.y - suelo > ESCALON + 0.05 && this.vida > 0) {
+      // Se acaba el sitio donde pisaba: cae.
+      this.velocidad.y = 0;
+      this.pasar('salta');
     } else {
       posicion.y = THREE.MathUtils.damp(posicion.y, suelo, 20, dt);
       this.velocidad.y = 0;
@@ -276,27 +350,51 @@ export class Enemigo implements Luchador {
 
     const giro = this.grupo.rotation.y;
     const [vx, vz] = dt > 0 ? [(posicion.x - x) / dt, (posicion.z - z) / dt] : [0, 0];
-    // Si algo le corta el paso, prueba a rodearlo.
+    // Si algo le corta el paso, lo salta; y si no puede, prueba a rodearlo.
     const queria = Math.hypot(this.velocidad.x, this.velocidad.z);
-    if (this.estado === 'pie' && this.aturdido <= 0 && dt > 0 && queria > 1 && Math.hypot(vx, vz) < queria * 0.5 && this.rodeo <= 0) {
+    if (this.estado === 'pie' && this.aturdido <= 0 && dt > 0 && queria > 1 && Math.hypot(vx, vz) < queria * 0.5 && this.rodeo <= 0 && !this.saltar()) {
       this.rodeo = 0.9;
       this.lado = Math.random() < 0.5 ? -1 : 1;
     }
     this.muneco.animar(dt, {
       // Los pasos van hacia donde se mueve, aunque mire al jugador.
       ...(this.enPie || this.estado === 'levanta' ? pasos(vx, vz, giro) : { rapidez: 0 }),
-      enSuelo: true,
-      subida: 0,
+      enSuelo: this.estado !== 'salta',
+      subida: this.estado === 'salta' ? this.velocidad.y : 0,
       giro: 0,
       tajo: this.tajo && { cual: this.elegido, tiempo: this.tiempo },
       tumbado: this.tumbado,
       boca: this.boca,
-      agachar,
+      agachar: agachar + this.encogido,
       volando: this.estado === 'vuelo',
-      mano: this.clase !== 'escudo' || !this.enPie ? undefined : this.cubierto ? CUBIERTO : APARTADO,
+      mano: !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
     });
     this.encender();
     this.ocupar();
+  }
+
+  /** Salta encima de lo que tiene delante, si llega. */
+  private saltar() {
+    const { x, y, z } = this.grupo.position;
+    const v = Math.hypot(this.velocidad.x, this.velocidad.z);
+    const [dx, dz] = [this.velocidad.x / v, this.velocidad.z / v];
+    const alto = alturaSuelo(this.bloques, { x: x + dx * 0.6, y: y + SALTA - ESCALON, z: z + dz * 0.6 }) - y;
+    if (alto <= ESCALON) return false;
+    const avance = this.carrera > 0 ? AVANCE_RAPIDO : AVANCE;
+    this.velocidad.set(dx * avance, Math.sqrt(2 * GRAVEDAD * (alto + 0.15)), dz * avance);
+    this.pasar('salta');
+    return true;
+  }
+
+  /** Salta para caer junto al jugador, que está `sube` metros más arriba. */
+  private subirA(sube: number, dx: number, dz: number) {
+    const v = Math.sqrt(2 * GRAVEDAD * (sube + 0.35));
+    const tarda = v / GRAVEDAD + Math.sqrt((2 * 0.35) / GRAVEDAD);
+    const lejos = Math.hypot(dx, dz) || 1;
+    const k = Math.max(0, lejos - 0.65) / lejos / tarda;
+    this.velocidad.set(dx * k, v, dz * k);
+    this.subido = 0;
+    this.pasar('salta');
   }
 
   /** El disparo crece en la mano antes de salir. */
@@ -306,6 +404,13 @@ export class Enemigo implements Luchador {
     if (!prepara) return;
     this.muneco.hoja(this.carga.position, this.corte);
     this.grupo.worldToLocal(this.carga.position);
+  }
+
+  /** Se quita de en medio si está pegado a la cámara. */
+  despejar(camara: THREE.Vector3) {
+    const { x, y, z } = this.grupo.position;
+    const alto = THREE.MathUtils.clamp(camara.y, y, y + 1.8);
+    this.muneco.grupo.visible = Math.hypot(camara.x - x, camara.y - alto, camara.z - z) > TAPA_VISTA;
   }
 
   /** Vibra en el sitio mientras dura la pausa del impacto; usa el tiempo real, no el del juego. */
@@ -326,13 +431,23 @@ export class Enemigo implements Luchador {
     this.aturdido -= dt;
     if (this.aturdido > 0) return this.frenar(5.5, dt);
     const haciaDonde = ruta.seVe ? Math.atan2(dx, dz) : Math.atan2(ruta.x - this.grupo.position.x, ruta.z - this.grupo.position.z);
-    if (lejos > 0.1) this.encarar(haciaDonde, this.tipo.gira, dt);
+    if (lejos > 0.1 && !this.orden) this.encarar(haciaDonde, this.tipo.gira, dt);
     if (!pelea) return this.frenar(6, dt);
 
+    if (this.orden) {
+      this.acudir(this.orden, haciaDonde, dt);
+      if (!turno || !this.orden.tira || !this.orden.llegado) return;
+      return this.decidir(jugador, ruta, dt);
+    }
+    const sube = jugador.y - this.grupo.position.y;
+    this.subido = sube > 0.9 ? this.subido + dt : 0;
+    if (turno && ruta.seVe && this.clase !== 'tirador' && this.subido > SUBIDO && lejos < DESDE && sube < SALTA) return this.subirA(sube, dx, dz);
+
     this.rodeo -= dt;
+    this.carrera -= dt;
     let rumbo = haciaDonde;
     if (this.rodeo > 0) rumbo += this.lado * 1.35;
-    const quiere = THREE.MathUtils.clamp((lejos - (turno ? this.tipo.guardia : this.tipo.corro)) * 3, lejos < AGOBIO && this.clase === 'tirador' ? -ANDAR * 1.3 : -1.3, lejos > PERDIDO && this.clase !== 'tirador' ? ALCANZAR : (lejos > LEJOS ? CORRER : ANDAR) * this.tipo.paso);
+    const quiere = THREE.MathUtils.clamp((lejos - (turno ? this.tipo.guardia : this.tipo.corro)) * 3, lejos < AGOBIO && this.clase === 'tirador' ? -ANDAR * 1.3 : -1.3, (lejos > PERDIDO || (this.carrera > 0 && turno)) && this.clase !== 'tirador' ? ALCANZAR : (lejos > LEJOS ? CORRER : ANDAR) * this.tipo.paso);
     const suave = 1 - Math.exp(-7 * dt);
     // Sin turno da vueltas alrededor, y de vez en cuando cambia de sentido.
     if (Math.random() < dt * 0.35) this.lado *= -1;
@@ -340,7 +455,29 @@ export class Enemigo implements Luchador {
     this.velocidad.x += (Math.sin(rumbo) * quiere + Math.cos(rumbo) * vuelta - this.velocidad.x) * suave;
     this.velocidad.z += (Math.cos(rumbo) * quiere - Math.sin(rumbo) * vuelta - this.velocidad.z) * suave;
 
-    if (!turno || !ruta.seVe) return;
+    if (turno) this.decidir(jugador, ruta, dt);
+  }
+
+  /** Va corriendo a donde le han mandado; al llegar se queda mirando al jugador. */
+  private acudir(orden: Orden, alJugador: number, dt: number) {
+    const { position } = this.grupo;
+    const ruta = camino(position, orden.sitio);
+    const arriba = orden.alto === undefined || position.y > orden.alto - 0.3;
+    orden.llegado = arriba && ruta.queda < (orden.llegado ? SALE : LLEGA);
+    this.rodeo -= dt;
+    let rumbo = Math.atan2(ruta.x - position.x, ruta.z - position.z);
+    if (this.rodeo > 0) rumbo += this.lado * 1.35;
+    const v = Math.min(ruta.queda * 5, ACUDIR * Math.max(1, this.tipo.paso));
+    const suave = 1 - Math.exp(-9 * dt);
+    this.velocidad.x += (Math.sin(rumbo) * v - this.velocidad.x) * suave;
+    this.velocidad.z += (Math.cos(rumbo) * v - this.velocidad.z) * suave;
+    // De camino mira a donde va, salvo que esté ya cerca.
+    this.encarar(ruta.queda > 2.5 && this.clase !== 'escudo' ? rumbo : alJugador, 9, dt);
+  }
+
+  /** Con el turno, elige el momento y el ataque. */
+  private decidir(jugador: THREE.Vector3, { queda: lejos, seVe }: { queda: number; seVe: boolean }, dt: number) {
+    if (!seVe) return;
     const { alcance } = this.tipo;
     const tira = this.clase === 'tirador';
     if (lejos < alcance + 0.5) this.espera -= dt;
@@ -402,7 +539,7 @@ export class Enemigo implements Luchador {
 
   private ocupar() {
     const { x, y, z } = this.grupo.position;
-    const alto = this.enPie || this.estado === 'levanta' ? y + 1.8 : -1;
+    const alto = this.enPie || this.estado === 'salta' || this.estado === 'levanta' ? y + 1.8 : -1;
     Object.assign(this.cuerpo, { x0: x - RADIO, x1: x + RADIO, z0: z - RADIO, z1: z + RADIO, y0: alto > 0 ? y : -2, y1: alto });
   }
 }

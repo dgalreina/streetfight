@@ -1,6 +1,6 @@
 import { alturaCalle, apartarDeParedes, libreHastaPared } from './calle';
 
-/** Bloque macizo alineado con los ejes, en metros. */
+/** Bloque macizo, en metros. Va alineado con los ejes, salvo que tenga `giro`: entonces está girado sobre su centro. */
 export interface Bloque {
   x0: number;
   x1: number;
@@ -8,6 +8,7 @@ export interface Bloque {
   y1: number;
   z0: number;
   z1: number;
+  giro?: number;
   /** La cámara lo ignora (columnas: taparían la vista a cada paso). */
   dejaVer?: boolean;
 }
@@ -16,6 +17,28 @@ interface Punto {
   x: number;
   y: number;
   z: number;
+}
+
+/** El punto, visto desde el bloque sin girar. */
+function enBloque(b: Bloque, { x, z }: { x: number; z: number }) {
+  if (!b.giro) return { x, z };
+  const [cx, cz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+  const d = girar(x - cx, z - cz, -b.giro);
+  return { x: cx + d.x, z: cz + d.z };
+}
+
+function girar(x: number, z: number, giro: number) {
+  const [cos, sen] = [Math.cos(giro), Math.sin(giro)];
+  return { x: x * cos + z * sen, z: z * cos - x * sen };
+}
+
+/** El punto está dentro de algún bloque (los cuerpos no cuentan), o a menos de `margen` de sus lados. */
+export function dentroDeBloque(bloques: readonly Bloque[], p: Punto, margen = 0) {
+  return bloques.some((b) => {
+    if (b.dejaVer || p.y < b.y0 || p.y > b.y1) return false;
+    const { x, z } = enBloque(b, p);
+    return x > b.x0 - margen && x < b.x1 + margen && z > b.z0 - margen && z < b.z1 + margen;
+  });
 }
 
 /** Desnivel que se sube o baja andando, sin saltar. */
@@ -27,8 +50,9 @@ const TRAMO_MAXIMO = 0.1;
 export function alturaSuelo(bloques: readonly Bloque[], p: Punto) {
   let altura = alturaCalle(p);
   for (const b of bloques) {
-    if (p.x < b.x0 || p.x > b.x1 || p.z < b.z0 || p.z > b.z1) continue;
-    if (b.y1 <= p.y + ESCALON && b.y1 > altura) altura = b.y1;
+    if (b.y1 > p.y + ESCALON || b.y1 <= altura) continue;
+    const { x, z } = enBloque(b, p);
+    if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) altura = b.y1;
   }
   return altura;
 }
@@ -38,23 +62,28 @@ function separar(bloques: readonly Bloque[], p: Punto, radio: number) {
   for (const b of bloques) {
     // Lo que se puede pisar y lo que queda por encima de la cabeza no estorba.
     if (b.y1 <= p.y + ESCALON || b.y0 >= p.y + ALTURA_CUERPO) continue;
-    const dx = p.x - Math.min(Math.max(p.x, b.x0), b.x1);
-    const dz = p.z - Math.min(Math.max(p.z, b.z0), b.z1);
+    const q = enBloque(b, p);
+    const { x, z } = q;
+    const dx = x - Math.min(Math.max(x, b.x0), b.x1);
+    const dz = z - Math.min(Math.max(z, b.z0), b.z1);
     const d2 = dx * dx + dz * dz;
     if (d2 >= radio * radio) continue;
     if (d2 > 0) {
       const d = Math.sqrt(d2);
-      p.x += (dx / d) * (radio - d);
-      p.z += (dz / d) * (radio - d);
+      q.x += (dx / d) * (radio - d);
+      q.z += (dz / d) * (radio - d);
     } else {
       // El centro está dentro: sale por la cara más cercana.
-      const salidas = [p.x - b.x0, b.x1 - p.x, p.z - b.z0, b.z1 - p.z];
+      const salidas = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z];
       const menor = salidas.indexOf(Math.min(...salidas));
-      if (menor === 0) p.x = b.x0 - radio;
-      else if (menor === 1) p.x = b.x1 + radio;
-      else if (menor === 2) p.z = b.z0 - radio;
-      else p.z = b.z1 + radio;
+      if (menor === 0) q.x = b.x0 - radio;
+      else if (menor === 1) q.x = b.x1 + radio;
+      else if (menor === 2) q.z = b.z0 - radio;
+      else q.z = b.z1 + radio;
     }
+    const mueve = girar(q.x - x, q.z - z, b.giro ?? 0);
+    p.x += mueve.x;
+    p.z += mueve.z;
   }
 }
 
@@ -77,7 +106,9 @@ export function desplazar(
   }
 }
 
-function corteRayo(b: Bloque, o: Punto, d: Punto, margen: number) {
+function corteRayo(b: Bloque, desde: Punto, hacia: Punto, margen: number) {
+  const o = { ...enBloque(b, desde), y: desde.y };
+  const d = { ...girar(hacia.x, hacia.z, -(b.giro ?? 0)), y: hacia.y };
   let entra = -Infinity;
   let sale = Infinity;
   for (const [origen, dir, min, max] of [

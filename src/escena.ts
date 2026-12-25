@@ -1,9 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { ACERA, cortes, enCalle, LARGO } from './calle';
-import type { Bloque } from './colisiones';
-
-/** Obstáculos macizos dentro de la calle; de momento, ninguno. Las paredes y las aceras están en calle.ts. */
-export const bloques: Bloque[] = [];
+import { bloques } from './obstaculos';
 
 /** Cada edificio de cartón: cuántos planos seguidos ocupa, su altura y su tono. Se repiten en este orden. */
 const EDIFICIOS = [
@@ -86,12 +83,31 @@ function dibujarCalle() {
   return [suelos.malla(), paredes];
 }
 
+/** Los obstáculos, a planos lisos. */
+function dibujarObstaculos() {
+  const planos = new Planos();
+  for (const b of bloques) {
+    const centro = new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
+    const esquina = (x: number, y: number, z: number) => new THREE.Vector3(x - centro.x, y, z - centro.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.giro ?? 0).add(centro);
+    const planta = [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]];
+    planos.poner(planta.map(([x, z]) => esquina(x, b.y1, z)), b.tono, new THREE.Vector3(0, 1, 0));
+    planta.forEach(([x, z], i) => {
+      const [x2, z2] = planta[(i + 1) % 4];
+      const lado = [esquina(x, b.y0, z), esquina(x2, b.y0, z2), esquina(x2, b.y1, z2), esquina(x, b.y1, z)];
+      planos.poner(lado, b.tono, lado[0].clone().add(lado[1]).multiplyScalar(0.5).sub(centro).setY(0));
+    });
+  }
+  const malla = planos.malla();
+  malla.castShadow = true;
+  return malla;
+}
+
 /** La calle de maqueta y su luz. */
 export function crearEscena() {
   const escena = new THREE.Scene();
   escena.background = new THREE.Color(0x3a4656);
   escena.fog = new THREE.Fog(0x3a4656, 25, 95);
-  escena.add(...dibujarCalle());
+  escena.add(...dibujarCalle(), dibujarObstaculos());
 
   const sol = new THREE.DirectionalLight(0xfff0dc, 3);
   const desde = new THREE.Vector3(8, 18, 6);

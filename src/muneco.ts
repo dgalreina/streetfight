@@ -106,6 +106,8 @@ export class Muneco {
   /** Lo que lleva en las manos; se puede quitar y poner con `visible`. */
   readonly acero?: THREE.Group;
   readonly escudo?: THREE.Group;
+  /** La cresta del que manda. */
+  readonly penacho = new THREE.Group();
   private readonly cadera = new THREE.Group();
   private readonly pelvis = new THREE.Group();
   private readonly cintura = new THREE.Group();
@@ -158,6 +160,7 @@ export class Muneco {
     this.hueso(this.cuello, 0.05, 0.062, -0.1);
     this.elipsoide(this.cuello, 0, 0.175, 0.01, 0.085, 0.118, 0.1);
     this.elipsoide(this.cuello, 0, 0.16, 0.112, 0.014, 0.024, 0.02); // La nariz: se ve hacia dónde mira.
+    this.hacerPenacho();
 
     // Primero el lado izquierdo (+X) y luego el derecho.
     this.brazos = [1, -1].map((lado) => {
@@ -180,6 +183,21 @@ export class Muneco {
       this.brazos[0].punta.add(this.escudo);
     }
     this.animar(0);
+  }
+
+  private hacerPenacho() {
+    const material = new THREE.MeshStandardMaterial({ color: 0xd23a26, emissive: 0x5a0f06, roughness: 0.6 });
+    const pluma = new THREE.SphereGeometry(1, 12, 10);
+    // Plumas en arco, de la frente a la nuca.
+    for (let i = 0; i < 7; i++) {
+      const a = -0.75 + i * 0.36;
+      const m = new THREE.Mesh(pluma, material);
+      m.scale.set(0.02, 0.085, 0.034);
+      this.poner(this.penacho, m, 0, 0.175 + 0.18 * Math.cos(a), 0.01 - 0.165 * Math.sin(a));
+      m.rotation.x = -a;
+    }
+    this.penacho.visible = false;
+    this.cuello.add(this.penacho);
   }
 
   pintar(color: number) {

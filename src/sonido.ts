@@ -2,11 +2,15 @@
 let audio: AudioContext | undefined;
 let salida: AudioNode;
 let ruido: AudioBuffer;
+let tope: AudioNode;
 
 function despertar() {
   if (!audio) {
     audio = new AudioContext();
-    const tope = audio.createDynamicsCompressor();
+    tope = audio.createDynamicsCompressor();
+    // Que en el iPhone se oiga aunque esté en silencio: aquí las voces cuentan.
+    const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
+    if (audioSession) audioSession.type = 'playback';
     const volumen = audio.createGain();
     volumen.gain.value = 0.55;
     volumen.connect(tope).connect(audio.destination);
@@ -18,6 +22,11 @@ function despertar() {
   if (audio.state !== 'running') void audio.resume().catch(() => {});
 }
 for (const gesto of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.addEventListener(gesto, despertar, { capture: true });
+
+/** Por dónde sacar las voces, si ya puede sonar algo. */
+export function altavoz() {
+  return audio?.state === 'running' ? { contexto: audio, tope } : undefined;
+}
 
 /** Volumen que sube en `sube` segundos y se apaga en `dura`. */
 function golpe(ctx: AudioContext, fuerza: number, sube: number, dura: number) {

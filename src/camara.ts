@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { apartarDeParedes, seVen } from './calle';
 import { distanciaLibre, type Bloque } from './colisiones';
 import { leerCamara } from './entrada';
 
@@ -136,6 +137,9 @@ export class CamaraOrbital {
     else this.mirada.copy(this.destino);
     this.iniciada = true;
     this.encuadrar(objetivo, dt);
+    // Nunca mira desde el otro lado de una pared.
+    if (!seVen(objetivo, this.mirada)) this.mirada.set(objetivo.x, this.mirada.y, objetivo.z);
+    apartarDeParedes(this.mirada, MARGEN + 0.05);
 
     // En un rincón no cabría detrás de ella: se levanta hasta donde haya sitio.
     const holgura = Math.min(HOLGURA, this.distanciaPedida);

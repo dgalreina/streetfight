@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { tocaPared } from './calle';
+import { dentroDeBloque, type Bloque } from './colisiones';
 import { Chispas } from './efectos';
 import type { Enemigo } from './enemigo';
 import type { Jugador } from './jugador';
@@ -39,6 +40,7 @@ export class Disparos {
 
   constructor(
     escena: THREE.Scene,
+    private readonly bloques: readonly Bloque[],
     private readonly jugador: Jugador,
     private readonly enemigos: readonly Enemigo[],
   ) {
@@ -108,7 +110,7 @@ export class Disparos {
         this.alDar?.(d.sitio, d.rumbo, d.fuerza);
         this.apagar(d);
       }
-      if (d.vida > 0 && (d.sitio.y < 0.1 || tocaPared(d.sitio, 0.1))) this.apagar(d);
+      if (d.vida > 0 && (d.sitio.y < 0.1 || tocaPared(d.sitio, 0.1) || dentroDeBloque(this.bloques, d.sitio))) this.apagar(d);
     }
   }
 

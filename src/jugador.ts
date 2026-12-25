@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { llevar, seVen } from './calle';
-import { alturaSuelo, desplazar, ESCALON, type Bloque } from './colisiones';
+import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './colisiones';
 import type { Golpe, Luchador } from './combate';
 import { leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
@@ -400,8 +400,10 @@ export class Jugador implements Luchador {
 
   private aparecer() {
     const posicion = this.grupo.position;
-    const alto = posicion.y;
     desplazar(this.bloques, posicion, 0, 0, RADIO); // Por si cae dentro de un muro o de una caja.
+    // Si no hay hueco a los lados, sale encima.
+    if (dentroDeBloque(this.bloques, { ...posicion, y: posicion.y + ESCALON })) posicion.y = alturaSuelo(this.bloques, { ...posicion, y: posicion.y + 3 });
+    const alto = posicion.y;
     const suelo = alturaSuelo(this.bloques, posicion);
     this.enSuelo = alto - suelo < 0.3;
     posicion.y = this.enSuelo ? suelo : alto;

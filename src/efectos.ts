@@ -132,12 +132,12 @@ class Barra {
   }
 
   actualizar(camara: THREE.Camera, dt: number) {
-    const { vida, vidaMaxima, estado, grupo } = this.enemigo;
+    const { vida, vidaMaxima, estado, grupo, escondido } = this.enemigo;
     this.sitio.copy(grupo.position);
     this.alto = THREE.MathUtils.damp(this.alto, estado !== 'vuelo' && estado !== 'suelo' ? 2.05 : 0.75, 5, dt);
     this.sitio.y += this.alto;
     this.sitio.project(camara);
-    const seVe = vida > 0 && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
+    const seVe = vida > 0 && !escondido && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
     this.caja.style.opacity = seVe ? '1' : '0';
     if (seVe) this.caja.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
     this.caja.style.setProperty('--vida', String(vida / vidaMaxima));
