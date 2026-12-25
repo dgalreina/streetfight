@@ -73,6 +73,8 @@ const CUANDO: Record<Momento, string> = {
   animado: 'al guerrero le queda muy poca vida',
   charla: 'CHARLA de camino, tranquilos, sin haber visto aún al guerrero',
   busca: 'han PERDIDO de vista al guerrero, que se ha escondido, y lo buscan entre muros y cajas: habla mientras mira, a sus compañeros o al escondido para que salga. No sabe dónde está',
+  finge: 'busca al guerrero, que está escondido, y hace TEATRO: anuncia en voz alta que se rinde y se marcha, para que se confíe y salga. Es mentira, y se le nota lo buen actor que se cree',
+  disimula: 'acaba de VER al guerrero escondido, le da miedo y se hace el loco: dice en voz alta a los suyos que por ahí no hay nadie, con una excusa concreta y rebuscada, distinta cada vez (un ruido, un animal, un cálculo, algo que le duele, algo que se ha dejado), y se le nota demasiado. No dice que lo ha visto, ni «nadie, nadie». Si alguien le contesta, como mucho sospecha: no sabe nada',
   pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado',
 };
 

@@ -3,13 +3,14 @@
  * a que llegue su momento. En desarrollo lo atiende servidor/local.ts.
  */
 import { Archivo } from './archivo';
+import { BOCAS, OLFATOS, PRIMO, RISAS } from './caracteres';
 import { apuntar, type Cuenta } from './gasto';
 
 /** Los momentos para los que se inventan frases, de más a menos urgentes. */
 export const MOMENTOS = [
   'visto', 'rodear', 'falla', 'ahora', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
   'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria',
-  'charla', 'pulla', 'busca',
+  'charla', 'pulla', 'busca', 'finge', 'disimula',
 ] as const;
 export type Momento = (typeof MOMENTOS)[number];
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
@@ -31,7 +32,9 @@ const POR_GRUPO = 6;
  * El palique: lo que hablan sin parar, de camino, peleando o buscando al jugador. Va por su cuenta, con la voz rápida, y siempre hay
  * de sobra: charlas para los que vienen y para los que vendrán, y pullas y comentarios sueltos.
  */
-const PALIQUE: readonly Momento[] = ['charla', 'pulla', 'busca'];
+const PALIQUE: readonly Momento[] = ['charla', 'pulla', 'busca', 'finge', 'disimula'];
+/** Lo que solo hace uno al buscar: que lo tenga pensado. */
+const TEATRO: readonly { quien: number; momento: Momento }[] = [{ quien: RISAS, momento: 'finge' }, { quien: PRIMO, momento: 'disimula' }];
 const QUIERE = { charlas: 3, luego: 2, pullas: 5, buscan: 5, porSi: 2 };
 /** Encargos a la vez, y segundos que vale una pulla: hablan de lo que acaba de pasar. */
 const A_LA_VEZ = 3;
@@ -262,13 +265,16 @@ export class Guion {
     // De cada cosa, quienes menos tengan preparado.
     const todos = jefe === undefined ? demas : [jefe, ...demas];
     const sueltas = (momento: Momento, quiere: number): Encargo['pide'] => {
+      const hablan = todos.filter((q) => momento !== 'busca' || !OLFATOS[q].callado);
       const suyas = (q: number) => hay.filter((p) => p.momento === momento && p.quienes[0] === q).length;
-      const faltan = quiere - todos.reduce((s, q) => s + suyas(q), 0);
+      const faltan = quiere - hablan.reduce((s, q) => s + suyas(q), 0);
       // No de una en una.
       if (faltan < Math.min(3, quiere)) return [];
-      return barajar(todos).sort((a, b) => suyas(a) - suyas(b)).slice(0, faltan).map((quien) => ({ quien, momento }));
+      return barajar(hablan).sort((a, b) => suyas(a) - suyas(b) - (momento === 'busca' ? 2 * (Number(a === BOCAS) - Number(b === BOCAS)) : 0)).slice(0, faltan).map((quien) => ({ quien, momento }));
     };
     const hablan = buscan ? sueltas('busca', QUIERE.buscan) : calma ? [] : sueltas('pulla', QUIERE.pullas);
+    const teatro = calma ? [] : TEATRO.filter((t) => todos.includes(t.quien) && !hay.some((p) => p.momento === t.momento));
+    if (teatro.length && !vienen.length) return [...teatro, ...hablan];
     if (hablan.length) return hablan;
     if (charlas([siguiente, acompana]) < QUIERE.luego) return charla([siguiente, acompana]);
     return calma ? [...sueltas('busca', QUIERE.porSi), ...sueltas('pulla', QUIERE.porSi)] : buscan ? [] : sueltas('busca', QUIERE.porSi);

@@ -101,6 +101,14 @@ export function impacto(fuerte: boolean) {
   for (const f of [2150, 3270, 4720]) nota('triangle', f * v, f * v * 0.985, 0.07, fuerte ? 0.5 : 0.28);
 }
 
+/** Un golpe contra un muro o una caja; `cerca`, de 0 a 1. */
+export function porrazo(cerca: number) {
+  const v = 0.9 + Math.random() * 0.2;
+  const volumen = 0.25 + 0.75 * cerca;
+  soplo('lowpass', 1900, 220, 0.8, volumen, 0.002, 0.16);
+  nota('triangle', 210 * v, 85, 0.8 * volumen, 0.16);
+}
+
 /** El jugador recibe: más sordo que cuando da. */
 export function herida(fuerte: boolean) {
   soplo('lowpass', 1500, 160, 0.8, fuerte ? 1 : 0.8, 0.002, fuerte ? 0.3 : 0.2);

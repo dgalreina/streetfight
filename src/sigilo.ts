@@ -2,7 +2,8 @@
 import type { Vector3 } from 'three/webgpu';
 import { camino, seVen, sitioCerca } from './calle';
 import { distanciaLibre, type Bloque } from './colisiones';
-import type { Enemigo } from './enemigo';
+import { OLFATOS } from './caracteres';
+import type { Enemigo, Rastro } from './enemigo';
 import { escondites, type Escondite } from './escondites';
 import { Ronda } from './ronda';
 
@@ -45,6 +46,15 @@ const NERVIOS = 18;
 /** Si se ha ido así de lejos, le siguen el rastro pasados estos segundos. */
 const HUIDO = { metros: 26, segundos: 6 };
 
+/** El que hace como que se va: lo harto que tiene que estar, lo que se aleja, lo que se queda mirando y cuánto tarda en repetirlo. */
+const FINGE = { nervios: 0.2, metros: 9, acecha: 5, cada: 25 };
+/** El que se hace el loco: desde qué distancia, con qué probabilidad y cuántos segundos. */
+const LOCO = { metros: 10, probable: 0.45, dura: 6 };
+/** El que adivina: metros que se acerca al jugador cada vez que elige dónde mirar. */
+const INTUYE = 5;
+/** El que la paga con las cajas: con qué probabilidad, sereno y harto, y cuántos golpes. */
+const RABIA = { sereno: 0.35, harto: 1, golpes: [2, 3] };
+
 interface Idea {
   /** Segundos desde la última noticia. */
   sinNoticia: number;
@@ -59,14 +69,26 @@ interface Idea {
   mirados: Map<Escondite, number>;
   /** Va a donde lo vio por última vez, o registra los alrededores. */
   registra: boolean;
+  /** Haciendo como que se va; los segundos que le quedan de acechar, y cuándo puede volver a fingir. */
+  finge: boolean;
+  acecha: number;
+  otraVez: number;
+  /** Segundos que le quedan de hacerse el loco, y si ya ha decidido si se lo hace. */
+  loco: number;
+  decidido: boolean;
+  /** Ya la ha pagado con esta caja. */
+  pagado: boolean;
 }
 
-const nueva = (): Idea => ({ sinNoticia: 0, visto: 0, oido: 0, buscando: 0, duda: 0, parado: 0, edad: 0, mirados: new Map(), registra: false });
+const nueva = (): Idea => ({ sinNoticia: 0, visto: 0, oido: 0, buscando: 0, duda: 0, parado: 0, edad: 0, mirados: new Map(), registra: false, finge: false, acecha: 0, otraVez: 0, loco: 0, decidido: false, pagado: false });
 
 export class Sigilo {
   /** Uno lo descubre después de haberlo perdido; y lo pierden todos. */
   alDescubrir?: (quien: Enemigo) => void;
   alPerder?: () => void;
+  /** Hace como que se va; y lo ha visto, pero se hace el loco. */
+  alFingir?: (quien: Enemigo) => void;
+  alDisimular?: (quien: Enemigo) => void;
   /** Dan con el jugador por primera vez en la oleada; y dejan de estar tranquilos. */
   alEncontrar?: () => void;
   alAlarmarse?: () => void;
@@ -116,7 +138,7 @@ export class Sigilo {
   actualizar(jugador: Vector3, presa: Presa, manda: Enemigo | undefined, dt: number) {
     this.reloj += dt;
     const vivos = this.enemigos.filter((e) => e.vida > 0);
-    for (const e of vivos) this.mirar(e, jugador, presa, dt);
+    for (const e of vivos) this.mirar(e, vivos, jugador, presa, dt);
     const gritan = vivos.filter((e) => e.ve);
     for (const e of vivos) this.enterarse(e, gritan, jugador, presa, dt);
     this.repaso -= dt;
@@ -180,14 +202,29 @@ export class Sigilo {
     return distanciaLibre(this.bloques, o, { x: (q.x - o.x) / d, y: (q.y - o.y) / d, z: (q.z - o.z) / d }, d, 0) > d - 0.05;
   }
 
-  private mirar(e: Enemigo, jugador: Vector3, presa: Presa, dt: number) {
+  private mirar(e: Enemigo, vivos: readonly Enemigo[], jugador: Vector3, presa: Presa, dt: number) {
     const idea = this.idea(e);
+    idea.loco -= dt;
+    e.disimula = idea.loco > 0;
+    if (e.disimula) return void (e.ve = false);
     const loVe = this.alaVista(e, jugador, presa);
     const lejos = e.grupo.position.distanceTo(jugador);
-    const tarda = (RECONOCE.minimo + RECONOCE.metro * lejos) * (presa.agachado ? RECONOCE.agachado : 1);
+    const tarda = (RECONOCE.minimo + RECONOCE.metro * lejos) * (presa.agachado ? RECONOCE.agachado : 1) * (e.sabe || e.tranquilo ? 1 : OLFATOS[e.voz].reconoce);
     idea.visto = loVe ? (e.sabe ? 1 : Math.min(1, idea.visto + dt / tarda)) : e.sabe ? 0 : Math.max(0, idea.visto - dt);
     e.ve = loVe && idea.visto === 1;
     if (!e.ve) return;
+    if (!e.sabe && !e.tranquilo && OLFATOS[e.voz].miedica && !idea.decidido && !vivos.some((o) => o !== e && o.ve)) {
+      idea.decidido = true;
+      if (lejos < LOCO.metros && Math.random() < LOCO.probable) {
+        idea.loco = LOCO.dura;
+        idea.visto = idea.duda = 0;
+        idea.registra = e.disimula = true;
+        e.ve = false;
+        e.rastro = { sitio: this.alejado(e, jugador, 7), deprisa: true };
+        idea.edad = idea.parado = 0;
+        return this.alDisimular?.(e);
+      }
+    }
     if (!e.sabe) this.alDescubrir?.(e);
     this.saber(e, 0);
   }
@@ -213,6 +250,8 @@ export class Sigilo {
 
   private oir(e: Enemigo, sitio: Vector3, metros: number) {
     // Tras una pared se oye la mitad.
+    if (e.aporrea || e.disimula) return;
+    if (OLFATOS[e.voz].bocazas && e.habla > 0) metros *= 0.5;
     if (e.grupo.position.distanceTo(sitio) > metros * (seVen(e.grupo.position, sitio) ? 1 : 0.5)) return;
     const idea = this.idea(e);
     this.alarmar(e);
@@ -225,11 +264,12 @@ export class Sigilo {
   }
 
   private saber(e: Enemigo, sinNoticia: number) {
-    Object.assign(this.idea(e), { sinNoticia, buscando: 0, registra: false, parado: 0, edad: 0 });
+    Object.assign(this.idea(e), { sinNoticia, buscando: 0, registra: false, parado: 0, edad: 0, finge: false, acecha: 0, otraVez: 0, loco: 0, decidido: false });
     this.idea(e).mirados.clear();
     if (!e.sabe) this.comun.clear();
     this.alarmar(e);
     e.sabe = true;
+    e.disimula = false;
     e.rastro = undefined;
   }
 
@@ -273,12 +313,17 @@ export class Sigilo {
 
   private buscar(e: Enemigo, vivos: readonly Enemigo[], jugador: Vector3, mandan: boolean, dt: number) {
     const idea = this.idea(e);
-    if (!e.despierto) return;
+    if (!e.despierto || e.aporrea) return;
     idea.buscando += dt;
     e.nervios = Math.min(1, idea.buscando / NERVIOS);
     if (idea.duda > 0) {
       idea.duda -= dt;
       e.rastro = { sitio: e.pista, quieto: true, vuelta: 0 };
+      return;
+    }
+    if (idea.acecha > 0) {
+      idea.acecha -= dt;
+      e.rastro = { sitio: e.pista, quieto: true };
       return;
     }
     // Si se ha largado, le siguen el rastro: si no, la oleada no acabaría nunca.
@@ -289,13 +334,33 @@ export class Sigilo {
       idea.parado = idea.edad = 0;
       e.rastro = undefined;
     }
+    const { finge, rabia } = OLFATOS[e.voz];
+    if (finge && idea.registra && !e.rastro && e.nervios > FINGE.nervios && idea.buscando > idea.otraVez) {
+      idea.finge = true;
+      idea.otraVez = idea.buscando + FINGE.cada;
+      idea.edad = idea.parado = 0;
+      e.rastro = { sitio: this.alejado(e, e.pista, FINGE.metros) };
+      this.alFingir?.(e);
+    }
     if (!e.rastro || e.rastro.quieto) {
-      e.rastro = { sitio: idea.registra ? this.siguiente(e, vivos, mandan) : { x: e.pista.x, z: e.pista.z }, deprisa: !idea.registra };
+      idea.pagado = false;
+      e.rastro = { sitio: idea.registra ? this.siguiente(e, vivos, mandan, jugador) : { x: e.pista.x, z: e.pista.z }, deprisa: !idea.registra };
       idea.edad = idea.parado = 0;
     }
     idea.edad += dt;
     if (!e.rastro.llegado && idea.edad < TOPE + (idea.registra ? 0 : 5)) return;
+    if (idea.finge) {
+      // Ya está lejos: se da la vuelta y espera a que asome.
+      idea.finge = false;
+      idea.acecha = FINGE.acecha;
+      return;
+    }
     // Ha llegado: mira a un lado y a otro, cada vez con menos paciencia, y a por el siguiente.
+    const { cara } = e.rastro.sitio;
+    if (rabia && cara && e.rastro.llegado && !idea.pagado) {
+      idea.pagado = true;
+      if (Math.random() < RABIA.sereno + (RABIA.harto - RABIA.sereno) * e.nervios) return e.aporrear(cara, RABIA.golpes[Math.floor(Math.random() * RABIA.golpes.length)]);
+    }
     e.rastro.llegado = true;
     idea.parado += dt;
     const mira = 1.5 - 0.8 * e.nervios;
@@ -305,23 +370,38 @@ export class Sigilo {
     e.rastro = undefined;
   }
 
+  /** Un sitio de la calle a esos metros de él, hacia el lado que más lo aparta de `deQue`. */
+  private alejado(e: Enemigo, deQue: { x: number; z: number }, metros: number) {
+    const lejos = ({ x, z }: { x: number; z: number }) => Math.hypot(x - deQue.x, z - deQue.z);
+    const [a, b] = [1, -1].map((hacia) => sitioCerca(e.grupo.position, metros, hacia));
+    return lejos(a) > lejos(b) ? a : b;
+  }
+
   /** El escondite que toca mirar: cerca de él y de donde lo vieron, y que no lleve otro. Si están todos vistos, da una vuelta. */
-  private siguiente(e: Enemigo, vivos: readonly Enemigo[], mandan: boolean) {
+  private siguiente(e: Enemigo, vivos: readonly Enemigo[], mandan: boolean, jugador: Vector3): Rastro['sitio'] {
     const vistos = this.vistos(e, mandan);
     const aqui = e.grupo.position;
+    const { intuye } = OLFATOS[e.voz];
     const lejos = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
     const cogidos = mandan ? vivos.filter((o) => o !== e && !o.sabe && o.rastro).map((o) => o.rastro!.sitio) : [];
+    if (intuye) {
+      // Va estrechando el cerco: cada vez busca un poco más cerca de donde está.
+      const acerca = Math.min(INTUYE, lejos(e.pista, jugador));
+      const [a, b] = [1, -1].map((hacia) => sitioCerca(e.pista, acerca, hacia));
+      const { x, z } = lejos(a, jugador) < lejos(b, jugador) ? a : b;
+      e.pista.set(x, 0, z);
+    }
     let elegido: Escondite | undefined;
     let menor = Infinity;
     for (const s of escondites(this.bloques)) {
       const alCentro = lejos(s, e.pista);
       if (alCentro > ALREDEDOR || this.reloj - (vistos.get(s) ?? -Infinity) < OLVIDA || cogidos.some((c) => lejos(c, s) < REPARTO)) continue;
-      const nota = lejos(s, aqui) + alCentro * 0.7 + Math.random() * 2;
+      const nota = lejos(s, aqui) + alCentro * 0.7 + lejos(s, jugador) * intuye + Math.random() * 2;
       if (nota < menor) [menor, elegido] = [nota, s];
     }
     if (elegido) {
       vistos.set(elegido, this.reloj); // Aunque no llegue a verlo, que no se empeñe.
-      return { x: elegido.x, z: elegido.z };
+      return { x: elegido.x, z: elegido.z, cara: elegido.cara };
     }
     const hacia = (vivos.indexOf(e) % 2 ? 1 : -1) * (Math.random() < 0.75 ? 1 : -1);
     return sitioCerca(e.pista, 3 + Math.random() * 11, hacia);

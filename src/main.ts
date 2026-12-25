@@ -73,6 +73,17 @@ sigilo.alDescubrir = (quien) => {
   if (!quien.tranquilo) cuadrilla.voces.guion.contar('han vuelto a encontrar al guerrero, que se había escondido');
 };
 sigilo.alPerder = () => cuadrilla.voces.guion.contar('el guerrero se ha escondido y no saben dónde está');
+sigilo.alFingir = (quien) => cuadrilla.voces.decir(quien, 'finge', 0, true);
+sigilo.alDisimular = (quien) => cuadrilla.voces.decir(quien, 'disimula', 0.2, true);
+for (const e of enemigos) {
+  e.alAporrear = ({ x, z }) => {
+    const sitio = new THREE.Vector3(x, e.grupo.position.y + 0.8, z);
+    const cerca = Math.max(0, 1 - sitio.distanceTo(jugador.grupo.position) / 22);
+    efectos.impacto(sitio, e.grupo.position.clone().sub(sitio).setY(0).normalize(), false);
+    efectos.temblar(0.09 * cerca);
+    sonido.porrazo(cerca);
+  };
+}
 combate.alTocar = (quien) => sigilo.sentir(quien, jugador.grupo.position);
 combate.alSorprender = () => {
   marcador.anunciar('¡Por sorpresa!', '', 900);

@@ -22,6 +22,8 @@ export type Hecho = (typeof HECHOS)[number];
 
 export interface Consejo {
   tactica: Tactica;
+  /** La que manda si esa no se puede. */
+  otra?: Tactica;
   /** Cuál de las frases del menú pega más. Ya no se usa: la orden se la inventa (guion.ts). */
   frase: number;
   /** Quién entretiene al jugador en una emboscada. */

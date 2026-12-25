@@ -364,9 +364,11 @@ export class Mando {
       return;
     }
     this.falta = DESCANSO[0] + Math.random() * DESCANSO[1];
-    if (consejo && planes[consejo.tactica]) {
+    // Mientras lo pensaba puede haber dejado de poderse: entonces, su segunda opción.
+    const elige = consejo && [consejo.tactica, consejo.otra].find((t) => t && planes[t]);
+    if (consejo && elige) {
       this.falta = DESCANSO[0] + (consejo.prisa ? 0 : DESCANSO[1]);
-      return this.mandar(consejo.tactica, planes, consejo);
+      return this.mandar(elige, planes, consejo);
     }
     // Sin Haiku, al azar, sin repetir.
     const posibles = Object.keys(planes) as Tactica[];

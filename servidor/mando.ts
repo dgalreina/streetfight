@@ -59,19 +59,22 @@ Cómo decides:
 - Fíjate en cómo pelea el jugador y en lo que ha funcionado o no. Repite lo que le hace daño, pero sin volverte previsible: no más de dos veces seguidas lo mismo.
 - Que sea divertido: si le queda poca vida, dale algún respiro; si os está arrasando, junta a los tuyos y ponte astuto.
 - motivo: en menos de diez palabras, por qué.
-- tactica: solo una de las que puedes mandar ahora. Al empezar, cuando aún no sabes cómo pelea, no abras siempre igual.
+- tactica: solo una de las que puedes mandar ahora; las que no se pueden, ni las nombres. Al empezar, cuando aún no sabes cómo pelea, no abras siempre igual.
+- otra: tu segunda opción, distinta, también de las que puedes mandar ahora. Si solo hay una, repítela.
 - frase: el número de la frase que gritas, de las de esa táctica. Ve cambiando.
 - cebo: el número de quien entretiene al jugador si mandas emboscada; mejor uno sano y resistente. En las demás tácticas no cuenta.
 - prisa: true para volver a mandar enseguida, false para dejar respirar.`;
 
 function contar({ oleada, enemigos, vida, posibles, hechos, pasadas }: Parte) {
+  const imposibles = Object.keys(TACTICAS).filter((t) => !posibles.includes(t as Tactica));
   const hizo = HECHOS.filter((h) => hechos[h]).map((h) => `${hechos[h]} ${CUENTA[h]}`);
   return [
     `Oleada ${oleada}. Al jugador le queda el ${vida}% de la vida.`,
     `Los tuyos: ${enemigos.map((e, i) => `n.º ${e.id}${i ? '' : ' (tú)'}, ${CLASES[e.clase]}, vida ${e.vida}%, a ${e.lejos} m`).join('; ')}.`,
     `Desde tu última orden, el jugador: ${hizo.join(', ') || 'casi nada'}.`,
     pasadas.length ? `Órdenes anteriores, de la más antigua a la última: ${pasadas.map((p) => `${p.tactica} (él perdió ${p.hizo}% de vida; vosotros, ${p.costo}% entre todos)`).join('; ')}.` : 'Aún no has dado ninguna orden.',
-    'Puedes mandar ahora:',
+    imposibles.length ? `Ahora mismo NO se puede: ${imposibles.join(', ')}.` : '',
+    `Puedes mandar ahora SOLO ${posibles.length === 1 ? 'esta' : 'una de estas'}:`,
     // Barajadas: si no, tiende a la primera.
     ...barajar(posibles).map((t) => `- ${t}: ${barajar(frases[t].map((f, i) => `${i + 1} «${f}»`)).join(' ')}`),
   ].join('\n');
@@ -83,11 +86,12 @@ const FORMA = {
   properties: {
     motivo: { type: 'string' },
     tactica: { type: 'string', enum: Object.keys(TACTICAS) },
+    otra: { type: 'string', enum: Object.keys(TACTICAS) },
     frase: { type: 'integer', enum: [1, 2, 3] },
     cebo: { type: 'integer', enum: [0, 1, 2, 3, 4] },
     prisa: { type: 'boolean' },
   },
-  required: ['motivo', 'tactica', 'frase', 'cebo', 'prisa'],
+  required: ['motivo', 'tactica', 'otra', 'frase', 'cebo', 'prisa'],
   additionalProperties: false,
 };
 
@@ -115,8 +119,9 @@ export async function decidir(datos: unknown, clave: string, corte?: AbortSignal
     { signal: corte },
   );
   if (respuesta.stop_reason !== 'end_turn') throw new Error(`Orden sin acabar: ${respuesta.stop_reason}`);
-  const { motivo, tactica, frase, cebo, prisa } = JSON.parse(respuesta.content.map((b) => (b.type === 'text' ? b.text : '')).join(''));
-  if (!parte.posibles.includes(tactica)) throw new Error('Ha mandado algo imposible');
+  const { motivo, tactica: primera, otra: segunda, frase, cebo, prisa } = JSON.parse(respuesta.content.map((b) => (b.type === 'text' ? b.text : '')).join(''));
+  const [tactica, otra] = [primera, segunda].filter((t) => parte.posibles.includes(t));
+  if (!tactica) throw new Error('Ha mandado algo imposible');
   // Si esa táctica no tiene tantas frases, el juego elige una.
-  return { consejo: { tactica, frase: numero(frase, 3) - 1, cebo: numero(cebo, 4), prisa: prisa === true }, motivo: String(motivo).slice(0, 120), gasto: respuesta.usage };
+  return { consejo: { tactica, ...(otra && { otra }), frase: numero(frase, 3) - 1, cebo: numero(cebo, 4), prisa: prisa === true }, motivo: String(motivo).slice(0, 120), gasto: respuesta.usage };
 }

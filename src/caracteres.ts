@@ -39,3 +39,29 @@ export const MODOS: readonly Modo[] = [
 ];
 /** Lo que se le suma al Mecha cuando está a punto de caer: rapidez al atacar, fuerza, paso; y lo que se le acorta la espera. */
 export const FURIA = { ritmo: 0.3, fuerza: 0.35, paso: 0.35, espera: 0.55, encadena: 0.6 };
+
+/** Cómo busca cada uno al jugador cuando lo pierden (sigilo.ts). */
+export interface Olfato {
+  /** Lo que tarda en reconocerlo, respecto a lo normal. */
+  reconoce: number;
+  /** Cuánto tira hacia donde está de verdad, sin saber por qué: 0, nada. */
+  intuye: number;
+  /** Busca sin decir palabra. */
+  callado?: boolean;
+  /** No para de hablar, y mientras habla oye la mitad. */
+  bocazas?: boolean;
+  /** La paga a golpes con los muros y las cajas, y con el ruido no oye nada. */
+  rabia?: boolean;
+  /** Hace como que se va, para que salga. */
+  finge?: boolean;
+  /** Si lo ve, puede que se haga el loco. */
+  miedica?: boolean;
+}
+
+export const OLFATOS: readonly Olfato[] = [
+  { reconoce: 1, intuye: 0, finge: true },
+  { reconoce: 1.15, intuye: 0, bocazas: true },
+  { reconoce: 0.8, intuye: 1.2, callado: true },
+  { reconoce: 1, intuye: 0, rabia: true },
+  { reconoce: 1.9, intuye: 0, miedica: true },
+];

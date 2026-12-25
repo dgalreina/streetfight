@@ -6,6 +6,8 @@ export interface Escondite {
   x: number;
   z: number;
   bloque: Bloque;
+  /** El punto del murete o la caja que queda enfrente. */
+  cara: { x: number; z: number };
 }
 
 /** Cada cuántos metros hay uno a lo largo de un murete, y a cuánto de él. */
@@ -25,12 +27,13 @@ function alrededorDe(bloque: Bloque, bloques: readonly Bloque[]): Escondite[] {
   const { x0, x1, z0, z1, giro = 0 } = bloque;
   const [cx, cz, mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2];
   const [cos, sen] = [Math.cos(giro), Math.sin(giro)];
-  const caras: [number, number][] = [];
+  const caras: [u: number, v: number, du: number, dv: number][] = [];
   for (const signo of [1, -1]) {
-    for (let u = 0; u <= mx - 0.4; u += CADA) for (const lado of u ? [1, -1] : [1]) caras.push([u * lado, signo * (mz + PEGADO)]);
-    for (let u = 0; u <= mz - 0.4; u += CADA) for (const lado of u ? [1, -1] : [1]) caras.push([signo * (mx + PEGADO), u * lado]);
+    for (let u = 0; u <= mx - 0.4; u += CADA) for (const lado of u ? [1, -1] : [1]) caras.push([u * lado, signo * (mz + PEGADO), 0, signo * PEGADO]);
+    for (let u = 0; u <= mz - 0.4; u += CADA) for (const lado of u ? [1, -1] : [1]) caras.push([signo * (mx + PEGADO), u * lado, signo * PEGADO, 0]);
   }
+  const aqui = (u: number, v: number) => ({ x: cx + u * cos + v * sen, z: cz + v * cos - u * sen });
   return caras
-    .map(([u, v]) => ({ x: cx + u * cos + v * sen, z: cz + v * cos - u * sen, bloque }))
+    .map(([u, v, du, dv]) => ({ ...aqui(u, v), bloque, cara: aqui(u - du, v - dv) }))
     .filter((p) => seVen({ x: cx, z: cz }, p) && !tocaPared(p, 0.45) && !dentroDeBloque(bloques, { ...p, y: 0.5 }, 0.35));
 }

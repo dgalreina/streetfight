@@ -51,7 +51,8 @@ está en jugador.ts y lo que se ve, en magia.ts. En táctil, cuatro botones en r
 Esquivar justo antes del corte da cámara lenta a los enemigos.
 Agacharse (botón Agachar, C o L1) detrás de algo hace que lo pierdan si no lo están viendo. sigilo.ts lleva lo que sabe cada enemigo (`sabe`, `ve`, `pista`): ve por delante,
 oye correr, tajos y magia, y avisa a los que tiene a menos de 10 m; perdido, va a donde lo vio y registra escondites (escondites.ts), repartidos si hay jefe. «!» lo descubre, «?» lo busca.
-El primer tajo a quien lleva 1 s sin saber de él pega el triple y se salta el escudo. Falta la segunda parte: frases y manías de cada uno al buscar.
+El primer tajo a quien lleva 1 s sin saber de él pega el triple y se salta el escudo. Cada uno busca a su manera (OLFATOS, en caracteres.ts):
+el Mudo, callado, adivina por dónde andas; el Mecha la paga a golpes con las cajas y no oye; el Bocas no calla; el Risas finge que se va (`finge`) y se vuelve a mirar; el Primo tarda en verte y a veces se hace el loco (`disimula`, «…»).
 Las oleadas llegan de lejos (24-34 m), andando en grupo con el jefe delante y charlando de sus cosas (ronda.ts, `tranquilo`): distraídos, ven a 16 m, o a 10 si está agachado;
 al dar con él, el jefe abre la pelea y corren. Las charlas son un momento más de guion.ts, por parejas: mando.ts decide antes quién irá seguro con el jefe, para que la traigan pensada. El que lo descubre lo grita al momento (`visto`).
 Hablan sin parar (lo pidió el 25-12-2026): charlas (de dos o tres), pullas y lo que dicen al buscarte (`busca`) son el «palique» de guion.ts, que va aparte y

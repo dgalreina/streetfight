@@ -71,7 +71,8 @@ const DESAPARECER = 2.6;
 
 /** A dónde va el que no sabe dónde está el jugador. Lo decide sigilo.ts. */
 export interface Rastro {
-  sitio: { x: number; z: number };
+  /** `cara`, si es un escondite, es el muro o la caja que tiene delante. */
+  sitio: { x: number; z: number; cara?: { x: number; z: number } };
   deprisa?: boolean;
   /** Va de paseo, a esta velocidad, en metros por segundo. */
   paso?: number;
@@ -107,6 +108,11 @@ export class Enemigo implements Luchador, Hablante {
   sabe = true;
   ve = true;
   rastro?: Rastro;
+  /** Lo ha visto y se hace el loco. */
+  disimula = false;
+  /** La está pagando a golpes con un muro o una caja, y los que le quedan. */
+  private porrazo?: { sitio: { x: number; z: number }; quedan: number };
+  alAporrear?: (sitio: { x: number; z: number }) => void;
   /** Viene andando con los suyos y aún no sospecha nada. */
   tranquilo = false;
   /** De 0 a 1, lo harto que está de buscar. */
@@ -219,12 +225,25 @@ export class Enemigo implements Luchador, Hablante {
     this.carrera = 2.5;
   }
 
+  get aporrea() {
+    return this.porrazo !== undefined;
+  }
+
+  /** Se lía a golpes con lo que tiene delante. */
+  aporrear(sitio: { x: number; z: number }, veces: number) {
+    if (this.estado !== 'pie' || this.aturdido > 0 || this.clase === 'tirador') return;
+    this.porrazo = { sitio, quedan: veces };
+    this.elegido = ATAQUES_ENEMIGO[1];
+    this.amago = false;
+    this.pasar('ataca');
+  }
+
   get tajo() {
     return this.estado === 'ataca' ? this.elegido : undefined;
   }
 
   get cortando() {
-    return this.estado === 'ataca' && this.clase !== 'tirador' && this.tiempo >= this.elegido.activo[0] && this.tiempo <= this.elegido.activo[1];
+    return this.estado === 'ataca' && !this.porrazo && this.clase !== 'tirador' && this.tiempo >= this.elegido.activo[0] && this.tiempo <= this.elegido.activo[1];
   }
 
   /** Tiene el escudo por delante: atacando o aturdido, no. */
@@ -276,7 +295,7 @@ export class Enemigo implements Luchador, Hablante {
     this.orden = this.rastro = undefined;
     this.nervios = this.aCiegas = 0;
     this.sabe = this.ve = true;
-    this.tranquilo = false;
+    this.tranquilo = this.disimula = false;
     this.manda = this.avisado = false;
     vida = Math.round(vida * this.tipo.vida);
     this.pega = fuerza * this.tipo.fuerza;
@@ -315,7 +334,7 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Está a punto de cortar, o cortando ya, a esa distancia o menos. */
   amenaza(sitio: THREE.Vector3, distancia: number) {
-    if (this.estado !== 'ataca' || this.amago || this.grupo.position.distanceTo(sitio) > distancia) return false;
+    if (this.estado !== 'ataca' || this.amago || this.porrazo || this.grupo.position.distanceTo(sitio) > distancia) return false;
     return this.tiempo >= this.elegido.activo[0] - JUSTO * this.prisa && this.tiempo <= this.elegido.activo[1];
   }
 
@@ -333,7 +352,7 @@ export class Enemigo implements Luchador, Hablante {
     }
     this.orden = undefined;
     // Con la espada ya brillando no se detiene por un golpe flojo: hay que esquivar o darle fuerte.
-    if (this.estado === 'ataca' && !derriba && this.tiempo >= this.elegido.activo[0] - AVISO && this.vida > dano) {
+    if (this.estado === 'ataca' && !this.porrazo && !derriba && this.tiempo >= this.elegido.activo[0] - AVISO && this.vida > dano) {
       this.vida -= dano;
       this.temblor = 0.7;
       return undefined;
@@ -374,6 +393,7 @@ export class Enemigo implements Luchador, Hablante {
     this.tiempo += this.estado === 'ataca' ? dt * this.prisa : dt;
     const { x, z } = posicion;
     if (this.estado === 'pie') this.acechar(jugador, pelea, turno, dt);
+    else if (this.porrazo) this.desahogarse(this.porrazo, antes, dt);
     else if (this.estado === 'ataca') this.atacar(jugador, antes, dt);
     desplazar(this.bloques, posicion, this.velocidad.x * dt, this.velocidad.z * dt, RADIO);
     // Vencido, se hunde: el suelo es el que pisaba al caer.
@@ -502,7 +522,7 @@ export class Enemigo implements Luchador, Hablante {
     this.temblor = Math.max(0, this.temblor - dt / 0.14);
     this.muneco.grupo.position.x = this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0;
     // Se va encendiendo de rojo mientras prepara el tajo.
-    const carga = this.estado === 'ataca' ? THREE.MathUtils.clamp(this.tiempo / this.elegido.activo[0], 0, 1) * (this.tiempo > this.elegido.activo[1] ? 0 : 1) : 0;
+    const carga = this.estado === 'ataca' && !this.porrazo ? THREE.MathUtils.clamp(this.tiempo / this.elegido.activo[0], 0, 1) * (this.tiempo > this.elegido.activo[1] ? 0 : 1) : 0;
     if (this.modo.explota) this.muneco.encender(COLORADO + (1 - COLORADO) * this.furia);
     this.muneco.destellar(this.temblor ** 2, carga ** 2);
   }
@@ -608,6 +628,18 @@ export class Enemigo implements Luchador, Hablante {
     this.pasar('ataca');
   }
 
+  /** Golpe tras golpe contra un muro, hasta que se cansa o da con el jugador. */
+  private desahogarse(porrazo: NonNullable<Enemigo['porrazo']>, antes: number, dt: number) {
+    const { impacto, fin } = this.elegido;
+    const { x, z } = this.grupo.position;
+    this.encarar(Math.atan2(porrazo.sitio.x - x, porrazo.sitio.z - z), 10, dt);
+    this.frenar(9, dt);
+    if (antes < impacto && this.tiempo >= impacto) this.alAporrear?.(porrazo.sitio);
+    if (this.tiempo < fin) return;
+    if (this.sabe || --porrazo.quedan <= 0) return this.pasar('pie');
+    this.pasar('ataca');
+  }
+
   private atacar(jugador: THREE.Vector3, antes: number, dt: number) {
     const { activo, impacto, fin, derriba } = this.elegido;
     const cruza = (momento: number) => antes < momento && this.tiempo >= momento;
@@ -656,6 +688,7 @@ export class Enemigo implements Luchador, Hablante {
   }
 
   private pasar(estado: Enemigo['estado']) {
+    if (estado !== 'ataca') this.porrazo = undefined;
     this.estado = estado;
     this.tiempo = 0;
   }
