@@ -6,6 +6,20 @@
  */
 type Clave = readonly number[];
 
+/** Momentos del giro sobre la espada clavada. */
+export interface Pivote {
+  /** A qué distancia por delante la clava, y cuándo. */
+  lejos: number;
+  clava: number;
+  /** Entre qué momentos se tiende en el aire, vuelve a ponerse en pie y da las vueltas. */
+  sube: readonly [number, number];
+  baja: readonly [number, number];
+  gira: readonly [number, number];
+  vueltas: number;
+  /** Cuándo la arranca del suelo. */
+  suelta: number;
+}
+
 export interface Tajo {
   /** Para la nota de estilo: repetir el mismo nombre puntúa menos. */
   nombre: string;
@@ -13,6 +27,17 @@ export interface Tajo {
   toques?: readonly number[];
   /** Es una patada con la derecha: tiempo; giro del muslo, la rodilla y el tobillo; cuánto abre la pierna. Da con el pie. */
   pierna?: readonly Clave[];
+  /** La patada es con la izquierda. */
+  zurda?: boolean;
+  /**
+   * El resto del cuerpo: tiempo; mano izquierda (x, y, z) desde su hombro; cuánto redondea la espalda
+   * (o la arquea, si es negativo) y cuánto baja la cabeza.
+   */
+  cuerpo?: readonly Clave[];
+  /** Hacia dónde apunta el codo derecho: tiempo; x, y, z. Si no se dice, abajo y hacia fuera. */
+  codo?: readonly Clave[];
+  /** Clava la espada en el suelo y gira agarrado a ella, tendido en el aire. */
+  pivote?: Pivote;
   /** Dónde pone la mano izquierda mientras (como `mano`, en muneco.ts). */
   mano?: readonly [number, number, number, number];
   /** A qué distancia se planta para darlo. */
@@ -36,6 +61,8 @@ export interface Tajo {
   dano: number;
   empuje: number;
   derriba: boolean;
+  /** Aparta el escudo aunque no tumbe. */
+  aparta?: boolean;
   /** Velocidad vertical que da a quien ya está en el aire: hacia arriba lo sostiene, hacia abajo lo estampa. */
   vertical?: number;
   /** Levanta también a quien está en pie. */
@@ -47,66 +74,190 @@ export interface Tajo {
 
 const TUMBADO = Math.PI / 2;
 
+/** El combo: tajo a la derecha, a la izquierda, pincho, patada para desclavarlo, y el giro sobre la espada. */
 export const TAJOS: readonly Tajo[] = [
   {
     nombre: 'derecha',
-    // De derecha a izquierda. Coge impulso, suelta el latigazo, se pasa un poco y aguanta la postura; los tres igual.
+    // De derecha a izquierda y hacia abajo. Se abre, suelta el latigazo y acaba encogido sobre la espada.
     claves: [
-      [0, -0.36, 0.06, -0.15, -0.2, -1.9, -0.6, 0.04, 0.06, 0],
-      [0.08, -0.36, 0.2, -0.24, -0.5, -2.45, -1.05, -0.04, 0.11, 0.1],
-      [0.16, -0.25, 0.06, 0.42, -0.05, -0.75, -0.15, 0.16, 0.14, 1],
-      [0.21, 0.15, -0.05, 0.48, 0.1, 0.6, 0.5, 0.24, 0.17, 1],
-      [0.27, 0.4, -0.1, 0.26, 0.2, 1.8, 0.95, 0.24, 0.18, 1],
-      [0.33, 0.42, -0.08, 0.2, 0.12, 2.2, 1.08, 0.2, 0.17, 1],
-      [0.44, 0.4, -0.1, 0.2, 0.16, 2.1, 1, 0.18, 0.15, 1],
+      [0, -0.36, 0.06, -0.15, -0.2, -1.9, -0.6, 0.02, 0.06, 0],
+      [0.08, -0.33, 0.24, -0.2, -0.25, -2.7, -1.1, -0.12, 0.05, 0.1],
+      [0.16, -0.25, 0.1, 0.42, -0.05, -0.75, -0.15, 0.16, 0.14, 1],
+      [0.21, 0.15, -0.05, 0.48, 0.15, 0.6, 0.5, 0.36, 0.2, 1],
+      [0.27, 0.38, -0.2, 0.28, 0.32, 1.75, 0.95, 0.6, 0.27, 1],
+      [0.33, 0.36, -0.28, 0.24, 0.42, 2.15, 1.08, 0.68, 0.29, 1],
+      [0.52, 0.36, -0.27, 0.25, 0.4, 2.05, 1, 0.6, 0.26, 1],
     ],
-    filo: TUMBADO, activo: [0.1, 0.28], impacto: 0.17, encadena: 0.29, fin: 0.44,
+    cuerpo: [
+      [0, 0.12, -0.1, 0.36, 0, 0],
+      [0.08, 0.02, 0.1, 0.46, -0.16, -0.05],
+      [0.16, 0.24, 0, 0.3, 0.05, 0.05],
+      [0.22, 0.42, -0.06, -0.12, 0.24, 0.16],
+      [0.3, 0.32, 0.05, -0.38, 0.36, 0.28],
+      [0.52, 0.32, 0, -0.36, 0.32, 0.22],
+    ],
+    filo: TUMBADO, activo: [0.1, 0.28], impacto: 0.17, encadena: 0.3, fin: 0.5,
     dano: 12, empuje: 3.4, derriba: false, pausa: 0.065, temblor: 0.035,
   },
   {
     nombre: 'revés',
-    // De revés, de izquierda a derecha y algo hacia arriba.
+    // De izquierda a derecha y hacia arriba. Se desenrosca desde abajo y acaba con el pecho abierto y los brazos en cruz.
     claves: [
-      [0, 0.4, -0.1, 0.2, 0.16, 2.1, 1, 0.18, 0.15, 1],
-      [0.08, 0.36, -0.22, 0.16, 0.42, 2.4, 1.12, 0.2, 0.2, 0.6],
-      [0.15, 0.15, -0.1, 0.46, 0.12, 0.7, 0.35, 0.2, 0.16, -1],
-      [0.2, -0.25, 0.06, 0.46, -0.1, -0.5, -0.35, 0.12, 0.13, -1],
-      [0.26, -0.46, 0.2, 0.14, -0.4, -1.7, -0.85, 0.02, 0.11, -1],
-      [0.32, -0.46, 0.26, 0.04, -0.55, -2.1, -0.98, -0.04, 0.1, -1],
-      [0.42, -0.46, 0.24, 0.04, -0.5, -2.05, -0.92, -0.02, 0.1, -1],
+      [0, 0.36, -0.27, 0.25, 0.4, 2.05, 1, 0.6, 0.26, 1],
+      [0.08, 0.34, -0.33, 0.16, 0.55, 2.4, 1.16, 0.6, 0.31, 0.6],
+      [0.15, 0.15, -0.14, 0.46, 0.18, 0.7, 0.35, 0.26, 0.18, -1],
+      [0.2, -0.25, 0.04, 0.46, -0.1, -0.5, -0.35, 0.04, 0.12, -1],
+      [0.26, -0.47, 0.27, 0.12, -0.5, -1.4, -0.9, -0.22, 0.09, -1],
+      [0.32, -0.45, 0.38, -0.04, -0.62, -1.8, -1.06, -0.32, 0.1, -1],
+      [0.52, -0.45, 0.35, -0.02, -0.54, -1.75, -1, -0.27, 0.11, -1],
     ],
-    filo: TUMBADO, activo: [0.09, 0.27], impacto: 0.16, encadena: 0.28, fin: 0.44,
-    dano: 12, empuje: 3.8, derriba: false, pausa: 0.065, temblor: 0.04,
+    cuerpo: [
+      [0, 0.32, 0, -0.36, 0.32, 0.22],
+      [0.08, 0.2, -0.16, 0.2, 0.36, 0.2],
+      [0.16, 0.1, -0.05, 0.42, 0.05, 0],
+      [0.24, 0.4, 0.04, 0.3, -0.2, -0.05],
+      [0.32, 0.5, 0.05, 0.1, -0.32, -0.08],
+      [0.52, 0.49, 0, 0.12, -0.27, -0.05],
+    ],
+    filo: TUMBADO, activo: [0.09, 0.27], impacto: 0.16, encadena: 0.3, fin: 0.5,
+    dano: 12, empuje: 3.2, derriba: false, pausa: 0.065, temblor: 0.04,
   },
   {
-    nombre: 'mandoble',
-    // De arriba abajo, con todo el cuerpo.
+    nombre: 'pincho',
+    // Recoge la espada junto a la cadera, apunta con la otra mano y se tira a fondo.
     claves: [
-      [0, -0.46, 0.24, 0.04, -0.5, -2.05, -0.92, -0.02, 0.1, -1],
-      [0.12, -0.22, 0.42, -0.02, -1.7, -0.5, -0.5, -0.2, 0.02, -0.8],
-      [0.2, -0.1, 0.5, -0.08, -2.35, 0, -0.3, -0.32, -0.01, -0.4],
-      [0.27, -0.06, 0.24, 0.45, -0.75, 0, 0, 0.2, 0.1, 1],
-      [0.32, 0.03, -0.12, 0.5, 0.2, 0.03, 0.2, 0.5, 0.22, 1],
-      [0.38, 0.08, -0.32, 0.42, 0.55, 0.08, 0.35, 0.6, 0.28, 1],
-      [0.46, 0.09, -0.34, 0.4, 0.62, 0.1, 0.36, 0.58, 0.29, 1],
-      [0.62, 0.08, -0.3, 0.42, 0.54, 0.1, 0.3, 0.5, 0.24, 1],
+      [0, -0.45, 0.35, -0.02, -0.54, -1.75, -1, -0.27, 0.11, -1],
+      [0.07, -0.32, 0, 0.06, -0.05, -0.9, -1.1, -0.02, 0.14, -0.7],
+      [0.13, -0.18, -0.2, 0, 0, 0, -1.05, 0.08, 0.18, -0.2],
+      [0.19, 0.02, -0.02, 0.54, 0, 0.02, 0.4, 0.38, 0.27, 1],
+      [0.24, 0.1, 0.02, 0.6, -0.02, 0.04, 0.85, 0.5, 0.31, 1],
+      [0.5, 0.09, 0, 0.58, 0.02, 0.06, 0.78, 0.44, 0.28, 1],
     ],
-    filo: 0, activo: [0.21, 0.38], impacto: 0.28, encadena: 0.56, fin: 0.68,
-    dano: 26, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11,
+    codo: [
+      [0, -0.7, -0.6, -0.1],
+      [0.07, -0.6, -0.3, -0.7],
+      [0.13, -0.3, -0.2, -1],
+      [0.2, -0.5, -0.8, -0.2],
+    ],
+    cuerpo: [
+      [0, 0.49, 0, 0.12, -0.27, -0.05],
+      [0.12, 0, 0.06, 0.5, 0.05, 0],
+      [0.19, 0.3, -0.05, 0.05, 0, -0.05],
+      [0.25, 0.3, 0.06, -0.42, -0.1, -0.1],
+      [0.5, 0.3, 0.02, -0.42, -0.06, -0.06],
+    ],
+    filo: TUMBADO, activo: [0.14, 0.32], impacto: 0.2, encadena: 0.33, fin: 0.5, distancia: 1.25, busca: 4.5, avanza: 2.8, solo: 1.1,
+    dano: 14, empuje: 2, derriba: false, pausa: 0.09, temblor: 0.05,
+  },
+  {
+    nombre: 'empujón',
+    // Le planta la izquierda en el pecho y lo desclava de la espada. Sacado de una patada de verdad (ACCAD, Ohio State; ver andares.ts).
+    claves: [
+      [0, 0.09, 0, 0.58, 0.02, 0.06, 0.78, 0.44, 0.28, 1],
+      [0.1, -0.12, -0.1, 0.44, 0.05, -0.25, -0.2, 0.06, 0.03, 0.5],
+      [0.18, -0.34, -0.16, 0.2, 0.15, -1, -0.7, -0.38, 0, 0.3],
+      [0.24, -0.44, -0.12, -0.02, 0.22, -1.7, -0.78, -0.54, 0, 0.3],
+      [0.32, -0.46, -0.08, -0.1, 0.25, -1.95, -0.76, -0.54, 0.01, 0.3],
+      [0.5, -0.42, -0.14, -0.06, 0.3, -2.1, -0.4, 0.05, 0.12, -0.8],
+    ],
+    pierna: [
+      [0, 0.25, 0.5, 0.5, 0],
+      [0.09, -1.55, 1.7, 0.2, 0],
+      [0.14, -2.4, 1.62, 0, 0],
+      [0.2, -2, 0.3, -0.25, 0],
+      [0.25, -1.88, 0.12, -0.3, 0],
+      [0.32, -1.78, 0.2, -0.25, 0],
+      [0.42, -1.05, 1.2, 0.1, 0],
+      [0.5, -0.6, 0.8, 0, 0],
+    ],
+    zurda: true,
+    cuerpo: [
+      [0, 0.3, 0.02, -0.42, -0.06, -0.06],
+      [0.12, 0.3, 0.02, 0.24, 0.16, 0.05],
+      [0.2, 0.4, -0.06, 0.08, 0.1, 0.1],
+      [0.32, 0.4, -0.08, 0.02, 0.06, 0.1],
+      [0.5, 0.24, -0.12, 0.3, 0.05, 0],
+    ],
+    filo: 0, activo: [0.18, 0.33], impacto: 0.18, encadena: 0.36, fin: 0.52, distancia: 0.96, avanza: 2.2, solo: 0.35,
+    dano: 12, empuje: 4.2, derriba: false, aparta: true, pausa: 0.09, temblor: 0.07,
+  },
+  {
+    nombre: 'molinete',
+    // Clava la espada, se agarra a ella y barre a todos con las piernas, tendido como una bandera. Como el «Crazy Dance» de Dante.
+    claves: [
+      [0, -0.42, -0.14, -0.06, 0.3, -2.1, -0.4, 0.05, 0.12, -0.8],
+      [0.06, -0.34, 0.22, 0.02, -0.9, -1.5, -0.5, -0.12, 0.05, -0.5],
+      [0.12, -0.12, 0.44, 0.12, -1.7, -0.4, -0.25, -0.24, 0, -0.2],
+      [0.17, 0.02, 0.2, 0.46, -0.1, 0, 0, 0.12, 0.08, 0.7],
+      [0.21, 0.16, -0.22, 0.44, 1.5, 0, -0.35, 0.5, 0.24, 1],
+      [0.27, 0.2, -0.28, 0.44, 1.57, 0, -0.75, 0.46, 0.34, 1],
+      [0.34, 0.2, -0.2, 0.44, 1.57, 0, 0.5, 0.15, 0.06, 0.6],
+      [0.44, 0.2, 0, 0.4, 1.57, 0, 0, 0, 0, 0],
+      [0.8, 0.2, 0, 0.4, 1.57, 0, 0, 0, 0, 0],
+      [0.94, 0.2, -0.28, 0.42, 1.57, 0, 0.1, 0.45, 0.26, 1],
+      [1.03, 0.04, -0.2, 0.46, 1.1, -0.2, -0.1, 0.25, 0.18, 1],
+      [1.13, -0.44, -0.08, 0.2, 0.3, -1.3, -0.75, -0.04, 0.1, 1],
+      [1.3, -0.44, -0.16, 0.1, 0.42, -1.45, -0.7, -0.02, 0.09, 1],
+    ],
+    cuerpo: [
+      [0, 0.24, -0.12, 0.3, 0.05, 0],
+      [0.12, 0.05, 0.2, 0.36, -0.1, 0],
+      [0.2, -0.1, -0.3, 0.42, 0.2, 0.05],
+      [0.4, -0.1, -0.1, 0.42, -0.12, -0.1],
+      [0.8, -0.1, -0.1, 0.42, -0.12, -0.1],
+      [0.94, 0, -0.32, 0.4, 0.25, 0],
+      [1.12, 0.42, -0.1, -0.05, -0.1, 0],
+      [1.3, 0.36, -0.24, -0.08, -0.05, 0.05],
+    ],
+    codo: [
+      [0, -0.7, -0.6, -0.1],
+      [0.12, -0.9, 0, 0],
+      [0.21, -1, 0.25, -0.25],
+      [0.97, -1, 0.25, -0.25],
+      [1.13, -0.7, -0.6, -0.1],
+    ],
+    pivote: { lejos: 0.55, clava: 0.21, sube: [0.28, 0.42], baja: [0.8, 0.94], gira: [0.27, 0.93], vueltas: 2, suelta: 0.97 },
+    filo: 0, activo: [0.35, 0.84], impacto: 0.2, encadena: 1.06, fin: 1.3, distancia: 1.6, busca: 4.5, avanza: 1.9, solo: 0.2,
+    dano: 26, empuje: 7, derriba: true, pausa: 0.13, temblor: 0.11,
   },
 ];
+
+/** De arriba abajo, con todo el cuerpo: remata la ráfaga y, en el aire, cae en picado. */
+export const MANDOBLE: Tajo = {
+  nombre: 'mandoble',
+  // De arriba abajo, con todo el cuerpo.
+  claves: [
+    [0, -0.46, 0.24, 0.04, -0.5, -2.05, -0.92, -0.02, 0.1, -1],
+    [0.12, -0.22, 0.42, -0.02, -1.7, -0.5, -0.5, -0.2, 0.02, -0.8],
+    [0.2, -0.1, 0.5, -0.08, -2.35, 0, -0.3, -0.32, -0.01, -0.4],
+    [0.27, -0.06, 0.24, 0.45, -0.75, 0, 0, 0.2, 0.1, 1],
+    [0.32, 0.03, -0.12, 0.5, 0.2, 0.03, 0.2, 0.5, 0.22, 1],
+    [0.38, 0.08, -0.32, 0.42, 0.55, 0.08, 0.35, 0.6, 0.28, 1],
+    [0.46, 0.09, -0.34, 0.4, 0.62, 0.1, 0.36, 0.58, 0.29, 1],
+    [0.62, 0.08, -0.3, 0.42, 0.54, 0.1, 0.3, 0.5, 0.24, 1],
+  ],
+  filo: 0, activo: [0.21, 0.38], impacto: 0.28, encadena: 0.56, fin: 0.68,
+  dano: 26, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11,
+};
 
 /** De abajo arriba: manda al enemigo por los aires. */
 export const LANZAR: Tajo = {
   nombre: 'lanzar',
   claves: [
     [0, -0.36, -0.25, 0.05, 0.4, -1.7, -0.5, 0.2, 0.12, 0],
-    [0.11, -0.34, -0.36, -0.14, 0.42, -2.3, -0.8, 0.42, 0.24, 0.2],
-    [0.18, 0, -0.33, 0.42, 0.2, -0.4, -0.1, 0.32, 0.2, 1],
+    [0.09, -0.36, -0.36, -0.16, 0.25, -2.5, -0.8, 0.42, 0.24, 0.2],
+    [0.14, -0.22, -0.42, 0.16, 0.6, -2.2, -0.45, 0.4, 0.24, 0.7],
+    [0.18, -0.02, -0.33, 0.42, 0.6, -0.6, -0.1, 0.32, 0.2, 1],
     [0.23, 0.14, 0.04, 0.5, -0.45, 0.2, 0.25, 0.12, 0.08, 1],
     [0.29, 0.14, 0.38, 0.26, -1.3, 0.2, 0.3, -0.08, 0, 1],
     [0.35, -0.04, 0.48, 0.06, -1.85, 0, 0.2, -0.16, 0, 1],
     [0.52, -0.05, 0.46, 0.04, -1.9, 0, 0.18, -0.12, 0, 1],
+  ],
+  codo: [
+    [0, -0.7, -0.5, -0.4],
+    [0.09, -0.6, -0.1, -0.8],
+    [0.18, -0.7, -0.5, -0.5],
+    [0.3, -0.9, -0.2, 0.2],
   ],
   filo: 0.3, activo: [0.13, 0.33], impacto: 0.2, encadena: 0.42, fin: 0.58,
   dano: 12, empuje: 0.7, derriba: true, distancia: 0.65, pausa: 0.09, temblor: 0.06, vertical: 7.6, lanza: true,
@@ -116,7 +267,7 @@ export const LANZAR: Tajo = {
 export const AEREOS: readonly Tajo[] = [
   { ...TAJOS[0], nombre: 'aéreo derecha', empuje: 1.1, dano: 9, vertical: 2.9 },
   { ...TAJOS[1], nombre: 'aéreo revés', empuje: 1.1, dano: 9, vertical: 2.9 },
-  { ...TAJOS[2], nombre: 'picado', empuje: 2.5, dano: 20, vertical: -14 },
+  { ...MANDOBLE, nombre: 'picado', empuje: 2.5, dano: 20, vertical: -14 },
 ];
 
 /** Corriendo: se lanza con la espada por delante. */
@@ -150,18 +301,32 @@ export const GIRATORIO: Tajo = {
 /** Dos tajos, una pausa y otro: cinco estocadas seguidas que lo dejan clavado en el sitio. */
 export const RAFAGA: Tajo = {
   nombre: 'ráfaga',
+  // Recoge junto al pecho, con el codo alto y atrás, y la hoja sale recta: así el puño no se da la vuelta entre una y otra.
   claves: [
-    [0, -0.3, -0.05, -0.2, 0.05, 0, -0.7, 0.15, 0.1, 0.4],
-    [0.07, 0.08, 0.02, 0.52, 0, 0.05, 0.4, 0.28, 0.13, 1],
-    [0.13, -0.26, -0.04, -0.05, 0.05, 0.05, -0.5, 0.18, 0.12, 1],
-    [0.18, 0.1, -0.1, 0.52, 0.08, 0.05, 0.4, 0.28, 0.13, 1],
-    [0.24, -0.26, 0, -0.05, -0.05, 0.05, -0.5, 0.18, 0.12, 1],
-    [0.29, 0.06, 0.08, 0.52, -0.08, 0.08, 0.4, 0.28, 0.13, 1],
-    [0.35, -0.26, -0.06, -0.05, 0.05, 0.05, -0.5, 0.18, 0.12, 1],
-    [0.4, 0.1, -0.06, 0.52, 0.06, 0.05, 0.4, 0.28, 0.13, 1],
-    [0.48, -0.32, 0, -0.24, 0, 0.05, -0.9, 0.14, 0.14, 0.6],
-    [0.56, 0.12, 0, 0.54, 0, 0.05, 0.6, 0.4, 0.2, 1],
-    [0.72, 0.1, -0.04, 0.5, 0.05, 0.08, 0.5, 0.34, 0.18, 1],
+    [0, -0.13, -0.16, 0.06, -0.02, -0.19, -0.48, 0.15, 0.1, 0.4],
+    [0.07, 0.09, 0.06, 0.52, 0.12, -0.12, 0.4, 0.28, 0.13, 1],
+    [0.13, -0.13, -0.16, 0.06, -0.02, -0.19, -0.48, 0.18, 0.12, 1],
+    [0.18, 0.09, -0.04, 0.52, 0.18, -0.12, 0.4, 0.28, 0.13, 1],
+    [0.24, -0.13, -0.15, 0.06, -0.01, -0.19, -0.48, 0.18, 0.12, 1],
+    [0.29, 0.09, 0.14, 0.52, 0.07, -0.12, 0.4, 0.28, 0.13, 1],
+    [0.35, -0.13, -0.17, 0.06, -0.03, -0.19, -0.48, 0.18, 0.12, 1],
+    [0.4, 0.09, 0, 0.52, 0.16, -0.12, 0.4, 0.28, 0.13, 1],
+    [0.48, -0.16, -0.16, -0.02, -0.02, -0.19, -0.73, 0.14, 0.14, 0.6],
+    [0.56, 0.09, 0.06, 0.52, 0.12, -0.12, 0.6, 0.4, 0.2, 1],
+    [0.72, 0.09, 0.02, 0.52, 0.14, -0.12, 0.5, 0.34, 0.18, 1],
+  ],
+  codo: [
+    [0, 0.13, 0.41, -0.5],
+    [0.07, -1.34, -0.69, -0.25],
+    [0.13, 0.13, 0.41, -0.5],
+    [0.18, -1.34, -0.69, -0.25],
+    [0.24, 0.13, 0.41, -0.5],
+    [0.29, -1.34, -0.69, -0.25],
+    [0.35, 0.13, 0.41, -0.5],
+    [0.4, -1.34, -0.69, -0.25],
+    [0.48, 0.13, 0.41, -0.5],
+    [0.56, -1.34, -0.69, -0.25],
+    [0.72, -1.34, -0.69, -0.25],
   ],
   filo: TUMBADO, activo: [0.03, 0.6], toques: [0.13, 0.24, 0.35, 0.48], impacto: 0.07, encadena: 0.62, fin: 0.8,
   dano: 6, empuje: 1.5, derriba: false, pausa: 0.035, temblor: 0.03,
@@ -271,7 +436,7 @@ export const ATAQUES_ENEMIGO: readonly Tajo[] = [
 function alargar(tajo: Tajo, antes: number, despues: number, cambios: Partial<Tajo>): Tajo {
   const corta = tajo.activo[0];
   const t = (v: number) => (v < corta ? v * antes : corta * antes + (v - corta) * despues);
-  return { ...tajo, claves: tajo.claves.map(([cuando, ...resto]) => [t(cuando), ...resto]), activo: [t(tajo.activo[0]), t(tajo.activo[1])], impacto: t(tajo.impacto), encadena: 9, fin: t(tajo.fin), nombre: 'patrón', ...cambios };
+  return { ...tajo, claves: tajo.claves.map(([cuando, ...resto]) => [t(cuando), ...resto]), cuerpo: tajo.cuerpo?.map(([cuando, ...resto]) => [t(cuando), ...resto]), codo: tajo.codo?.map(([cuando, ...resto]) => [t(cuando), ...resto]), activo: [t(tajo.activo[0]), t(tajo.activo[1])], impacto: t(tajo.impacto), encadena: 9, fin: t(tajo.fin), nombre: 'patrón', ...cambios };
 }
 
 /** Los del Patrón: lentos, largos y muy fuertes. */

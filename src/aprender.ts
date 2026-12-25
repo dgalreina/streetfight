@@ -2,7 +2,7 @@
 
 /** Los golpes que pueden aprenderse, por su nombre en tajos.ts, y cómo se le cuentan a quien inventa las frases. */
 export const GOLPES = {
-  mandoble: 'el combo de siempre: dos tajos y uno fuerte de arriba abajo',
+  molinete: 'el combo de siempre: dos tajos, un pincho, una patada y el giro agarrado a la espada clavada',
   lanzar: 'el tajo de abajo arriba que los lanza por los aires',
   estocada: 'la estocada a la carrera, con la espada por delante',
   giratorio: 'el tajo dando una vuelta entera al salir de la voltereta',
@@ -16,9 +16,9 @@ export type Aprendido = keyof typeof GOLPES;
 const MEMORIA = 15;
 const SOSPECHA = 2;
 const APRENDE = 4;
-/** El mandoble sale solo con darle al botón: tienen que ser cinco combos y nada más. */
-const COMBO = ['derecha', 'revés', 'mandoble'];
-const COMBOS = 5;
+/** El molinete sale solo con darle al botón: tienen que ser tres combos y nada más. */
+const COMBO = ['derecha', 'revés', 'pincho', 'empujón', 'molinete'];
+const COMBOS = 3;
 /** Movimientos seguidos sin usarlo para que se les olvide. */
 const OLVIDA = 5;
 
@@ -39,9 +39,9 @@ export class Costumbres {
     const veces = (n: Aprendido) => this.ultimos.filter((u) => u === n).length;
     const [mas] = [...new Set(this.ultimos.filter(seAprende))].sort((a, b) => veces(b) - veces(a));
     const soloCombo = this.ultimos.every((u) => COMBO.includes(u));
-    const vale = mas && mas !== this.sabido && veces(mas) >= SOSPECHA && (mas !== 'mandoble' || soloCombo);
+    const vale = mas && mas !== this.sabido && veces(mas) >= SOSPECHA && (mas !== 'molinete' || soloCombo);
     this.sospecha = vale ? mas : undefined;
-    this.claro = vale === true && veces(mas) >= (mas === 'mandoble' ? COMBOS : APRENDE);
+    this.claro = vale === true && veces(mas) >= (mas === 'molinete' ? COMBOS : APRENDE);
   }
 
   aprender() {

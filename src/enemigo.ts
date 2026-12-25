@@ -452,18 +452,20 @@ export class Enemigo implements Luchador, Hablante {
     return this.tiempo >= this.elegido.activo[0] - JUSTO * this.prisa && this.tiempo <= this.elegido.activo[1];
   }
 
-  golpear({ direccion, corte, empuje, dano, derriba, vertical, lanza, sorpresa }: Golpe): 'parado' | 'abierto' | undefined {
+  golpear({ direccion, corte, empuje, dano, derriba, aparta, vertical, lanza, sorpresa }: Golpe): 'parado' | 'abierto' | undefined {
+    const fuerte = derriba || aparta === true;
     this.local.copy(direccion).applyQuaternion(this.corteInverso.copy(this.grupo.quaternion).invert());
     if (this.cubierto && !sorpresa && this.local.z < TAPA) {
-      this.temblor = derriba ? 0.6 : 0.25;
-      this.muneco.encajar(0, this.local.z, 0, derriba ? 0.6 : 0.2);
-      this.velocidad.copy(direccion).multiplyScalar(derriba ? 3.5 : 1.6);
-      if (derriba && this.quiebro <= 0) {
+      this.temblor = fuerte ? 0.6 : 0.25;
+      this.muneco.encajar(0, this.local.z, 0, fuerte ? 0.6 : 0.2);
+      this.velocidad.copy(direccion).multiplyScalar(fuerte ? 3.5 : 1.6);
+      if (fuerte && this.quiebro <= 0) {
         this.abierto = ABIERTO;
         this.aturdido = ATURDIDO;
       } else this.espera = Math.min(this.espera, 0.35); // Tras parar, contesta pronto.
-      return derriba && this.quiebro <= 0 ? 'abierto' : 'parado';
+      return fuerte && this.quiebro <= 0 ? 'abierto' : 'parado';
     }
+    if (aparta) this.abierto = ABIERTO; // Aunque lo pille contraatacando.
     this.orden = undefined;
     // Con la espada ya brillando no se detiene por un golpe flojo: hay que esquivar o darle fuerte.
     if (this.estado === 'ataca' && !this.porrazo && !derriba && this.tiempo >= this.elegido.activo[0] - AVISO && this.vida > dano) {

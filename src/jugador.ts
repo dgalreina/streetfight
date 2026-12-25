@@ -4,7 +4,7 @@ import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './
 import type { Golpe, Luchador } from './combate';
 import { leerAgachar, leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
-import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, PATADAS, RAFAGA, REMATA, REMATE, TAJOS, type Tajo } from './tajos';
+import { AEREOS, ESTOCADA, GIRATORIO, LANZAR, MANDOBLE, PATADAS, RAFAGA, REMATA, REMATE, TAJOS, type Tajo } from './tajos';
 
 /** Andando: en guardia, y paseando sin peligro. */
 const ANDAR = 2;
@@ -65,7 +65,7 @@ function siguiente(tajo?: Tajo): Tajo {
     const i = tajo ? serie.indexOf(tajo) : -1;
     if (i >= 0) return serie[i + 1] ?? TAJOS[0];
   }
-  return tajo === RAFAGA ? TAJOS[2] : TAJOS[0];
+  return tajo === RAFAGA ? MANDOBLE : TAJOS[0];
 }
 
 /** ...y cuál si antes se deja una pausa. */
@@ -171,7 +171,7 @@ export class Jugador implements Luchador {
   }
 
   hoja(base: THREE.Vector3, punta: THREE.Vector3) {
-    if (this.actual?.pierna) this.muneco.pie(base, punta);
+    if (this.actual?.pierna || this.actual?.pivote) this.muneco.pie(base, punta, this.actual);
     else this.muneco.hoja(base, punta);
   }
 
@@ -272,7 +272,7 @@ export class Jugador implements Luchador {
   /** Destello y vibración al recibir; con el tiempo real, también durante la pausa. */
   vibrar(dt: number) {
     this.temblor = Math.max(0, this.temblor - dt / 0.16);
-    this.muneco.grupo.position.x = this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0;
+    this.muneco.grupo.position.x = this.muneco.apartado + (this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0);
     this.brillo = Math.max(0, this.brillo - dt / 0.3);
     this.muneco.destellar(this.temblor ** 2, 0, this.brillo);
   }

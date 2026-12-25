@@ -19,6 +19,7 @@ export interface Golpe {
   empuje: number;
   dano: number;
   derriba: boolean;
+  aparta?: boolean;
   vertical?: number;
   lanza?: boolean;
   /** No lo ha visto venir: ni el escudo le vale. */
@@ -159,7 +160,7 @@ class Filo {
   private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE, talla: number) {
     const abajo = new THREE.Vector3(x, y + cuerpo.bajo * talla, z);
     const arriba = new THREE.Vector3(x, y + cuerpo.alto * talla, z);
-    const radio = cuerpo.radio * talla + (this.dueno.tajo?.pierna ? PIE : 0);
+    const radio = cuerpo.radio * talla + (this.dueno.tajo?.pierna || this.dueno.tajo?.pivote ? PIE : 0);
     const [p, q, punto] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     for (let i = 1; i <= TROZOS; i++) {
       p.lerpVectors(this.basePrevia, this.base, i / TROZOS);
@@ -388,7 +389,7 @@ export class Combate {
     const enemigo = dueno === this.jugador ? (rival as Enemigo) : undefined;
     const sorpresa = enemigo?.desprevenido ?? false;
     const dano = Math.round(tajo.dano * (dueno.fuerza ?? 1) * (sorpresa ? SORPRESA.dano : 1));
-    const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano, derriba: tajo.derriba, vertical: tajo.vertical, lanza: tajo.lanza, sorpresa });
+    const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano, derriba: tajo.derriba, aparta: tajo.aparta, vertical: tajo.vertical, lanza: tajo.lanza, sorpresa });
     if (enemigo) this.alTocar?.(enemigo);
     if (respuesta) {
       this.efectos.impacto(punto, direccion.negate(), respuesta === 'abierto');
