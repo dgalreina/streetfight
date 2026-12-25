@@ -42,6 +42,8 @@ interface Dicho {
   frase: Frase;
   /** Segundos hasta decirla; en negativo, los que lleva esperando su turno. */
   espera: number;
+  /** Cuál de las frases, si no da igual. */
+  cual?: number;
 }
 
 export class Voces {
@@ -70,9 +72,9 @@ export class Voces {
   }
 
   /** Dice una de las frases de ese tipo. Las órdenes (`corta`) callan a los demás. */
-  decir(quien: Hablante, frase: Frase, espera = 0, corta = false) {
+  decir(quien: Hablante, frase: Frase, espera = 0, corta = false, cual?: number) {
     if (corta) this.callar();
-    this.cola.push({ quien, frase, espera });
+    this.cola.push({ quien, frase, espera, cual });
   }
 
   callar() {
@@ -109,7 +111,7 @@ export class Voces {
     if (toca >= 0) this.empezar(this.cola.splice(toca, 1)[0], oido);
   }
 
-  private empezar({ quien, frase }: Dicho, oido: THREE.Camera) {
+  private empezar({ quien, frase, cual: pedida }: Dicho, oido: THREE.Camera) {
     const suena: NonNullable<Voces['suena']> = (this.suena = { quien });
     quien.habla = this.queda = CALLADA;
     const sitios = this.indice[quien.voz]?.[frase];
@@ -118,6 +120,7 @@ export class Voces {
     // Que no repita la misma que la última vez.
     let cual = Math.floor(Math.random() * sitios.length);
     if (cual === this.ultima.get(frase)) cual = (cual + 1) % sitios.length;
+    if (pedida !== undefined && sitios[pedida]) cual = pedida;
     this.ultima.set(frase, cual);
     const { contexto, tope } = salida;
     void contexto

@@ -51,6 +51,7 @@ combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 
 const DESCANSO = 20;
 cuadrilla.alEmpezar = (oleada) => marcador.oleada(oleada);
 cuadrilla.alVencer = () => jugador.curar(DESCANSO);
+cuadrilla.mando.rival = jugador;
 cuadrilla.reiniciar(jugador.grupo.position);
 const magia = new EfectoMagia(escena, jugador.cuerpo);
 jugador.alSalir = () => {
@@ -60,12 +61,14 @@ jugador.alSalir = () => {
 jugador.alLlegar = () => {
   magia.llegar();
   cuadrilla.mando.desconcertar();
+  cuadrilla.mando.anotar('teletransporte');
   sonido.magiaLlega();
 };
 const fuego = new Fuego(escena, bloques, enemigos);
 jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
   fuego.lanzar(sitio, rumbo, carga, blanco);
   sonido.fuegoSale(carga);
+  cuadrilla.mando.anotar('fuego');
 };
 jugador.alCargar = (lleno) => {
   sonido.fuegoCarga(lleno);

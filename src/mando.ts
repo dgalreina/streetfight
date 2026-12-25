@@ -2,6 +2,7 @@
 import type { Vector3 } from 'three/webgpu';
 import { alturaCalle, seVen, tocaPared } from './calle';
 import { alturaSuelo, dentroDeBloque, distanciaLibre, type Bloque } from './colisiones';
+import { Consejero, type Consejo, type Hecho, type Parte } from './consejo';
 import type { Enemigo } from './enemigo';
 import { VOCES, type Voces } from './voces';
 
@@ -39,7 +40,12 @@ const AGACHADO = 0.9;
 const DESORDEN = 5;
 /** Lo que corren para apartarse del fuego, y cada cuánto se avisa. */
 const APARTARSE = { dura: 1.1, metros: 3, cada: 7 };
+/** Cuánto antes de tener que dar la orden se le pregunta a Haiku, y cuántas se le recuerdan. */
+const ANTELACION = 2.5;
+const RECUERDA = 6;
 const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3 };
+
+type Planes = Partial<Record<Tactica, (cebo?: number) => void>>;
 
 const alAzar = <T>(cosas: readonly T[]) => cosas[Math.floor(Math.random() * cosas.length)];
 
@@ -56,6 +62,16 @@ export class Mando {
   private desconcierto = 0;
   private dicho = false;
   private celebrado = false;
+  private readonly consejero = new Consejero();
+  /** El jugador, para contarle a Haiku cómo pelea y cómo va. */
+  rival?: { readonly vida: number; readonly vidaMaxima: number; readonly estado: string };
+  private oleada = 1;
+  private hechos: Parte['hechos'] = {};
+  private pasadas: Parte['pasadas'] = [];
+  /** La última orden y la vida que tenía cada bando al darla. */
+  private balance?: { tactica: Tactica; rival: number; nuestra: number };
+  private esquivaba = false;
+  private subido = false;
   /** Lo que se ha acercado el muro de escudos. */
   private muro = 0;
 
@@ -72,6 +88,9 @@ export class Mando {
   /** Empieza una oleada: elige quién manda y reparte las voces. */
   empezar(oleada: number) {
     this.voces.callar();
+    this.consejero.olvidar();
+    this.balance = undefined;
+    this.oleada = oleada;
     this.enemigos.forEach((e, i) => {
       e.voz = (i + oleada - 1) % VOCES;
       e.orden = undefined;
@@ -94,6 +113,7 @@ export class Mando {
   actualizar(jugador: Vector3, pelea: boolean, dt: number): Enemigo[] | undefined {
     this.sinAvisar -= dt;
     this.desconcierto -= dt;
+    this.fijarse(jugador);
     const { vivos } = this;
     if (!pelea) {
       if (!this.celebrado && vivos.length) this.voces.decir(alAzar(vivos), 'victoria', 0.9, true);
@@ -123,6 +143,7 @@ export class Mando {
     }
     if (this.tactica) return this.seguir(this.tactica, jugador, dt);
     this.falta -= dt;
+    if (this.falta <= ANTELACION && vivos.length > 1 && this.consejero.libre) this.consultar(jugador);
     if (this.falta <= 0 && vivos.length > 1) this.ordenar(jugador);
   }
 
@@ -152,6 +173,60 @@ export class Mando {
     this.voces.decir(alAzar(vivos), 'magia', 0.25);
   }
 
+  /** Apunta lo que hace el jugador. */
+  anotar(hecho: Hecho) {
+    this.hechos[hecho] = (this.hechos[hecho] ?? 0) + 1;
+  }
+
+  private fijarse(jugador: Vector3) {
+    const esquiva = this.rival?.estado === 'esquiva';
+    if (esquiva && !this.esquivaba) this.anotar('esquiva');
+    this.esquivaba = esquiva;
+    // Con el pie en algo alto, no en mitad de un salto.
+    const subido = jugador.y > 0.9 && jugador.y - alturaSuelo(this.bloques, jugador) < 0.05;
+    if (subido && !this.subido) this.anotar('sube');
+    this.subido = subido;
+  }
+
+  private get nuestra() {
+    return this.enemigos.reduce((suma, e) => suma + (e.vidaMaxima ? (100 * e.vida) / e.vidaMaxima : 0), 0);
+  }
+
+  private get suya() {
+    return this.rival ? (100 * this.rival.vida) / this.rival.vidaMaxima : 100;
+  }
+
+  /** Cierra las cuentas de la última orden. */
+  private saldar() {
+    const { balance } = this;
+    if (!balance) return;
+    this.pasadas.push({ tactica: balance.tactica, hizo: Math.max(0, balance.rival - this.suya), costo: Math.max(0, balance.nuestra - this.nuestra) });
+    this.pasadas = this.pasadas.slice(-RECUERDA);
+    this.balance = undefined;
+  }
+
+  /** Le pregunta a Haiku qué mandar, con tiempo para que conteste antes de que haga falta. */
+  private consultar(jugador: Vector3) {
+    const planes = this.planear(jugador);
+    const { cabecilla } = this;
+    if (!planes || !cabecilla) return;
+    this.saldar();
+    this.consejero.pedir({
+      oleada: this.oleada,
+      enemigos: [cabecilla, ...this.vivos.filter((e) => e !== cabecilla)].map((e) => ({
+        id: this.enemigos.indexOf(e),
+        clase: e.clase,
+        vida: (100 * e.vida) / e.vidaMaxima,
+        lejos: e.grupo.position.distanceTo(jugador),
+      })),
+      vida: this.suya,
+      posibles: Object.keys(planes) as Tactica[],
+      hechos: this.hechos,
+      pasadas: this.pasadas,
+    });
+    this.hechos = {};
+  }
+
   private soltar() {
     this.tactica = undefined;
     for (const e of this.enemigos) e.orden = undefined;
@@ -174,22 +249,37 @@ export class Mando {
   }
 
   private ordenar(jugador: Vector3) {
-    const { vivos, cabecilla } = this;
-    this.falta = DESCANSO[0] + Math.random() * DESCANSO[1];
-    if (!cabecilla) return;
-    // Hasta que no están cerca no hay plan que valga.
-    if (vivos.some((e) => !seVen(e.grupo.position, jugador)) || cabecilla.grupo.position.distanceTo(jugador) > ALCANCE) {
+    const consejo = this.consejero.recoger();
+    if (consejo === 'espera') return;
+    const planes = this.planear(jugador);
+    if (!planes) {
       this.falta = 1;
       return;
     }
+    this.falta = DESCANSO[0] + Math.random() * DESCANSO[1];
+    if (consejo && planes[consejo.tactica]) {
+      this.falta = DESCANSO[0] + (consejo.prisa ? 0 : DESCANSO[1]);
+      return this.mandar(consejo.tactica, planes, consejo);
+    }
+    // Sin Haiku, al azar, sin repetir.
+    const posibles = Object.keys(planes) as Tactica[];
+    const nuevas = posibles.filter((t) => t !== this.anterior);
+    this.mandar(alAzar(nuevas.length ? nuevas : posibles), planes);
+  }
+
+  /** Lo que se puede hacer ahora mismo; nada, si aún no están cerca. */
+  private planear(jugador: Vector3): Planes | undefined {
+    const { vivos, cabecilla } = this;
+    if (!cabecilla || vivos.some((e) => !seVen(e.grupo.position, jugador)) || cabecilla.grupo.position.distanceTo(jugador) > ALCANCE) return;
     const demas = vivos.filter((e) => e !== cabecilla);
-    const planes: Partial<Record<Tactica, () => void>> = { rodear: () => demas.forEach((e) => (e.orden = { sitio: e.grupo.position })) };
+    const planes: Planes = { rodear: () => demas.forEach((e) => (e.orden = { sitio: e.grupo.position })) };
 
     const huecos = this.escondites(jugador);
     if (huecos.length) {
-      planes.emboscada = () => {
+      planes.emboscada = (elegido) => {
         // Uno se queda peleando; si son más de dos, no es el cabecilla. Se esconden primero los más heridos.
-        const cebo = demas.length > 1 ? (demas.find((e) => e.clase === 'escudo' || e.clase === 'soldado') ?? demas[0]) : cabecilla;
+        const pedido = vivos.find((e) => this.enemigos.indexOf(e) === elegido);
+        const cebo = pedido ? pedido : demas.length > 1 ? (demas.find((e) => e.clase === 'escudo' || e.clase === 'soldado') ?? demas[0]) : cabecilla;
         const heridos = vivos.filter((e) => e !== cebo).sort((a, b) => a.vida / a.vidaMaxima - b.vida / b.vidaMaxima);
         for (const e of heridos) {
           const sitio = huecos.shift();
@@ -208,19 +298,18 @@ export class Mando {
         for (const e of vivos) if (e.clase !== 'tirador') e.orden = { sitio: e.grupo.position };
       };
     }
-
-    const posibles = Object.keys(planes) as Tactica[];
-    const nuevas = posibles.filter((t) => t !== this.anterior);
-    this.mandar(alAzar(nuevas.length ? nuevas : posibles), planes);
+    return planes;
   }
 
-  private mandar(tactica: Tactica, planes: Partial<Record<Tactica, () => void>>) {
+  private mandar(tactica: Tactica, planes: Planes, consejo?: Consejo) {
     this.soltar();
-    planes[tactica]!();
+    this.saldar();
+    planes[tactica]!(consejo?.cebo);
+    this.balance = { tactica, rival: this.suya, nuestra: this.nuestra };
     this.tactica = this.anterior = tactica;
     this.reloj = 0;
     for (const e of this.enemigos) e.avisado = false;
-    this.voces.decir(this.cabecilla!, tactica, 0, true);
+    this.voces.decir(this.cabecilla!, tactica, 0, true, consejo?.frase);
     const mandados = this.vivos.filter((e) => e.orden && e !== this.cabecilla);
     if (mandados.length) this.voces.decir(alAzar(mandados), 'voy', 0.3);
   }
