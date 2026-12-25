@@ -38,8 +38,8 @@ export async function handler({ requestContext, headers, body = '', isBase64Enco
     }
     const texto = isBase64Encoded ? Buffer.from(body, 'base64').toString() : body;
     if (texto.length > LETRAS_MAXIMAS) throw new PeticionMala('Demasiado largo');
-    const { consejo } = await decidir(JSON.parse(texto), await leerClave());
-    return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(consejo) };
+    const { consejo, gasto } = await decidir(JSON.parse(texto), await leerClave());
+    return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...consejo, tokens: { entra: gasto.input_tokens, sale: gasto.output_tokens } }) };
   } catch (error) {
     const statusCode = codigo(error);
     if (statusCode !== 400) console.error(error instanceof Error ? `${error.name}: ${error.message.slice(0, 300)}` : 'Fallo');

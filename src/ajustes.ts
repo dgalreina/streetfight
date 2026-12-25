@@ -1,0 +1,82 @@
+/** Botón pequeño de ajustes y su ventana, con lo que se va gastando. Mientras está abierta, el juego se para. */
+import { ahora, euros, grabacion, total } from './gasto';
+import { VOCES } from './voces';
+
+const numero = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
+
+function dinero(e: number) {
+  if (e === 0) return '0 €';
+  if (e >= 1) return `${e.toFixed(2).replace('.', ',')} €`;
+  const centimos = e * 100;
+  return centimos < 0.01 ? 'menos de 0,01 cént.' : `${centimos.toFixed(centimos < 1 ? 2 : 1).replace('.', ',')} cént.`;
+}
+
+const fila = (que: string, a: string, b: string) => `<tr><th>${que}</th><td>${a}</td><td>${b}</td></tr>`;
+
+export class Ajustes {
+  private readonly boton = document.createElement('button');
+  private readonly fondo = document.createElement('div');
+  private reloj = 0;
+
+  constructor() {
+    this.boton.className = 'engranaje';
+    this.boton.type = 'button';
+    this.boton.tabIndex = -1; // Que el espacio, al saltar, no lo pulse.
+    this.boton.setAttribute('aria-label', 'Ajustes');
+    this.boton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
+    this.fondo.className = 'ajustes';
+    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Gasto</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><section></section></div>';
+    document.body.append(this.boton, this.fondo);
+    // Se usa el puntero y no el clic, que en el móvil está anulado para que no se amplíe la página.
+    this.boton.addEventListener('pointerup', () => this.abrir());
+    this.fondo.addEventListener('pointerup', ({ target }) => {
+      if (target === this.fondo || (target as Element).closest('button')) this.cerrar();
+    });
+    // Con la ventana abierta las teclas no llegan al juego.
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.abierto) return;
+        e.stopImmediatePropagation();
+        if (e.code === 'Escape') this.cerrar();
+      },
+      { capture: true },
+    );
+  }
+
+  get abierto() {
+    return this.fondo.classList.contains('visible');
+  }
+
+  private abrir() {
+    this.pintar();
+    this.fondo.classList.add('visible');
+    // Puede llegar alguna respuesta que estuviera en camino.
+    this.reloj = window.setInterval(() => this.pintar(), 1000);
+  }
+
+  private cerrar() {
+    this.fondo.classList.remove('visible');
+    clearInterval(this.reloj);
+  }
+
+  private pintar() {
+    const voz = grabacion(VOCES);
+    this.fondo.querySelector('section')!.innerHTML = `
+      <table>
+        <thead><tr><th></th><td>Ahora</td><td>En total</td></tr></thead>
+        <tbody>
+          <tr class="titulo"><th colspan="3">Haiku, el cabecilla</th></tr>
+          ${fila('Órdenes', numero(ahora.ordenes), numero(total.ordenes))}
+          ${fila('Tokens enviados', numero(ahora.entra), numero(total.entra))}
+          ${fila('Tokens recibidos', numero(ahora.sale), numero(total.sale))}
+          ${fila('Dinero', dinero(euros(ahora)), dinero(euros(total)))}
+          <tr class="titulo"><th colspan="3">Voces</th></tr>
+          ${fila('Frases oídas', numero(ahora.frases), numero(total.frases))}
+          ${fila('Dinero', dinero(0), dinero(0))}
+        </tbody>
+      </table>
+      <p>Las voces ya están grabadas: oírlas no gasta. Grabarlas fueron ${numero(voz.letras)} letras, una sola vez: ${dinero(voz.euros)} como mucho.</p>
+      <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado.</p>`;
+  }
+}

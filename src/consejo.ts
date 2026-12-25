@@ -1,4 +1,5 @@
 /** Haiku hace de cabecilla: se le cuenta la pelea y decide la táctica. En desarrollo lo atiende servidor/local.ts; en la web, servidor/lambda.ts. */
+import { apuntar } from './gasto';
 import type { Tactica } from './mando';
 import type { Clase } from './tipos';
 
@@ -65,7 +66,9 @@ export class Consejero {
         // Sin clave o sin más peticiones: no se insiste.
         if (respuesta.status === 503) this.activo = false;
         if (!respuesta.ok) throw new Error(String(respuesta.status));
-        pedido.consejo = (await respuesta.json()) as Consejo;
+        const { tokens, ...consejo } = (await respuesta.json()) as Consejo & { tokens?: { entra: number; sale: number } };
+        pedido.consejo = consejo;
+        apuntar({ ordenes: 1, ...tokens });
         this.fallos = 0;
       })
       .catch(() => {

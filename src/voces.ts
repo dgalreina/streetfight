@@ -1,5 +1,6 @@
 /** Lo que se dicen los enemigos, de viva voz. Las frases están ya grabadas en public/voces (ver voces/grabar.mjs). */
 import type * as THREE from 'three/webgpu';
+import { apuntar } from './gasto';
 import { altavoz } from './sonido';
 
 export type Frase = 'empieza' | 'rodear' | 'emboscada' | 'altura' | 'muro' | 'ahora' | 'fuego' | 'voy' | 'listo' | 'caido' | 'relevo' | 'solo' | 'magia' | 'victoria';
@@ -135,6 +136,7 @@ export class Voces {
         this.situar(oido);
         const { de, dura } = recortar(audio);
         suena.fuente.start(0, de, dura);
+        apuntar({ frases: 1 });
         quien.habla = this.queda = dura;
       })
       .catch(() => {});

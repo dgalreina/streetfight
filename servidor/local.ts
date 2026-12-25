@@ -38,7 +38,7 @@ export function mandoLocal(clave: string): Plugin {
           gastado += (gasto.input_tokens * PRECIO.entra + gasto.output_tokens * PRECIO.sale) / 1e6;
           logger.info(`Haiku ${Math.round(performance.now() - empieza)} ms: ${consejo.tactica} - ${motivo} (van ${gastado.toFixed(4)} $)`);
           respuesta.setHeader('Content-Type', 'application/json');
-          respuesta.end(JSON.stringify(consejo));
+          respuesta.end(JSON.stringify({ ...consejo, tokens: { entra: gasto.input_tokens, sale: gasto.output_tokens } }));
         } catch (error) {
           if (corte.signal.aborted) return;
           logger.error(`Haiku: ${error instanceof Error ? error.message : error}`);

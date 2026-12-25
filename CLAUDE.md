@@ -23,6 +23,7 @@ desarrollo lo sirve servidor/local.ts, con la clave de .env y el gasto en la con
 `StreetfightStack`, en eu-west-1, montada en infra/; lee la clave de trainer en SSM; su dirección está en .env.production).
 Tras cambiar servidor/mando.ts o voces/frases.json hay que volver a desplegar, con permiso: cd infra && npm ci && npx cdk deploy
 En la web no hay tope de gasto: el usuario prefirió no ponerlo por ahora (25-12-2026). Si Haiku falla o tarda, mando.ts decide al azar.
+ajustes.ts, el botón pequeño que para el juego y enseña lo gastado; gasto.ts lleva la cuenta en cada aparato y tiene los precios.
 marcador.ts lleva la vida del jugador y el final; cuadrilla.ts, las oleadas y su dificultad, y los
 turnos para atacar; tipos.ts, los tipos de enemigo (soldado, escudo, rápido y tirador) y en qué oleada sale cada uno;
 disparos.ts, lo que lanza el tirador, que se devuelve de un tajo; estilo.ts, la nota de D a S; fijar.ts, el enemigo fijado (tocándolo, o el

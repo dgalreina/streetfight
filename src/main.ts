@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
 import { Combate } from './combate';
 import { Disparos } from './disparos';
@@ -91,9 +92,11 @@ if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, rende
 
 /** A qué velocidad van los enemigos tras una esquiva perfecta. */
 const LENTITUD = 0.22;
+const ajustes = new Ajustes();
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   reloj.update();
+  if (ajustes.abierto) return void renderer.render(escena, camara.camara);
   // Tope para que una pausa larga (pestaña oculta) no provoque un salto.
   const dt = Math.min(reloj.getDelta(), 0.1);
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
