@@ -53,6 +53,12 @@ export interface Tajo {
   busca?: number;
   avanza?: number;
   solo?: number;
+  /** Pasos después del primero: desde cuándo, hasta cuándo y cuánto si no hay nadie. Si lo hay, va lo que haga falta para no perderlo. */
+  pasos?: readonly (readonly [number, number, number])[];
+  /** Si da varios golpes, lo vistoso que es el último y desde cuándo. */
+  cierre?: { readonly desde: number; readonly gala: number; readonly pausa: number; readonly temblor: number };
+  /** La estela sale solo de la punta. */
+  fina?: boolean;
   claves: readonly Clave[];
   /** Giro de la hoja sobre sí misma, para que corte con el filo. */
   filo: number;
@@ -79,6 +85,12 @@ export interface Tajo {
   /** Pausa al impactar, en segundos, y temblor de cámara, en metros. */
   pausa: number;
   temblor: number;
+}
+
+/** Cómo de vistoso es, en este momento del golpe. */
+export function lucimiento(tajo: Tajo, tiempo: number) {
+  const { cierre } = tajo;
+  return cierre && tiempo >= cierre.desde ? cierre : { gala: tajo.gala ?? 0, pausa: tajo.pausa, temblor: tajo.temblor };
 }
 
 const TUMBADO = Math.PI / 2;
@@ -486,33 +498,53 @@ export const LLEGADA: Tajo = {
 export const RAFAGA: Tajo = {
   nombre: 'ráfaga',
   // Recoge junto al pecho, con el codo alto y atrás, y la hoja sale recta: así el puño no se da la vuelta entre una y otra.
+  // Al pecho, a la cara, a la tripa y al pecho, con un pisotón cada una; luego se encoge y se tira a fondo.
   claves: [
-    [0, -0.13, -0.16, 0.06, -0.02, -0.19, -0.48, 0.15, 0.1, 0.4],
-    [0.07, 0.09, 0.06, 0.52, 0.12, -0.12, 0.4, 0.28, 0.13, 1],
-    [0.13, -0.13, -0.16, 0.06, -0.02, -0.19, -0.48, 0.18, 0.12, 1],
-    [0.18, 0.09, -0.04, 0.52, 0.18, -0.12, 0.4, 0.28, 0.13, 1],
-    [0.24, -0.13, -0.15, 0.06, -0.01, -0.19, -0.48, 0.18, 0.12, 1],
-    [0.29, 0.09, 0.14, 0.52, 0.07, -0.12, 0.4, 0.28, 0.13, 1],
-    [0.35, -0.13, -0.17, 0.06, -0.03, -0.19, -0.48, 0.18, 0.12, 1],
-    [0.4, 0.09, 0, 0.52, 0.16, -0.12, 0.4, 0.28, 0.13, 1],
-    [0.48, -0.16, -0.16, -0.02, -0.02, -0.19, -0.73, 0.14, 0.14, 0.6],
-    [0.56, 0.09, 0.06, 0.52, 0.12, -0.12, 0.6, 0.4, 0.2, 1],
-    [0.72, 0.09, 0.02, 0.52, 0.14, -0.12, 0.5, 0.34, 0.18, 1],
+    [0, -0.14, -0.14, 0.04, -0.02, -0.19, -0.7, 0.08, 0.1, 0.45],
+    [0.12, 0.09, 0.05, 0.54, 0.1, -0.1, 0.55, 0.3, 0.15, 1],
+    [0.18, -0.14, -0.1, 0.05, -0.02, -0.19, -0.62, 0.1, 0.08, 0.5],
+    [0.23, 0.09, 0.19, 0.53, -0.06, -0.1, 0.58, 0.18, 0.1, 1],
+    [0.29, -0.14, -0.18, 0.05, 0.04, -0.19, -0.62, 0.2, 0.18, 0.5],
+    [0.34, 0.09, -0.12, 0.54, 0.16, -0.1, 0.58, 0.4, 0.24, 1],
+    [0.4, -0.14, -0.14, 0.05, -0.02, -0.19, -0.62, 0.14, 0.12, 0.5],
+    [0.45, 0.09, 0.06, 0.55, 0.08, -0.1, 0.62, 0.32, 0.17, 1],
+    [0.52, -0.16, -0.16, 0, 0, -0.1, -0.95, 0.06, 0.2, 0.2],
+    [0.57, -0.18, -0.2, -0.04, 0, -0.04, -1.12, 0.04, 0.25, -0.1],
+    [0.63, 0.03, -0.02, 0.56, 0, 0.02, 0.5, 0.42, 0.3, 1],
+    [0.68, 0.1, 0.02, 0.61, -0.02, 0.04, 0.92, 0.54, 0.34, 1],
+    [0.95, 0.09, 0, 0.59, 0.02, 0.06, 0.84, 0.48, 0.31, 1],
+  ],
+  // La izquierda hace de contrapeso: delante al recoger, atrás al clavar.
+  cuerpo: [
+    [0, 0.16, 0, 0.36, 0.1, 0.05],
+    [0.12, 0.36, 0, -0.16, -0.06, 0],
+    [0.18, 0.22, 0.02, 0.24, 0.08, 0.05],
+    [0.23, 0.38, 0.05, -0.16, -0.12, -0.05],
+    [0.29, 0.22, 0, 0.24, 0.14, 0.05],
+    [0.34, 0.36, -0.06, -0.16, 0.08, -0.05],
+    [0.4, 0.22, 0.02, 0.24, 0.1, 0.05],
+    [0.45, 0.38, 0, -0.18, -0.06, 0],
+    [0.57, 0, 0.06, 0.5, 0.16, 0.05],
+    [0.63, 0.3, -0.03, 0.05, 0, -0.05],
+    [0.69, 0.32, 0.08, -0.42, -0.12, -0.1],
+    [0.95, 0.32, 0.04, -0.42, -0.08, -0.06],
   ],
   codo: [
     [0, 0.13, 0.41, -0.5],
-    [0.07, -1.34, -0.69, -0.25],
-    [0.13, 0.13, 0.41, -0.5],
-    [0.18, -1.34, -0.69, -0.25],
-    [0.24, 0.13, 0.41, -0.5],
-    [0.29, -1.34, -0.69, -0.25],
-    [0.35, 0.13, 0.41, -0.5],
-    [0.4, -1.34, -0.69, -0.25],
-    [0.48, 0.13, 0.41, -0.5],
-    [0.56, -1.34, -0.69, -0.25],
-    [0.72, -1.34, -0.69, -0.25],
+    [0.12, -1.34, -0.69, -0.25],
+    [0.18, 0.13, 0.41, -0.5],
+    [0.23, -1.34, -0.69, -0.25],
+    [0.29, 0.13, 0.41, -0.5],
+    [0.34, -1.34, -0.69, -0.25],
+    [0.4, 0.13, 0.41, -0.5],
+    [0.45, -1.34, -0.69, -0.25],
+    [0.51, -0.6, -0.3, -0.7],
+    [0.57, -0.3, -0.2, -1],
+    [0.64, -0.5, -0.8, -0.2],
   ],
-  filo: TUMBADO, activo: [0.03, 0.6], toques: [0.13, 0.24, 0.35, 0.48], impacto: 0.07, encadena: 0.62, fin: 0.8,
+  pasos: [[0.18, 0.23, 0.12], [0.29, 0.34, 0.12], [0.4, 0.45, 0.12], [0.57, 0.65, 0.7]],
+  cierre: { desde: 0.55, gala: 0.7, pausa: 0.1, temblor: 0.06 }, fina: true,
+  filo: TUMBADO, activo: [0.07, 0.73], toques: [0.18, 0.29, 0.4, 0.57], impacto: 0.12, encadena: 0.74, fin: 0.96, distancia: 1.2,
   dano: 6, empuje: 1.5, derriba: false, pausa: 0.035, temblor: 0.03,
 };
 

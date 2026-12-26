@@ -180,7 +180,7 @@ export class Jugador implements Luchador {
   private desdeLanzar = Infinity;
   /** Tajos dados en este salto. */
   private aereos = 0;
-  private tiempo = 0;
+  tiempo = 0;
   private desdeAtaque = Infinity;
   private desdeTajo = Infinity;
   private rumboTajo = 0;
@@ -752,6 +752,17 @@ export class Jugador implements Luchador {
     if (!this.enSuelo) this.subida = altura === undefined ? Math.max(this.subida * 0.4, 0.6) : THREE.MathUtils.clamp(altura / tajo.impacto, -5, 6);
   }
 
+  /** A qué velocidad va en los pasos que da a mitad de un golpe: hasta quedar a su distancia, o lo que mida el paso si no hay nadie. */
+  private pisar(tajo: Tajo) {
+    const paso = tajo.pasos?.find(([desde, hasta]) => this.tiempo >= desde && this.tiempo < hasta);
+    if (!paso) return 0;
+    const [, hasta, solo] = paso;
+    if (!this.blanco?.golpeable) return solo / (hasta - paso[0]);
+    const { x, z } = this.blanco.grupo.position;
+    const falta = Math.hypot(x - this.grupo.position.x, z - this.grupo.position.z) - (tajo.distancia ?? DISTANCIA);
+    return THREE.MathUtils.clamp(falta / (hasta - this.tiempo), 0, PERSIGUE);
+  }
+
   private giroCamara = 0;
 
   actualizar(giroCamara: number, dt: number) {
@@ -784,7 +795,7 @@ export class Jugador implements Luchador {
     }
     // En el aire se puede corregir el rumbo, pero menos.
     if (tajo) {
-      const v = this.tiempo < tajo.impacto ? this.impulso : tajo === REMATE && this.tiempo > REMATA.suelta ? -APARTA : 0;
+      const v = this.tiempo < tajo.impacto ? this.impulso : tajo.pasos ? this.pisar(tajo) : tajo === REMATE && this.tiempo > REMATA.suelta ? -APARTA : 0;
       this.velocidad.set(Math.sin(this.rumboTajo) * v, 0, Math.cos(this.rumboTajo) * v);
     } else if (this.estado === 'esquiva') {
       const v = this.brinco ? -BRINCO.rapidez : ESQUIVA.rapidez * (1 - 0.55 * (this.reloj / ESQUIVA.dura) ** 2);

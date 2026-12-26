@@ -11,7 +11,7 @@ import { radioOnda } from './fuego';
 import type { Suceso } from './piques';
 import { vibrarMando } from './entrada';
 import * as sonido from './sonido';
-import { DISPARO, PICADO, REMATE, REMATE_DE_COMBO, REVIENTA, type Tajo } from './tajos';
+import { DISPARO, lucimiento, PICADO, REMATE, REMATE_DE_COMBO, REVIENTA, type Tajo } from './tajos';
 
 export interface Golpe {
   /** Hacia dónde sale empujado; horizontal y de largo 1. */
@@ -408,7 +408,7 @@ export class Combate {
     const mio = this.delJugador;
     mio.actualizar(dt, () => {
       const { tajo, movimientos } = this.jugador;
-      this.miEstela.lucir(tajo?.gala ?? 0, tajo?.pivote !== undefined || tajo === PICADO);
+      this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.pivote !== undefined || tajo?.fina || tajo === PICADO);
       if (tajo !== REMATE) sonido.tajo(tajo?.derriba ?? false);
       if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
       this.empezado = movimientos;
@@ -545,11 +545,13 @@ export class Combate {
     }
     const mortal = rival.vida === 0;
     const fuerte = tajo.derriba || mortal || sorpresa;
-    this.pausa = mortal || sorpresa ? 0.16 : tajo.pausa;
-    const gala = enemigo ? (tajo.gala ?? 0) : 0;
+    const luce = lucimiento(tajo, enemigo ? this.jugador.tiempo : 0);
+    this.pausa = mortal || sorpresa ? 0.16 : luce.pausa;
+    const gala = enemigo ? luce.gala : 0;
+    if (enemigo && tajo.cierre === luce) this.efectos.rasgar(0.4);
     this.efectos.impacto(punto, chispas, fuerte, gala);
     if (gala >= REMATE_DE_COMBO) this.rematarCombo(rival);
-    this.efectos.temblar(mortal ? 0.13 : tajo.temblor);
+    this.efectos.temblar(mortal ? 0.13 : luce.temblor);
     return fuerte;
   }
 }
