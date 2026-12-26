@@ -418,6 +418,13 @@ export class Muneco {
     }
   }
 
+  /** Pasa de golpe a la postura de ese tajo, sin enlazar con la que tuviera. */
+  saltarA(tajo: Tajo) {
+    this.tajoPrevio = tajo;
+    this.enlace = [];
+    this.pesoTajo = 1;
+  }
+
   animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0, desvio = 0, mano, guardia = 0, brinca = false, hechizo = 0, porte, sigilo = 0, pirueta = 0 }: Estado = QUIETO) {
     this.tiempo += dt;
     const rapidez = Math.abs(avance);
@@ -459,7 +466,7 @@ export class Muneco {
     if (tajo?.cual.vuelo) this.vuelo = posturaEn(tajo.cual.vuelo, tajo.tiempo);
     this.pesoVuelo = damp(this.pesoVuelo, tajo?.cual.vuelo ? 1 : 0, tajo?.cual.vuelo ? 26 : 10, dt);
     const [mx, my, mz, hojaBaja, hojaAbre, tronco, vence, hunde, pies] = this.golpe;
-    const pone = tajo ? (tajo.tiempo < tajo.cual.encadena ? tajo.cual.mano : undefined) : mano;
+    const pone = tajo ? (tajo.tiempo < (tajo.cual.quita ?? tajo.cual.encadena) ? tajo.cual.mano : undefined) : mano;
     // En un tajo, la mano libre no lanza magia: agarra.
     this.agarra = damp(this.agarra, tajo?.cual.mano ? 1 : 0, 20, dt);
     this.pesoMano = damp(this.pesoMano, pone ? 1 : 0, pone ? 24 : 10, dt);

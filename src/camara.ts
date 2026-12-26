@@ -32,7 +32,7 @@ const DISTANCIA = { min: 2.5, max: 10 };
  */
 const PELEA = { hacia: 0.3, tope: 1.1, desde: 2.6, aleja: 0.45, mas: 1.8, calma: 1.4, minimo: 0.24, maximo: 0.85, gira: 1.5 };
 /** En el aire se aleja y mira algo desde abajo. */
-const VUELO = { desde: 1.3, aleja: 0.9, baja: 0.12 };
+const VUELO = { desde: 1.3, aleja: 0.2, baja: 0.12 };
 
 /** Un plano corto para un momento grande: se acerca, aguanta y vuelve. */
 export interface Toma {
@@ -56,15 +56,15 @@ export interface Toma {
 /** Los planos, por orden de importancia: uno no corta a otro que valga más. */
 export const TOMAS = {
   golpazo: { entra: 0.05, dura: 0.26, sale: 0.4, distancia: 0.68, abre: 46, ladea: 0.05 },
-  perfecta: { entra: 0.1, dura: 0.62, sale: 0.5, distancia: 0.6, abre: 46, ladea: -0.06 },
-  parada: { entra: 0, dura: 0.42, sale: 0.35, distancia: 2.9, lado: 1.05, inclinacion: 0.02, altura: 1.15, entre: 0.5, abre: 44, ladea: 0.07 },
-  remate: { entra: 0.12, dura: 0.98, sale: 0.45, distancia: 2.7, lado: 1.2, inclinacion: 0.05, altura: 1.15, entre: 0.5, abre: 42, ladea: -0.05 },
+  perfecta: { entra: 0.1, dura: 0.62, sale: 0.5, distancia: 0.8, abre: 46, ladea: -0.06 },
+  parada: { entra: 0, dura: 0.42, sale: 0.35, distancia: 3.1, lado: 1.05, inclinacion: 0.02, altura: 1.02, entre: 0.5, abre: 44, ladea: 0.07 },
+  remate: { entra: 0.12, dura: 1.3, sale: 0.45, distancia: 2.7, lado: 1.2, inclinacion: 0.05, altura: 1.15, entre: 0.5, abre: 42, ladea: -0.05 },
   ultimo: { entra: 0.06, dura: 0.95, sale: 0.6, distancia: 3.6, lado: 0.9, inclinacion: 0.02, altura: 1.05, entre: 0.5, abre: 46, ladea: 0.06 },
-  choque: { entra: 0, dura: 9, sale: 0.35, distancia: 2.7, lado: 1.2, inclinacion: -0.02, altura: 1.2, entre: 0.5, abre: 42, ladea: 0.08 },
+  choque: { entra: 0, dura: 9, sale: 0.35, distancia: 3.4, lado: 1.2, inclinacion: -0.02, altura: 0.98, entre: 0.5, abre: 42, ladea: 0.08 },
 } satisfies { [nombre: string]: Toma };
-const ORDEN = Object.values(TOMAS) as Toma[];
+const ORDEN = Object.keys(TOMAS);
 /** Con el móvil en vertical no caben los dos de lado: se pone más detrás, abre más y no se acerca tanto. */
-const ESTRECHO = { desde: 0.8, lado: 0.5, abre: 17, minimo: 3.2 };
+const ESTRECHO = { desde: 0.8, lado: 0.5, abre: 17, minimo: 3.2, hacia: 0.5, cerca: 0.95 };
 
 /** Cámara en tercera persona que orbita alrededor de un objetivo. */
 export class CamaraOrbital {
@@ -87,6 +87,7 @@ export class CamaraOrbital {
   /** De 0 a 1: abre el campo de visión, para dar sensación de velocidad. */
   tiron = 0;
   private toma?: Toma;
+  private rango = 0;
   private tiempoToma = 0;
   private foco?: THREE.Vector3;
   private giroToma = 0;
@@ -98,10 +99,13 @@ export class CamaraOrbital {
   constructor(private readonly bloques: readonly Bloque[]) {}
 
   /** Empieza un plano corto. `foco` es el otro: se le sigue mientras dura. */
-  enfocar(cual: keyof typeof TOMAS, objetivo: THREE.Vector3, foco?: THREE.Vector3) {
-    const toma: Toma = TOMAS[cual];
+  enfocar(cual: keyof typeof TOMAS, objetivo: THREE.Vector3, foco?: THREE.Vector3, talla = 1) {
+    const toma: Toma = { ...TOMAS[cual] };
+    if (toma.lado !== undefined) toma.distancia *= talla;
+    else if (this.estrecho) Object.assign(toma, { distancia: Math.max(toma.distancia, ESTRECHO.cerca), entre: 0.36 });
     const lateral = toma.lado !== undefined && this.estrecho ? toma.lado * ESTRECHO.lado : toma.lado;
-    if (this.toma && this.tiempoToma < this.toma.dura && ORDEN.indexOf(this.toma) > ORDEN.indexOf(toma)) return;
+    if (this.toma && this.tiempoToma < this.toma.dura && this.rango > ORDEN.indexOf(cual)) return;
+    this.rango = ORDEN.indexOf(cual);
     // Si aún está volviendo de otro, sigue desde donde va.
     this.tiempoToma = toma.entra * this.pesoToma();
     this.toma = toma;
@@ -252,7 +256,7 @@ export class CamaraOrbital {
       this.direccion.x -= sobra * cos;
       this.direccion.z += sobra * sen;
       this.destino.add(this.direccion);
-    } else if (rival) this.destino.add(this.direccion.copy(rival).sub(objetivo).setY(0).multiplyScalar(PELEA.hacia).clampLength(0, PELEA.tope));
+    } else if (rival) this.destino.add(this.direccion.copy(rival).sub(objetivo).setY(0).multiplyScalar(this.estrecho ? ESTRECHO.hacia : PELEA.hacia).clampLength(0, PELEA.tope));
     this.destino.y += ALTURA_MIRADA;
     if (this.iniciada) this.mirada.lerp(this.destino, 1 - Math.exp(-12 * dt));
     else this.mirada.copy(this.destino);

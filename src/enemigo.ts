@@ -5,7 +5,7 @@ import type { Golpe, Luchador } from './combate';
 import { alturaSuelo, desplazar, distanciaLibre, ESCALON, type Bloque } from './colisiones';
 import type { Orden } from './mando';
 import { COLORADO, Muneco, pasos, type Estado } from './muneco';
-import { ATAQUES_ENEMIGO, CHOQUE, DISPARO, type Tajo } from './tajos';
+import { ATAQUES_ENEMIGO, CHOQUE, DISPARO, EMPELLON, VENCIDO, type Tajo } from './tajos';
 import { TIPOS, type Clase, type Tipo } from './tipos';
 import type { Hablante } from './voces';
 
@@ -73,7 +73,9 @@ const AHOGO = [0.02, 0.1, 0.2, 0.15] as const;
 /** El cabecilla aguanta más. */
 const MANDO = 1.35;
 /** Al perder un choque de espadas: lo que retrocede y lo que se queda vendido, si solo se lo han parado y si le han ganado empujando; y la guardia que le quita al Patrón. */
-const VENDIDO = { empuje: [2.6, 4], dura: [1.25, 1.7], guardia: [30, 60] };
+const VENDIDO = { empuje: [3.6, 4.4], dura: [1.5, 1.7], guardia: [30, 60] };
+/** Al ganarlo: con qué velocidad se le echa encima. */
+const ARROLLA = 2.6;
 const EN_SUELO = 0.8;
 const LEVANTARSE = 0.75;
 const DESAPARECER = 2.6;
@@ -324,6 +326,9 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Con quién empuja más en un choque de espadas: 0, cede; 1, vence. */
   pulso = 0.5;
+  /** Cómo sale del choque, y por dónde va: aparta al otro de un empellón, o se le va la espada. */
+  private salida = EMPELLON;
+  private reloj = Infinity;
 
   /** Está soltando un tajo de espada de los que se pueden parar con otra. */
   get chocable() {
@@ -343,12 +348,21 @@ export class Enemigo implements Luchador, Hablante {
   trasChoque(direccion: THREE.Vector3, pierde: boolean, largo: boolean) {
     this.pasar('pie');
     this.esperar();
-    if (!pierde) return;
+    if (!pierde) {
+      if (!largo) return;
+      this.salida = EMPELLON;
+      this.reloj = 0;
+      this.aturdido = EMPELLON.fin;
+      this.velocidad.copy(direccion).multiplyScalar(-ARROLLA);
+      return;
+    }
     const k = largo ? 1 : 0;
     this.aturdido = VENDIDO.dura[k];
     this.velocidad.copy(direccion).multiplyScalar(VENDIDO.empuje[k]);
     this.temblor = 0.6;
-    this.muneco.encajar(0, -1.1, 0.5, 0.9);
+    this.salida = VENCIDO;
+    this.reloj = 0;
+    this.muneco.encajar(0, -1.1, 0.3, 0.6);
     this.desequilibrar(VENDIDO.guardia[k]);
   }
 
@@ -571,7 +585,8 @@ export class Enemigo implements Luchador, Hablante {
         posicion.y = suelo;
         this.alCaer?.(-this.velocidad.y);
         this.lanzado = false;
-        this.velocidad.y *= -0.3;
+        // Si lo estampan, casi no rebota.
+        this.velocidad.y *= this.velocidad.y < -10 ? -0.12 : -0.3;
         if (this.velocidad.y < 1) this.pasar('suelo');
       }
     } else if (this.estado === 'salta') {
@@ -617,6 +632,8 @@ export class Enemigo implements Luchador, Hablante {
       this.rodeo = 0.9;
       this.lado = Math.random() < 0.5 ? -1 : 1;
     }
+    this.reloj += dt;
+    const sale = this.estado === 'pie' && this.reloj < this.salida.fin;
     // Empujando no le afecta que los demás vayan despacio.
     this.muneco.animar(this.estado === 'choque' ? dt * 4 : dt, {
       guardia: this.enGuardia ? 1 : 0,
@@ -625,7 +642,7 @@ export class Enemigo implements Luchador, Hablante {
       enSuelo: this.estado !== 'salta' && !this.vuela,
       subida: this.estado === 'salta' ? this.velocidad.y : 0,
       giro: 0,
-      tajo: this.estado === 'choque' ? { cual: CHOQUE, tiempo: this.pulso } : this.tajo && { cual: this.elegido, tiempo: this.tiempo },
+      tajo: this.estado === 'choque' ? { cual: CHOQUE, tiempo: this.pulso } : sale ? { cual: this.salida, tiempo: this.reloj } : this.tajo && { cual: this.elegido, tiempo: this.tiempo },
       tumbado: this.tumbado,
       boca: this.boca,
       agachar: agachar + this.encogido + 0.16 * this.herida + 0.17 * this.encoge + this.hunde,

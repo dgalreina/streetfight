@@ -40,6 +40,8 @@ export interface Tajo {
   pivote?: Pivote;
   /** Dónde pone la mano izquierda mientras (como `mano`, en muneco.ts). */
   mano?: readonly [number, number, number, number];
+  /** Cuándo la quita de ahí; si no se dice, al poder encadenar. */
+  quita?: number;
   /** A qué distancia se planta para darlo. */
   distancia?: number;
   /** Da una vuelta entera sobre sí mismo entre estos dos momentos. */
@@ -277,8 +279,8 @@ export const PICADO: Tajo = {
     [0, -0.36, 0.1, 0.1, -0.8, -1, -0.3, 0, 0.02, 0.4],
     [0.09, -0.02, 0.5, 0.1, -1.5, -0.1, -0.25, -0.34, 0, 0.4],
     [0.16, 0.08, 0.42, 0.24, -0.2, 0, -0.1, -0.2, 0, 0.6],
-    [0.22, 0.14, -0.1, 0.5, 1.12, 0, 0.12, 0.38, 0, 1],
-    [0.3, 0.15, -0.2, 0.48, 1.2, 0, 0.16, 0.46, 0, 1],
+    [0.22, 0.14, -0.1, 0.5, 1.12, 0, 0.12, 0.6, 0, 1],
+    [0.3, 0.15, -0.2, 0.48, 1.2, 0, 0.16, 0.62, 0, 1],
     [0.35, 0.15, -0.3, 0.44, 1.25, 0, 0.18, 0.6, 0.36, 1],
     [0.56, 0.15, -0.28, 0.44, 1.22, 0, 0.16, 0.54, 0.33, 1],
     [0.68, -0.2, -0.2, 0.36, 0.7, -0.6, -0.3, 0.2, 0.18, 1],
@@ -299,7 +301,7 @@ export const PICADO: Tajo = {
     [0.22, -0.55, 1.5, 0.9, 0.35, 1.05, 1],
     [0.3, -0.6, 1.35, 0.8, 0.3, 0.9, 1],
   ],
-  filo: 0, activo: [0.16, 0.42], impacto: 0.16, encadena: 0.6, fin: 0.82,
+  filo: 0, activo: [0.21, 0.42], impacto: 0.21, encadena: 0.6, fin: 0.82,
   dano: 22, empuje: 2.5, derriba: true, pausa: 0.13, temblor: 0.13, gala: 1, vertical: -14,
 };
 /** Hasta que no toca el suelo, se queda en este momento de la caída. */
@@ -310,7 +312,7 @@ export const REVIENTA = { radio: 2.7, dano: 14, empuje: 5 };
 /** En el aire: tres tajos que lo sostienen arriba, el último dando una vuelta entera, y la caída en picado. */
 export const AEREOS: readonly Tajo[] = [
   {
-    ...TAJOS[0], nombre: 'aéreo derecha', empuje: 1, dano: 9, vertical: 2.9, gala: 0.35,
+    ...TAJOS[0], nombre: 'aéreo derecha', empuje: 1, dano: 9, vertical: 2.9, gala: 0.35, distancia: 1.45,
     vuelo: [
       [0, -0.5, 1.2, 0.5, -1.1, 1.6, 0.5],
       [0.09, 0.25, 1.35, 0.8, -1.5, 1.9, 0.5],
@@ -320,7 +322,7 @@ export const AEREOS: readonly Tajo[] = [
     ],
   },
   {
-    ...TAJOS[1], nombre: 'aéreo revés', empuje: 1, dano: 9, vertical: 2.9, gala: 0.5,
+    ...TAJOS[1], nombre: 'aéreo revés', empuje: 1, dano: 9, vertical: 2.9, gala: 0.5, distancia: 1.45,
     vuelo: [
       [0, -1.4, 1.8, 0.5, 0.4, 1.1, 0.9],
       [0.09, -1.6, 2.2, 0.6, -0.5, 1.8, 0.8],
@@ -330,12 +332,12 @@ export const AEREOS: readonly Tajo[] = [
     ],
   },
   {
-    ...TAJOS[0], nombre: 'aéreo vuelta', empuje: 1, dano: 12, vertical: 3.3, gala: 0.75, pausa: 0.09, temblor: 0.06,
+    ...TAJOS[0], nombre: 'aéreo vuelta', empuje: 1, dano: 12, vertical: 3.3, gala: 0.75, distancia: 1.45, pausa: 0.09, temblor: 0.06,
     gira: [0.02, 0.36], encadena: 0.36, fin: 0.54,
     vuelo: [
       [0, 0.4, 0.8, 1, -1.3, 1.3, 0.3],
       [0.1, -0.7, 2.1, 0.8, -0.7, 2.1, 0.8],
-      [0.24, 0.1, 0.5, 1, -0.5, 1.3, 0.8],
+      [0.24, 0.5, 0.75, 1, -1.35, 1.5, 0.4],
       [0.36, 0.45, 0.6, 1, -1.3, 1.7, 0.4],
       [0.52, 0.3, 0.7, 1, -1, 1.4, 0.4],
     ],
@@ -371,9 +373,27 @@ export const GIRATORIO: Tajo = {
   dano: 16, empuje: 6, derriba: true, pausa: 0.07, temblor: 0.07, gala: 0.6, gira: [0.07, 0.48], avanza: 0.8,
 };
 
-/** Tras ganar un choque de espadas: una vuelta entera y lo parte en dos. */
+/** Tras ganar un choque de espadas: primero la vuelta entera, con la espada recogida atrás, y al acabarla el latigazo. */
 export const CONTRA: Tajo = {
-  ...GIRATORIO, nombre: 'contragolpe',
+  nombre: 'contragolpe',
+  claves: [
+    [0, -0.34, 0, 0.1, -0.1, -1.7, -0.6, 0.05, 0.14, 0.3],
+    [0.09, -0.34, 0.08, -0.08, -0.15, -2.2, -1, 0, 0.22, 0.3],
+    [0.28, -0.34, 0.12, -0.12, -0.15, -2.2, -1, 0.02, 0.2, 0.6],
+    [0.36, 0, -0.02, 0.5, 0.05, 0, 0.2, 0.28, 0.2, 1],
+    [0.44, 0.37, -0.2, 0.28, 0.3, 1.9, 1, 0.56, 0.28, 1],
+    [0.5, 0.36, -0.28, 0.24, 0.4, 2.1, 1.08, 0.64, 0.3, 1],
+    [0.72, 0.36, -0.27, 0.25, 0.38, 2, 1, 0.58, 0.26, 1],
+  ],
+  cuerpo: [
+    [0, 0.05, 0, 0.42, -0.05, 0],
+    [0.09, 0.12, 0, 0.36, -0.1, -0.05],
+    [0.28, 0.04, 0.1, 0.46, -0.14, -0.05],
+    [0.36, 0.34, -0.04, 0.05, 0.14, 0.1],
+    [0.44, 0.34, 0.03, -0.34, 0.34, 0.26],
+    [0.72, 0.32, 0, -0.36, 0.3, 0.22],
+  ],
+  filo: TUMBADO, activo: [0.3, 0.46], impacto: 0.3, encadena: 0.56, fin: 0.74, derriba: true, gira: [0.04, 0.32],
   dano: 38, empuje: 9, pausa: 0.16, temblor: 0.14, gala: 1, busca: 4.5, avanza: 2.6,
 };
 
@@ -392,6 +412,31 @@ export const CHOQUE: Tajo = {
   ],
   filo: 0, activo: [9, 9], impacto: 0, encadena: 9, fin: 9,
   dano: 0, empuje: 0, derriba: false, pausa: 0, temblor: 0,
+};
+
+/** Gana el pulso el enemigo: empalma con `CHOQUE` y lo aparta de un barrido. Es solo el gesto; el daño lo hace el choque. */
+export const EMPELLON: Tajo = {
+  ...CHOQUE, nombre: 'empellón',
+  claves: [
+    [0, 0.08, 0.02, 0.5, -0.72, 0.42, 0.35, 0.5, 0.2, 1],
+    [0.1, 0.2, -0.02, 0.58, -0.2, 1.2, 0.75, 0.6, 0.24, 1],
+    [0.2, 0.37, -0.12, 0.34, 0.2, 1.9, 1, 0.56, 0.26, 1],
+    [0.45, 0.36, -0.14, 0.32, 0.24, 1.95, 0.95, 0.5, 0.24, 1],
+  ],
+  cuerpo: undefined, fin: 0.45,
+};
+
+/** Lo pierde: la espada le sale despedida hacia arriba y a un lado, y se queda con el pecho abierto. */
+export const VENCIDO: Tajo = {
+  ...CHOQUE, nombre: 'vencido',
+  claves: [
+    [0, 0.06, 0.02, 0.24, -1.05, 0.42, -0.3, -0.3, 0.2, 1],
+    [0.07, -0.3, 0.3, 0.2, -1.2, -0.9, -0.7, -0.4, 0.12, 0.4],
+    [0.16, -0.5, 0.36, -0.1, -0.8, -1.9, -1, -0.42, 0.1, -0.4],
+    [0.5, -0.5, 0.2, -0.12, -0.5, -1.9, -0.8, -0.25, 0.1, -0.4],
+    [0.8, -0.38, -0.2, 0, 0.3, -1.6, -0.35, 0, 0.08, 0],
+  ],
+  cuerpo: undefined, fin: 0.8,
 };
 
 /** Dos tajos, una pausa y otro: cinco estocadas seguidas que lo dejan clavado en el sitio. */
@@ -433,17 +478,17 @@ export const REMATE: Tajo & { mano: NonNullable<Tajo['mano']> } = {
   nombre: 'remate',
   claves: [
     [0, -0.3, -0.25, 0.05, 0.4, -1.2, -0.2, 0.1, 0.1, 0],
-    [0.16, -0.32, -0.3, 0.05, 0.1, -0.6, -0.45, 0.14, 0.16, 1],
-    [0.36, -0.33, -0.22, -0.28, -0.04, 0.02, -1, -0.02, 0.19, 1],
-    [0.47, -0.03, -0.24, 0.35, -0.05, 0.02, 0.35, 0.2, 0.16, 1],
-    [0.6, -0.03, -0.22, 0.36, -0.08, 0.02, 0.42, 0.1, 0.1, 1],
-    [0.84, -0.03, -0.26, 0.35, -0.02, 0.02, 0.2, 0.17, 0.13, 1],
+    [0.16, -0.32, -0.3, 0.05, 0.1, -0.6, -0.45, 0.14, 0.08, 1],
+    [0.36, -0.33, -0.22, -0.28, -0.04, 0.02, -1, -0.02, 0.08, 1],
+    [0.47, -0.03, -0.24, 0.2, -0.05, 0.02, 0.35, 0.2, 0.16, 1],
+    [0.6, -0.03, -0.22, 0.21, -0.08, 0.02, 0.42, 0.1, 0.1, 1],
+    [0.84, -0.03, -0.26, 0.2, -0.02, 0.02, 0.2, 0.17, 0.13, 1],
     [0.98, -0.36, -0.26, -0.12, 0.1, -0.1, -0.6, 0.05, 0.12, 1],
     [1.08, -0.45, -0.06, 0.18, 0.3, -1.5, -0.8, 0.02, 0.09, 0.6],
     [1.2, -0.4, -0.24, 0.02, 0.55, -1.75, -0.4, 0.05, 0.08, 0.2],
   ],
-  mano: [-0.17, 0.12, 0.45, 0],
-  filo: 0, activo: [9, 9], impacto: 0.16, encadena: 1.02, fin: 1.2, distancia: 0.42, avanza: 2,
+  mano: [-0.12, 0.3, 0.42, 0], quita: 0.64,
+  filo: 0, activo: [9, 9], impacto: 0.16, encadena: 1.02, fin: 1.2, distancia: 0.55, avanza: 2,
   dano: 0, empuje: 0, derriba: false, pausa: 0.09, temblor: 0.05,
 };
 /** Cuándo clava y cuándo lo suelta. */

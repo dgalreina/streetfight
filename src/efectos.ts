@@ -262,11 +262,11 @@ export class Efectos {
 
   impacto(sitio: THREE.Vector3, direccion: THREE.Vector3, fuerte: boolean, gala = 0) {
     this.chispas.lanzar(sitio, direccion, (fuerte ? 34 : 18) + Math.round(26 * gala), (fuerte ? 7 : 5) + 3 * gala);
-    this.tamano = 1 + 0.9 * gala;
+    this.tamano = 1 + 0.25 * gala;
     if (gala > 0.55) this.onda(sitio, 0.5 + 0.7 * gala, false);
     this.fogonazo.position.copy(sitio);
     this.fogonazo.material.rotation = Math.random() * Math.PI;
-    this.brillo = fuerte ? 1.5 : 1;
+    this.brillo = fuerte ? 1.1 : 0.9;
   }
 
   /** Marca en el suelo dónde va a caer un golpe, y cuánto falta. */
@@ -332,7 +332,7 @@ export class Efectos {
     this.chispas.actualizar(dt);
     this.dibujarCerco(dt);
 
-    this.brillo = Math.max(0, this.brillo - dt / 0.11);
+    this.brillo = Math.max(0, this.brillo - dt / 0.07);
     this.fogonazo.scale.setScalar(0.0001 + 1.1 * this.tamano * Math.sqrt(this.brillo));
 
     for (const o of this.ondas) {

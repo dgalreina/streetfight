@@ -69,13 +69,13 @@ combate.alPasar = (suceso, quien) => {
   cuadrilla.piques.ocurre(suceso, quien);
   if (suceso === 'falla') cuadrilla.aprovechar(jugador.grupo.position);
 };
-combate.alEnfocar = (cual, quien) => camara.enfocar(cual, jugador.grupo.position, quien?.grupo.position);
-combate.alChocar = (largo) => marcador.anunciar('¡Choque!', '', largo ? 700 : 600);
+combate.alEnfocar = (cual, quien) => camara.enfocar(cual, jugador.grupo.position, quien?.grupo.position, quien?.grupo.scale.y);
+combate.alChocar = (largo) => marcador.anunciar('¡Choque!', '', largo ? 700 : 600, true);
 combate.alAcabarChoque = (gana, largo) => {
   if (largo) camara.desenfocar();
-  if (gana) marcador.anunciar(largo ? '¡Tuyo!' : '¡Parado!', 'Ataca: contragolpe', 900);
+  if (gana) marcador.anunciar(largo ? '¡Tuyo!' : '¡Parado!', 'Ataca: contragolpe', 900, true);
 };
-combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900);
+combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900, true);
 /** Vida que se recupera al superar una oleada. */
 const DESCANSO = 20;
 const portada = new Portada(() => marcador.oleada(cuadrilla.oleada));

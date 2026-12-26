@@ -31,6 +31,11 @@ const MARGEN_ESQUIVA = 0.2;
 /** Hasta dónde busca un enemigo al que encararse, y a qué distancia se planta de él. */
 const ALCANCE = 4;
 const DISTANCIA = 1.2;
+/** En el aire, lo que se echa atrás como mucho para no meterse en el otro. */
+const RECULA = 0.5;
+/** En el picado, a qué distancia se hinca la punta; y rematando, lo deprisa que se aparta para no pisar al que cae. */
+const HINCA = 1.15;
+const APARTA = 1.6;
 /** Paso que da en cada tajo: sin nadie delante y como mucho. */
 const PASO = 0.55;
 const PASO_MAXIMO = 1.9;
@@ -83,7 +88,7 @@ function trasPausa(tajo?: Tajo): Tajo {
 /** Voltereta: lo que dura, a qué velocidad empieza, y entre qué momentos no le pueden dar. */
 const ESQUIVA = { dura: 0.42, rapidez: 11, segura: [0.02, 0.34] };
 /** Sin dirección, un brinco hacia atrás. */
-const BRINCO = { subida: 2.8, rapidez: 8 };
+const BRINCO = { subida: 2.8, rapidez: 8, encara: 3.4 };
 /** Descanso entre dos esquivas, para que no sea un escudo continuo. */
 const DESCANSO = 0.16;
 const HERIDO = 0.34;
@@ -208,6 +213,7 @@ export class Jugador implements Luchador {
     this.velocidad.set(0, 0, 0);
     this.grupo.rotation.y = this.rumboTajo = rumbo;
     this.pulso = 0.5;
+    this.muneco.saltarA(CHOQUE);
     this.desdeAtaque = this.desdeLanzar = this.desdeEsquiva = this.desdeMagia = Infinity;
     this.pasar('choque');
   }
@@ -524,12 +530,26 @@ export class Jugador implements Luchador {
     this.alLlegar?.();
   }
 
+  /** Brinca lejos del que tenga encima; si no hay nadie, hacia atrás de donde mira. */
+  private rumboBrinco() {
+    const { x, z } = this.grupo.position;
+    let mejor = BRINCO.encara;
+    let rumbo = this.grupo.rotation.y;
+    for (const { vida, sabe, grupo: { position: p } } of this.enemigos) {
+      const lejos = Math.hypot(p.x - x, p.z - z);
+      if (vida === 0 || !sabe || lejos >= mejor) continue;
+      mejor = lejos;
+      rumbo = Math.atan2(p.x - x, p.z - z);
+    }
+    return rumbo;
+  }
+
   /** Voltereta hacia donde se pide; si no se pide nada, brinco atrás. Corta el tajo que se esté dando. */
   private esquivar() {
     if (this.tajo) this.soltar();
     this.desdeEsquiva = Infinity;
     this.brinco = this.pedida.lengthSq() < 0.01;
-    this.rumboTajo = this.brinco ? this.grupo.rotation.y : Math.atan2(this.pedida.x, this.pedida.z);
+    this.rumboTajo = this.brinco ? this.rumboBrinco() : Math.atan2(this.pedida.x, this.pedida.z);
     if (this.brinco) {
       this.subida = BRINCO.subida;
       this.enSuelo = false;
@@ -678,7 +698,8 @@ export class Jugador implements Luchador {
       mejor = lejos;
       this.blanco = rival;
       this.rumboTajo = Math.atan2(dx, dz);
-      paso = Math.max(0, lejos - (tajo.distancia ?? DISTANCIA));
+      // En el aire recula si lo tiene encima.
+      paso = Math.max(this.enSuelo ? 0 : -RECULA, lejos - (tajo.distancia ?? DISTANCIA));
       // A uno que está de pie se le da desde arriba, sin bajar al suelo.
       altura = grupo.position.y - aqui.y + (rival.enElAire ? 0 : ENCIMA);
     }
@@ -715,7 +736,7 @@ export class Jugador implements Luchador {
     }
     // En el aire se puede corregir el rumbo, pero menos.
     if (tajo) {
-      const v = this.tiempo < tajo.impacto ? this.impulso : 0;
+      const v = this.tiempo < tajo.impacto ? this.impulso : tajo === REMATE && this.tiempo > REMATA.suelta ? -APARTA : 0;
       this.velocidad.set(Math.sin(this.rumboTajo) * v, 0, Math.cos(this.rumboTajo) * v);
     } else if (this.estado === 'esquiva') {
       const v = this.brinco ? -BRINCO.rapidez : ESQUIVA.rapidez * (1 - 0.55 * (this.reloj / ESQUIVA.dura) ** 2);
@@ -757,12 +778,13 @@ export class Jugador implements Luchador {
     let giro = 0;
     const cara = this.caraAlFijado();
     const vuela = this.estado === 'vuelo' && this.velocidad.lengthSq() > 0.1;
-    if (this.tajo || vuela || lanza || (libre && (this.pedida.lengthSq() > 0 || cara))) {
-      const rumbo = this.tajo ? this.rumboTajo : vuela ? Math.atan2(this.velocidad.x * this.boca, this.velocidad.z * this.boca) : lanza ? this.rumboFuego : cara ? cara.rumbo : Math.atan2(this.pedida.x, this.pedida.z);
+    const brinca = this.estado === 'esquiva' && this.brinco;
+    if (this.tajo || brinca || vuela || lanza || (libre && (this.pedida.lengthSq() > 0 || cara))) {
+      const rumbo = this.tajo || brinca ? this.rumboTajo : vuela ? Math.atan2(this.velocidad.x * this.boca, this.velocidad.z * this.boca) : lanza ? this.rumboFuego : cara ? cara.rumbo : Math.atan2(this.pedida.x, this.pedida.z);
       const actual = this.grupo.rotation.y;
       // Diferencia llevada a [-π, π] para girar siempre por el lado corto.
       const diferencia = Math.atan2(Math.sin(rumbo - actual), Math.cos(rumbo - actual));
-      const vuelta = diferencia * (1 - Math.exp((this.tajo ? -28 : -14) * dt));
+      const vuelta = diferencia * (1 - Math.exp((this.tajo || brinca ? -28 : -14) * dt));
       this.grupo.rotation.y = actual + vuelta;
       if (dt > 0) giro = vuelta / dt;
     }
@@ -839,7 +861,7 @@ export class Jugador implements Luchador {
           this.clavado = true;
           this.tiempo = Math.max(this.tiempo, PICADO_CAE);
           // Donde se hinca la hoja, algo por delante.
-          this.alClavar?.(new THREE.Vector3(posicion.x + Math.sin(this.rumboTajo) * 0.6, posicion.y, posicion.z + Math.cos(this.rumboTajo) * 0.6));
+          this.alClavar?.(new THREE.Vector3(posicion.x + Math.sin(this.rumboTajo) * HINCA, posicion.y, posicion.z + Math.cos(this.rumboTajo) * HINCA));
         }
       }
     }

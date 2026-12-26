@@ -11,7 +11,7 @@ import { radioOnda } from './fuego';
 import type { Suceso } from './piques';
 import { vibrarMando } from './entrada';
 import * as sonido from './sonido';
-import { DISPARO, REMATE, REMATE_DE_COMBO, REVIENTA, type Tajo } from './tajos';
+import { DISPARO, PICADO, REMATE, REMATE_DE_COMBO, REVIENTA, type Tajo } from './tajos';
 
 export interface Golpe {
   /** Hacia dónde sale empujado; horizontal y de largo 1. */
@@ -73,7 +73,7 @@ const DE_PIE = { bajo: 0.3, alto: 1.62, radio: 0.21 };
 const PIE = 0.1;
 /** Qué parte del camino de la empuñadura al cuerpo cuenta como hoja. */
 const BRAZO = 0.7;
-const EN_EL_AIRE = { bajo: 0.35, alto: 1.3, radio: 0.4 };
+const EN_EL_AIRE = { bajo: 0.35, alto: 0.95, radio: 0.36 };
 /** Trozos en que se reparte el recorrido de la hoja entre dos imágenes. */
 const TROZOS = 10;
 /** Vida que recupera el jugador al vencer a un enemigo. */
@@ -359,7 +359,12 @@ export class Combate {
         this.efectos.temblar(largo ? 0.12 : 0.06);
         this.frenar(largo ? 'ganado' : 'parada');
         if (largo) sonido.choque(false);
-      } else this.lamentar(false, rival);
+      } else {
+        this.efectos.impacto(sitio, ARRIBA, true, 0.4);
+        this.efectos.temblar(0.09);
+        this.pausa = 0.08;
+        this.lamentar(true, rival);
+      }
       this.alAcabarChoque?.(gana, largo);
     };
     return choque;
@@ -399,11 +404,11 @@ export class Combate {
 
   /** `dt` es el tiempo del jugador, y `dtEnemigos`, el suyo; `real`, el de verdad. */
   actualizar(dt: number, dtEnemigos: number, real: number) {
-    this.choque.actualizar(this.pausa > 0 ? 0 : real);
+    this.choque.actualizar(real, this.pausa > 0);
     const mio = this.delJugador;
     mio.actualizar(dt, () => {
       const { tajo, movimientos } = this.jugador;
-      this.miEstela.lucir(tajo?.gala ?? 0, tajo?.pivote !== undefined);
+      this.miEstela.lucir(tajo?.gala ?? 0, tajo?.pivote !== undefined || tajo === PICADO);
       if (tajo !== REMATE) sonido.tajo(tajo?.derriba ?? false);
       if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
       this.empezado = movimientos;

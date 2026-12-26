@@ -87,8 +87,9 @@ export class Marcador {
     if (this.terminado && performance.now() - this.desde > CALMA) this.alSeguir();
   }
 
-  /** Rótulo que aparece un momento en el centro. */
-  anunciar(titulo: string, detalle = '', dura = 2400) {
+  /** Rótulo que aparece un momento en el centro; `arriba`, para no tapar la pelea. */
+  anunciar(titulo: string, detalle = '', dura = 2400, arriba = false) {
+    this.cartel.classList.toggle('arriba', arriba);
     const [grande, chico] = this.cartel.children;
     grande.textContent = titulo;
     chico.textContent = detalle;
