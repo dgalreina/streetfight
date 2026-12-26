@@ -226,7 +226,7 @@ renderer.setAnimationLoop(() => {
   disparos.actualizar(pasoEnemigos, paso, dt);
   seguir(jugador.grupo.position);
   estilo.actualizar(paso);
-  magia.actualizar(paso, dt);
+  magia.actualizar(paso, dt, camara.camara);
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);
@@ -235,7 +235,7 @@ renderer.setAnimationLoop(() => {
   cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   efectos.actualizar(camara.camara, dt);
-  fuego.dibujar(camara.camara, dt, jugador.carga > 0 ? jugador.palma(palma) : undefined, jugador.carga);
+  fuego.dibujar(camara.camara, dt, jugador.fuegoEnMano > 0 ? jugador.palma(palma) : undefined, jugador.fuegoEnMano);
   fijado.dibujar(camara.camara);
   marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : undefined);
   marcador.actualizar();

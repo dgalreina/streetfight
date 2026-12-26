@@ -30,23 +30,24 @@ interface Bola {
 }
 
 /** Llamas: manchas de luz que miran a la cámara, suben y pasan de amarillo a rojo. */
-class Llamas {
+export class Llamas {
   readonly malla: THREE.InstancedMesh;
-  private readonly todas = Array.from({ length: LLAMAS }, () => ({ sitio: new THREE.Vector3(), velocidad: new THREE.Vector3(), vida: 0, dura: 1, ancho: 0, giro: 0 }));
+  private readonly todas;
   private siguiente = 0;
   private readonly pieza = new THREE.Object3D();
   private readonly tono = new THREE.Color(0, 0, 0);
 
-  constructor(textura: THREE.Texture) {
+  constructor(textura = mancha(), private readonly cuantas = LLAMAS) {
+    this.todas = Array.from({ length: cuantas }, () => ({ sitio: new THREE.Vector3(), velocidad: new THREE.Vector3(), vida: 0, dura: 1, ancho: 0, giro: 0 }));
     const material = new THREE.MeshBasicMaterial({ map: textura, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    this.malla = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, LLAMAS);
+    this.malla = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, cuantas);
     this.malla.frustumCulled = false;
-    for (let i = 0; i < LLAMAS; i++) this.malla.setColorAt(i, this.tono);
+    for (let i = 0; i < cuantas; i++) this.malla.setColorAt(i, this.tono);
   }
 
   /** `abre` es la velocidad a la que se dispersan. */
   soltar(sitio: THREE.Vector3, ancho: number, abre: number, dura: number, reparte = ancho * 0.3) {
-    const l = this.todas[this.siguiente++ % LLAMAS];
+    const l = this.todas[this.siguiente++ % this.cuantas];
     l.velocidad.randomDirection();
     l.sitio.copy(sitio).addScaledVector(l.velocidad, reparte * Math.random());
     l.velocidad.multiplyScalar(abre * (0.4 + 0.6 * Math.random()));
@@ -54,6 +55,18 @@ class Llamas {
     l.vida = l.dura = dura * (0.6 + 0.4 * Math.random());
     l.ancho = ancho * (0.7 + 0.6 * Math.random());
     l.giro = Math.random() * 6.3;
+  }
+
+  /** Una brasa que nace lejos y va hacia `centro`. */
+  sorber(centro: THREE.Vector3, lejos: number, ancho: number) {
+    const l = this.todas[this.siguiente++ % this.cuantas];
+    l.velocidad.randomDirection();
+    l.sitio.copy(centro).addScaledVector(l.velocidad, lejos);
+    l.vida = l.dura = 0.24;
+    // La que lo deja en el centro, contando con lo que se frena.
+    l.velocidad.multiplyScalar((-lejos * 3) / (1 - Math.exp(-3 * l.dura)));
+    l.ancho = ancho;
+    l.giro = 0;
   }
 
   actualizar(camara: THREE.Camera, dt: number) {
@@ -83,6 +96,10 @@ export class Fuego {
   private readonly llamas: Llamas;
   /** Resplandor en el suelo: uno por bola y otro para la mano. */
   private readonly luces: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
+  /** La bola que crece en la palma mientras carga, y el destello al llenarse. */
+  private readonly enMano: THREE.Mesh;
+  private lleno = 0;
+  private reloj = 0;
   private sueltaMano = 0;
   private readonly quiere = new THREE.Vector3();
 
@@ -109,6 +126,9 @@ export class Fuego {
       expande: 0,
       suelta: 0,
     }));
+    this.enMano = new THREE.Mesh(esfera, new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.7, 0.35), fog: false }));
+    this.enMano.scale.setScalar(0.0001);
+    escena.add(this.enMano);
     // Nada se oculta, solo se encoge: así no hay tirón la primera vez que se usa.
     for (const b of this.bolas) {
       b.nucleo.scale.setScalar(0.0001);
@@ -154,8 +174,19 @@ export class Fuego {
   dibujar(camara: THREE.Camera, dt: number, mano: THREE.Vector3 | undefined, carga: number) {
     if (mano) {
       this.sueltaMano += dt * RITMO.mano;
-      for (; this.sueltaMano >= 1; this.sueltaMano--) this.llamas.soltar(mano, lerp(0.14, 0.42, carga), 0.25, 0.32);
+      for (; this.sueltaMano >= 1; this.sueltaMano--) {
+        this.llamas.soltar(mano, lerp(0.14, 0.4, carga), 0.25, 0.3);
+        // El aire de alrededor se va hacia la bola.
+        if (Math.random() < 0.55) this.llamas.sorber(mano, lerp(0.35, 0.75, carga), lerp(0.05, 0.12, carga));
+      }
+      if (carga === 1 && this.lleno === 0) for (let i = 0; i < 14; i++) this.llamas.soltar(mano, 0.4, 2.6, 0.3);
     }
+    this.lleno = mano && carga === 1 ? this.lleno + dt : 0;
+    this.reloj += dt;
+    if (mano) this.enMano.position.copy(mano);
+    // Late; y al llenarse da un golpe de luz.
+    const late = 1 + (0.06 + 0.08 * carga) * Math.sin(this.reloj * 34) + (this.lleno > 0 ? 0.9 * Math.exp(-this.lleno * 12) : 0);
+    this.enMano.scale.setScalar(mano ? lerp(0.02, 0.1, carga ** 0.7) * late : 0.0001);
     this.alumbrar(this.luces[BOLAS], mano, carga * 0.6);
     this.bolas.forEach((b, i) => {
       const vuela = b.vida > 0;

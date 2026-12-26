@@ -43,7 +43,9 @@ export interface Estado {
   /** Hacia dónde van las piernas respecto a donde mira, en radianes: para andar de lado. */
   desvio?: number;
   /** Mano izquierda, para la magia: dónde la pone (x, y, z desde el hombro) y cuánto gira el tronco. */
-  mano?: readonly [number, number, number, number];
+  mano?: readonly number[];
+  /** Lo cargada que va la magia, de 0 a 1. */
+  fuerza?: number;
   /** De 0, parado sin más, a 1, en guardia para pelear. */
   guardia?: number;
   /** Brinca hacia atrás. */
@@ -231,6 +233,7 @@ export class Muneco {
   private atras = 0;
   private reune = 0;
   private suelta = 0;
+  private fuerza = 0;
   private agarra = 0;
   /** Lo que hacen en el tajo la mano izquierda, la espalda y la cabeza, y cuánto manda. */
   private pesoCuerpo = 0;
@@ -425,7 +428,7 @@ export class Muneco {
     this.pesoTajo = 1;
   }
 
-  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0, desvio = 0, mano, guardia = 0, brinca = false, hechizo = 0, porte, sigilo = 0, pirueta = 0 }: Estado = QUIETO) {
+  animar(dt: number, { rapidez: avance, enSuelo, subida, giro, tajo, tumbado = 0, boca = -1, agachar = 0, volando = false, voltereta = 0, desvio = 0, mano, guardia = 0, brinca = false, hechizo = 0, fuerza = 0, porte, sigilo = 0, pirueta = 0 }: Estado = QUIETO) {
     this.tiempo += dt;
     const rapidez = Math.abs(avance);
     this.amortiguar(dt);
@@ -473,21 +476,25 @@ export class Muneco {
     // En un tajo, la mano libre no lanza magia: agarra.
     this.agarra = damp(this.agarra, tajo?.cual.mano ? 1 : 0, 20, dt);
     this.pesoMano = damp(this.pesoMano, pone ? 1 : 0, pone ? 24 : 10, dt);
-    if (pone) this.sitioMano = this.sitioMano.map((v, i) => damp(v, pone[i], 34, dt));
+    if (pone) this.sitioMano = this.sitioMano.map((v, i) => damp(v, pone[i], hechizo === 2 ? 60 : 34, dt));
     if (tajo || !porte) this.sacada = 1;
     else this.sacada = clamp(this.sacada + (porte === 'mano' ? dt / SACA.dura : -dt / SACA.guarda), 0, 1);
     this.funda = damp(this.funda, this.sacada < SACA.agarra ? 1 : 0, tajo ? 70 : 34, dt);
     const { sacada } = this;
     this.reune = damp(this.reune, hechizo === 1 ? 1 : 0, 10, dt);
     this.suelta = damp(this.suelta, hechizo === 2 ? 1 : 0, hechizo === 2 ? 30 : 8, dt);
-    const { reune, suelta } = this;
+    if (hechizo) this.fuerza = damp(this.fuerza, fuerza, 14, dt);
+    // Cargando se encoge sobre la bola, cada vez más tenso; al lanzarla se vuelca detrás.
+    const reune = this.reune * (0.6 + 0.9 * this.fuerza);
+    const suelta = this.suelta * (0.8 + 0.45 * this.fuerza);
+    const tiembla = this.reune * smoothstep(this.fuerza, 0.55, 1) * 0.012 * Math.sin(this.tiempo * 71);
     // Al frenar en carrera clava un pie delante y se echa atrás; al arrancar, se inclina.
     const adelante = enSuelo && !tajo && !tumbado ? Math.max(0, avance) : 0;
     this.frena = damp(this.frena, voltereta > 0 ? 0 : smoothstep(this.inercia - adelante, 1.6, 4.5) * (enSuelo && !tajo && !tumbado ? 1 : 0), 20, dt);
     this.arranca = damp(this.arranca, clamp((adelante - this.inercia) * 0.09, 0, 0.3), 14, dt);
     this.inercia = damp(this.inercia, adelante, adelante > this.inercia ? 9 : 5, dt);
     const { frena } = this;
-    const marcha = smoothstep(rapidez, 0, 1.2) * (1 - corta) * (1 - 0.9 * suelta) * (1 - 0.92 * frena);
+    const marcha = smoothstep(rapidez, 0, 1.2) * (1 - corta) * (1 - 0.9 * Math.min(1, suelta)) * (1 - 0.92 * frena);
     const c = smoothstep(rapidez, 2.2, 7);
     const zancada = lerp(lerp(lerp(1.35, lerp(1.42, 1.55, this.enGuardia), prota), lerp(1.4, 1.25, prota), sigilo), lerp(3.6, 4.3, prota), c);
     const apoyo = lerp(0.6, lerp(0.22, 0.19, prota), c);
@@ -524,7 +531,7 @@ export class Muneco {
     const [carrera, carreraDerecha] = [correr(this.fase), correr(this.fase + 0.5)];
     const inventado = CADERA - lerp(lerp(0.055, 0.05, prota), 0.1, c) + lerp(lerp(0.02, 0.038, prota), lerp(-0.07, -0.055, prota), c) * bote;
     const enMarcha = lerp(inventado, CADERA - 0.012 + (MUSLO + PANTORRILLA) * izquierda.cadera[1], deVerdad) + corre * (0.012 + 0.055 * bote + (MUSLO + PANTORRILLA) * carrera.alto);
-    const alto = lerp(CADERA - lerp(0.03 - 0.004 * respira, 0.085 - 0.008 * Math.cos(this.tiempo * 5.2), listo), enMarcha - lerp(0.03, 0.04 * (1 - sigilo), alFrente > 0 ? 1 : 0) * listo * (1 - c), marcha) - this.agachado - agachar - hunde * corta - 0.07 * sacudida - 0.17 * frena - 0.03 * reune - 0.13 * suelta;
+    const alto = lerp(CADERA - lerp(0.03 - 0.004 * respira, 0.085 - 0.008 * Math.cos(this.tiempo * 5.2), listo), enMarcha - lerp(0.03, 0.04 * (1 - sigilo), alFrente > 0 ? 1 : 0) * listo * (1 - c), marcha) - this.agachado - agachar - hunde * corta - 0.07 * sacudida - 0.17 * frena - 0.09 * reune - 0.13 * suelta;
 
     // Piernas: en el suelo mandan los pies; en el aire, la postura de salto.
     const cae = smoothstep(-subida, -3, 5);
@@ -539,7 +546,7 @@ export class Muneco {
     const chulo = prota * (1 - listo) * marcha * (1 - c) * (1 - sigilo) * firme;
     const [pesoX, pesoZ] = mezclar(mezclar([lerp(prota ? 0.03 : -0.032, 0.012 * mece, listo), lerp(0, -0.015 + 0.012 * mece, listo)], [lerp(0.022 * (1 - c) * pisando, (MUSLO + PANTORRILLA) * izquierda.cadera[0], deVerdad), 0], marcha), [0.07 * tronco, 0.22 * vence + 0.13 * this.pesoPatada], corta).map((v) => v * firme);
     const [, , , , venceLado, giraPatada, adelanta] = this.patada.map((v) => v * this.pesoPatada * firme);
-    const echa = pesoZ + adelanta + firme * (0.13 * suelta - 0.05 * reune - 0.12 * frena);
+    const echa = pesoZ + adelanta + firme * (0.13 * suelta - 0.09 * reune - 0.12 * frena);
     this.cadera.position.set(pesoX, alto, echa);
     // Recién caído, lo que haya que subir la cadera para que ningún pie se hunda en el suelo.
     let hundido = 0;
@@ -565,7 +572,7 @@ export class Muneco {
       const hechiza = i === 0 ? [0.36, TOBILLO, 0, 0.12, 0.05] : [-0.36, TOBILLO + 0.045, 0.4, 0.16, 0.6];
       const clava = i === 0 ? [0.42, TOBILLO + 0.015, -0.28, 0.13, 0.1] : [-0.16, TOBILLO + 0.05, 0.45, 0.16, 0.5];
       const real = (i === 0 ? izquierda : derecha).pie;
-      const pie = mezclar(mezclar(mezclar(mezclar(parado, clava, frena), hechiza, suelta), plantado, corta), [...mezclar(paso((this.fase + i * 0.5) % 1, apoyo, zancada, c, prota), [zancada * real[0], TOBILLO + (MUSLO + PANTORRILLA) * real[1], real[2]], deVerdad), lerp(lerp(lerp(0.075, 0.125, alFrente), 0.13, sigilo), 0.06, c), lerp(0.08, 0.2, sigilo)], marcha);
+      const pie = mezclar(mezclar(mezclar(mezclar(parado, clava, frena), hechiza, Math.max(Math.min(1, suelta), Math.min(1, reune) * (1 - marcha) * 0.8)), plantado, corta), [...mezclar(paso((this.fase + i * 0.5) % 1, apoyo, zancada, c, prota), [zancada * real[0], TOBILLO + (MUSLO + PANTORRILLA) * real[1], real[2]], deVerdad), lerp(lerp(lerp(0.075, 0.125, alFrente), 0.13, sigilo), 0.06, c), lerp(0.08, 0.2, sigilo)], marcha);
       // Pisa menos por delante y empuja más por detrás.
       pie[0] -= prota * marcha * 0.16 * c;
       // Agachado posa el pie con cuidado: lo levanta más.
@@ -608,11 +615,11 @@ export class Muneco {
     const pecho = izquierda.pecho.map((n, k) => n * natural + 0.8 * lanzado * (carrera.pecho[k] ?? 0));
     const torsion = (1 - prota) * lerp(0.1, 0.2, c) * marcha * (1 - this.aire) * vaiven;
     const enAire = lerp(lerp(-0.08, 0.2, cae) + 0.18 * cima, 0.5, this.atras);
-    const inclinaBase = lerp(lerp(0.03, lerp(0.05, prota ? lerp(0.78, 0.6, listo) : 0.36, c), marcha) + this.arranca + 0.06 * chulo + 0.1 * alFrente * (1 - c) * (1 - sigilo) + 0.12 * Math.max(0, acompana) * 1.6 + lerp(1.05, 1.25, prota) * sigilo * (1 - 0.15 * (1 - marcha)) * (1 - c) - 0.2 * frena + 0.26 * suelta - 0.05 * reune, enAire, this.aire) + this.agachado * 1.6;
+    const inclinaBase = lerp(lerp(0.03, lerp(0.05, prota ? lerp(0.78, 0.6, listo) : 0.36, c), marcha) + this.arranca + 0.06 * chulo + 0.1 * alFrente * (1 - c) * (1 - sigilo) + 0.12 * Math.max(0, acompana) * 1.6 + lerp(1.05, 1.25, prota) * sigilo * (1 - 0.15 * (1 - marcha)) * (1 - c) - 0.2 * frena + 0.26 * suelta + 0.14 * reune, enAire, this.aire) + this.agachado * 1.6;
     const inclina = lerp(lerp(inclinaBase, vence, corta) * (1 - caido), 1.1, ovillo);
     const deMagia = this.sitioMano[3] * this.pesoMano;
     // En guardia se pone de lado, con el hombro izquierdo delante; la cabeza no deja de mirar al frente.
-    const perfil = (lerp(-0.62, 0.34, alFrente > 0 ? 1 : 0) * listo * (1 - lerp(0.45, 0.15, alFrente) * marcha) * (1 - c) * firme * (1 - Math.max(reune, suelta)) - 0.5 * frena * firme - 0.35 * this.aire * (1 - cae * 0.6)) * (1 - corta) * (1 - ovillo) * (1 - caido);
+    const perfil = (lerp(-0.62, 0.34, alFrente > 0 ? 1 : 0) * listo * (1 - lerp(0.45, 0.15, alFrente) * marcha) * (1 - c) * firme * (1 - Math.min(1, Math.max(reune, suelta))) - 0.5 * frena * firme - 0.35 * this.aire * (1 - cae * 0.6)) * (1 - corta) * (1 - ovillo) * (1 - caido);
     const [giraCadera, giraCintura, giraPecho] = [this.giros[0], this.giros[1], tronco].map((v) => v * corta + deMagia + perfil + acompana);
     // El costado se cierra hacia el lado contrario del brazo que sube, y la cadera cae del lado que no pisa.
     const costado = corta * (-0.3 * Math.max(0, my - 0.05) - 0.1 * tronco) + firme * (1 - corta) * lerp((prota ? -0.05 : 0.05) * (1 - listo), 0.02 * mece * listo, listo) * (1 - marcha) + 0.3 * Math.min(0, acompana);
@@ -679,9 +686,9 @@ export class Muneco {
       mezclar(suya, [x, -z, e], colgado * marcha).forEach((v, k) => (suya[k] = v));
     }
     const flojo = volando ? [-1.0 * -boca, 0.7, -0.4] : [0, 1.15, boca < 0 ? -0.3 : 0];
-    const suelto = mezclar(mezclar(mezclar(mezclar(libre, [-0.75, 0.75, -0.55], frena), [0.25, 0.5, -1.3], reune * 0.6), mezclar(mezclar(prota ? (this.delantera ? [-1.35, 0.7, -0.6] : [-0.6, 0.95, -0.95]) : [-1.7, 0.35, -0.75], prota ? [-0.6, 0.95, -0.7] : [-0.75, 1.2, -0.45], cae), [-0.85, 0.7, -0.35], this.atras), this.aire), [-0.3 + this.giros[1] * 0.95, 0.62 + 0.25 * Math.max(0, tronco), -1.05 + 0.35 * tronco], corta);
+    const suelto = mezclar(mezclar(mezclar(mezclar(libre, [-0.75, 0.75, -0.55], frena), [0.25, 0.5, -1.3], Math.min(1, reune) * 0.6), mezclar(mezclar(prota ? (this.delantera ? [-1.35, 0.7, -0.6] : [-0.6, 0.95, -0.95]) : [-1.7, 0.35, -0.75], prota ? [-0.6, 0.95, -0.7] : [-0.75, 1.2, -0.45], cae), [-0.85, 0.7, -0.35], this.atras), this.aire), [-0.3 + this.giros[1] * 0.95, 0.62 + 0.25 * Math.max(0, tronco), -1.05 + 0.35 * tronco], corta);
     const [ix, iz, ie] = mezclar(sumar(suelto, [-0.9 * sacudida, 1.0 * sacudida, -0.6 * sacudida]), flojo, caido);
-    const normal = mezclar(mezclar(mezclar(mezclar(suya, armado, conEspada ? enMano : 0), [0.7, -0.85, -0.35], frena), [0.85, -0.6, -0.5], suelta), mezclar(mezclar([0.8, -0.5, -0.45], prota ? [0.3, -0.85, -0.6] : [0.1, -1.25, -0.5], cae), mezclar([0.75, -0.55, -0.9], [0.3, -0.7, -0.85], cae), 1 - enMano), this.aire);
+    const normal = mezclar(mezclar(mezclar(mezclar(suya, armado, conEspada ? enMano : 0), [0.7, -0.85, -0.35], frena), [0.85, -0.6, -0.5], Math.min(1, suelta)), mezclar(mezclar([0.8, -0.5, -0.45], prota ? [0.3, -0.85, -0.6] : [0.1, -1.25, -0.5], cae), mezclar([0.75, -0.55, -0.9], [0.3, -0.7, -0.85], cae), 1 - enMano), this.aire);
     const [dx, dz, de] = mezclar(sumar(normal, [-0.9 * sacudida, -1.0 * sacudida, -0.6 * sacudida]), [flojo[0], -flojo[1], flojo[2]], caido);
     // Entra en la voltereta alargando el brazo hacia el suelo, y luego se encoge.
     const alarga = voltereta > 0 ? 1 - smoothstep(voltereta, 0.18, 0.42) : 0;
@@ -693,7 +700,7 @@ export class Muneco {
     this.moverHombro(izquierdo, 1, encoge + 0.1 * listo * (1 - corta) + 0.12 * corta + 0.12 * sigilo, lerp(-braceo - 0.08 * chulo + 0.12 * listo, -0.3 * tronco, corta));
     this.moverHombro(derecho, -1, encoge + corta * clamp(0.75 * (my + 0.1), -0.12, 0.42) + 0.12 * sigilo + 0.35 * sacando, lerp(braceo - 0.08 * chulo - 0.12 * listo, clamp(0.75 * (mz - 0.12) + 0.3 * tronco, -0.35, 0.45), corta));
     const magia = this.pesoMano * (1 - ovillo) * (1 - caido);
-    if (magia > 0.001) this.llevarMano(izquierdo, this.sitioMano[0], this.sitioMano[1], this.sitioMano[2], magia, CODO_IZQUIERDO);
+    if (magia > 0.001) this.llevarMano(izquierdo, this.sitioMano[0] + tiembla, this.sitioMano[1] + tiembla * 0.7, this.sitioMano[2], magia, CODO_IZQUIERDO);
     else if (entero > 0.001) this.llevarMano(izquierdo, zx, zy, zz, entero, CODO_IZQUIERDO);
     // El escudo mira siempre al frente; caído, acompaña al brazo.
     if (this.escudo?.visible) this.orientarMano(izquierdo, 0.05, 0, 0, false);

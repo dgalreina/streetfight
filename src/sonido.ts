@@ -154,16 +154,16 @@ export function descubierto() {
   nota('triangle', 880, 1240, 0.26, 0.28);
 }
 
-/** Teletransporte: se va hacia lo agudo y llega con un golpe de aire. */
+/** Teletransporte: una llamarada que se aleja, y llega con un golpe de fuego y aire. */
 export function magiaSale() {
   soplo('bandpass', 500, 4200, 1.6, 0.6, 0.06, 0.24);
-  nota('sine', 320, 1500, 0.22, 0.2);
+  soplo('lowpass', 300, 1500, 0.8, 0.7, 0.03, 0.3);
 }
 
 export function magiaLlega() {
   soplo('lowpass', 2600, 160, 0.8, 0.7, 0.004, 0.26);
   nota('sine', 150, 55, 0.6, 0.22);
-  for (const f of [1568, 2093, 2637]) nota('triangle', f, f, 0.06, 0.45);
+  soplo('bandpass', 1400, 300, 0.7, 0.5, 0.01, 0.4);
 }
 
 /** Fuego: prende en la mano, y avisa cuando está cargado del todo. */

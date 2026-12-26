@@ -442,6 +442,46 @@ export const VENCIDO: Tajo = {
   cuerpo: undefined, fin: 0.8,
 };
 
+/** El teletransporte, como el de Clive: sale disparado hacia delante, tendido sobre el aire, con la espada y los brazos atrás. */
+export const VIAJE: Tajo = {
+  ...CHOQUE, nombre: 'viaje',
+  claves: [
+    [0, -0.34, -0.3, -0.1, 0.3, -2.4, -0.2, 0.5, 0.1, 0],
+    [0.05, -0.36, -0.2, -0.36, 0.1, -2.8, -0.45, 0.85, 0, 0],
+    [0.17, -0.4, -0.16, -0.34, 0.1, -2.6, -0.5, 0.7, 0.04, 0],
+  ],
+  cuerpo: [
+    [0, 0.26, -0.2, 0.2, 0.15, -0.3],
+    [0.06, 0.34, -0.24, -0.32, 0, -0.55],
+    [0.17, 0.32, -0.3, -0.1, 0.1, -0.5],
+  ],
+  vuelo: [
+    [0, 0.5, 0.4, 0.8, -0.9, 1.2, 0.3],
+    [0.06, 0.85, 0.3, 1, -0.5, 1.25, 0.6],
+    [0.17, 0.6, 0.5, 0.7, -1.1, 0.8, -0.1],
+  ],
+  fin: 0.17,
+};
+
+/** Y llega agachado, derrapando, con una mano casi en el suelo y la espada abierta; de ahí sube en guardia. */
+export const LLEGADA: Tajo = {
+  ...CHOQUE, nombre: 'llegada',
+  claves: [
+    [0, -0.46, -0.1, -0.2, 0, -2.3, -0.5, 0.55, 0.36, -1],
+    [0.07, -0.5, -0.02, -0.16, -0.1, -2, -0.6, 0.62, 0.42, -1],
+    [0.18, -0.5, -0.04, -0.12, -0.08, -1.9, -0.55, 0.55, 0.38, -1],
+    [0.34, -0.2, -0.24, 0.3, -0.3, -0.7, 0, 0.2, 0.16, -1],
+    [0.46, 0.05, -0.29, 0.36, -0.5, 0.05, 0.3, 0.1, 0.09, -0.8],
+  ],
+  cuerpo: [
+    [0, 0.2, -0.45, 0.3, 0.2, -0.35],
+    [0.07, 0.2, -0.56, 0.24, 0.25, -0.45],
+    [0.18, 0.2, -0.53, 0.26, 0.22, -0.4],
+    [0.46, 0.26, -0.2, 0.05, 0.05, 0],
+  ],
+  fin: 0.46,
+};
+
 /** Dos tajos, una pausa y otro: cinco estocadas seguidas que lo dejan clavado en el sitio. */
 export const RAFAGA: Tajo = {
   nombre: 'ráfaga',

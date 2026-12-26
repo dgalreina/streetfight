@@ -4,7 +4,7 @@ import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './
 import type { Golpe, Luchador } from './combate';
 import { leerAgachar, leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
-import { AEREOS, CHOQUE, CONTRA, ESTOCADA, GIRATORIO, LANZAR, MANDOBLE, PATADAS, PICADO, PICADO_CAE, RAFAGA, REMATA, REMATE, TAJOS, type Tajo } from './tajos';
+import { AEREOS, CHOQUE, CONTRA, ESTOCADA, GIRATORIO, LANZAR, LLEGADA, MANDOBLE, PATADAS, PICADO, PICADO_CAE, RAFAGA, REMATA, REMATE, TAJOS, posturaEn, VIAJE, type Tajo } from './tajos';
 
 /** Andando: en guardia, y paseando sin peligro. */
 const ANDAR = 2;
@@ -60,18 +60,34 @@ const CHOCA = { justo: 0.34, seguido: 0.13, pausa: 0.3, contra: 1.15, dano: 8, e
  * Teletransporte: lo que dura el viaje, lo que tarda en recargarse, hasta dónde alcanza, a qué distancia
  * del enemigo aparece, y desde qué cercanía sale a su espalda. Sin enemigos, avanza `solo` metros.
  */
-const MAGIA = { dura: 0.17, recarga: 0.9, alcance: 16, junto: 1.25, espalda: 1.9, solo: 5, respiro: 0.25 };
+const MAGIA = { dura: 0.17, recarga: 0.9, alcance: 16, junto: 1.5, espalda: 1.9, solo: 5, respiro: 0.25, vuelca: 0.38, derrapa: 3, mueve: 0.14 };
 /** Altura a la que se queda, como mucho, si se usa en el aire contra alguien que está en el suelo. */
 const SOBREVUELO = 0.9;
 
 /** Bola de fuego: segundos hasta cargarla del todo, lo que dura el gesto y en qué momento sale de la mano. */
-const FUEGO = { carga: 0.9, gesto: 0.32, sale: 0.07, alcance: 24 };
+const FUEGO = { carga: 0.9, gesto: 0.46, sale: 0.1, alcance: 24, recula: 2.6 };
 /** Saca la espada si hay alguien a estos metros, o a estos si ya sabe de él; y la guarda tras estos segundos sin peligro. */
 const PELIGRO = { metros: 9, sabe: 18, calma: 2.5 };
 /** Segundo salto, en el aire: impulso, lo que dura la vuelta, y desde qué parte puede atacar. Casi en el suelo ya no sale: cuenta como el salto siguiente. */
 const DOBLE = { salto: 7.4, dura: 0.44, ataca: 0.6, cerca: 0.6 };
-/** La mano izquierda al cargar y al lanzar: x, y, z desde el hombro, y giro del tronco. */
-const MANO = { carga: [0.3, 0.02, 0.06, 0.4], lanza: [-0.1, 0.06, 0.52, -0.45] } as const;
+/**
+ * La mano izquierda con el fuego: x, y, z desde el hombro, y giro del tronco. Según la carga, la va echando atrás, a la altura de la cadera;
+ * al lanzarlo (por segundos), la saca de golpe hacia delante con todo el cuerpo, y el retroceso se la levanta.
+ */
+const CARGA_FUEGO = [
+  [0, 0.26, -0.12, 0.26, 0.1],
+  [0.25, 0.34, -0.26, -0.1, 0.65],
+  [0.55, 0.33, -0.3, -0.3, 0.95],
+  [1, 0.31, -0.3, -0.38, 1.1],
+];
+const LANZA_FUEGO = [
+  [0, 0.3, -0.2, -0.2, 0.7],
+  [0.05, 0.12, -0.04, 0.3, -0.1],
+  [0.1, -0.12, 0.05, 0.57, -0.75],
+  [0.15, -0.1, 0.16, 0.5, -0.72],
+  [0.22, -0.06, 0.24, 0.45, -0.62],
+  [0.46, 0.04, 0.02, 0.44, -0.3],
+];
 
 /** Qué golpe sigue a otro si se pulsa a tiempo... */
 function siguiente(tajo?: Tajo): Tajo {
@@ -258,6 +274,8 @@ export class Jugador implements Luchador {
   private rumboFuego = 0;
   private destino?: Luchador;
   private brillo = 0;
+  /** Segundos desde que llegó de un teletransporte. */
+  private llegado = Infinity;
   private readonly origen = new THREE.Vector3();
   private readonly meta = new THREE.Vector3();
   private reloj = 0;
@@ -327,7 +345,8 @@ export class Jugador implements Luchador {
     this.desdeTajo = this.desdeLanzar = this.desdeContra = Infinity;
     this.grupo.position.set(0, 0, 0);
     this.grupo.rotation.y = Math.PI;
-    this.modelo.position.y = 0;
+    this.modelo.position.y = this.modelo.rotation.x = 0;
+    this.llegado = Infinity;
     this.velocidad.set(0, 0, 0);
     this.vida = VIDA;
     this.subida = this.tumbado = 0;
@@ -349,13 +368,18 @@ export class Jugador implements Luchador {
     this.temblor = Math.max(0, this.temblor - dt / 0.16);
     this.muneco.grupo.position.x = this.muneco.apartado + (this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0);
     this.brillo = Math.max(0, this.brillo - dt / 0.3);
-    this.muneco.destellar(this.temblor ** 2, 0, this.brillo);
+    this.muneco.destellar(this.temblor ** 2, 1.3 * this.brillo, 0, 0.42 * this.brillo);
   }
 
   /** Pierde el fuego que tuviera entre manos. */
   private apagar() {
     this.carga = 0;
     this.desdeFuego = this.gesto = Infinity;
+  }
+
+  /** Lo cargado que va el fuego que lleva en la mano, también mientras saca el brazo para lanzarlo. */
+  get fuegoEnMano() {
+    return this.gesto < FUEGO.sale && this.estado === 'libre' ? this.fuerzaFuego : this.carga;
   }
 
   /** Dónde está la mano de la magia. */
@@ -430,6 +454,7 @@ export class Jugador implements Luchador {
     const rumbo = new THREE.Vector3(Math.sin(this.rumboFuego), 0, Math.cos(this.rumboFuego));
     if (blanco) rumbo.copy(blanco.grupo.position).setY(blanco.grupo.position.y + 0.95).sub(sitio).normalize();
     this.alLanzar?.(sitio, rumbo, this.fuerzaFuego, blanco);
+    if (this.enSuelo) this.velocidad.set(rumbo.x, 0, rumbo.z).normalize().multiplyScalar(-FUEGO.recula * this.fuerzaFuego);
   }
 
   /** Decide a quién va el fuego y hacia dónde hay que mirar. */
@@ -471,7 +496,7 @@ export class Jugador implements Luchador {
       this.grupo.rotation.y = giro;
     }
     this.alSalir?.();
-    this.modelo.visible = false;
+    this.brillo = 1;
     this.pasar('magia');
   }
 
@@ -494,7 +519,7 @@ export class Jugador implements Luchador {
   }
 
   /** Viaja hasta el enemigo, que puede estar moviéndose, y reaparece a su lado mirándolo. */
-  private viajar() {
+  private viajar(dt: number) {
     const posicion = this.grupo.position;
     if (this.destino) {
       const { x, y, z } = this.destino.grupo.position;
@@ -515,6 +540,9 @@ export class Jugador implements Luchador {
     }
     const s = Math.min(1, this.reloj / MAGIA.dura);
     posicion.lerpVectors(this.origen, this.meta, s * s * (3 - 2 * s));
+    this.modelo.rotation.x = MAGIA.vuelca * Math.sin(Math.PI * Math.min(1, s * 0.85 + 0.15));
+    this.brillo = 1;
+    this.muneco.animar(dt, { rapidez: 0, enSuelo: false, subida: 0, giro: 0, porte: 'mano', tajo: { cual: VIAJE, tiempo: this.reloj } });
     if (s === 1) this.aparecer();
   }
 
@@ -531,15 +559,18 @@ export class Jugador implements Luchador {
     this.subida = this.enSuelo ? 0 : 2.6;
     this.sinSuelo = this.enSuelo ? 0 : Infinity;
     this.aereos = 0;
-    this.velocidad.set(0, 0, 0);
-    this.modelo.position.y = 0;
-    this.modelo.visible = true;
+    // Llega con la inercia del viaje: derrapa un poco.
+    this.velocidad.set(posicion.x - this.origen.x, 0, posicion.z - this.origen.z);
+    if (this.enSuelo) this.velocidad.clampLength(0, 1).multiplyScalar(MAGIA.derrapa);
+    else this.velocidad.set(0, 0, 0);
+    this.modelo.position.y = this.modelo.rotation.x = 0;
+    this.llegado = this.enSuelo ? 0 : Infinity;
+    this.enCalma = 0;
     this.recarga = MAGIA.recarga;
     this.respiro = Math.max(this.respiro, MAGIA.respiro);
     this.desdeTajo = this.desdeContra = Infinity;
     this.brillo = 1;
     this.pasar('libre');
-    this.muneco.animar(0);
     this.alLlegar?.();
   }
 
@@ -739,7 +770,7 @@ export class Jugador implements Luchador {
     const lanza = this.gesto < FUEGO.gesto && this.estado === 'libre';
     if (lanza) this.pedida.multiplyScalar(0.25);
     this.atacar(dt, this.pedida.lengthSq() > 0);
-    if (this.estado === 'magia') return this.viajar();
+    if (this.estado === 'magia') return this.viajar(dt);
     if (this.estado === 'choque') this.velocidad.set(0, 0, 0);
     this.agacharse(dt);
     const libre = this.estado === 'libre';
@@ -809,6 +840,8 @@ export class Jugador implements Luchador {
     const avance = this.velocidad.x * Math.sin(this.grupo.rotation.y) + this.velocidad.z * Math.cos(this.grupo.rotation.y);
     const derribado = this.estado === 'vuelo' || this.estado === 'suelo';
     this.enCalma = this.tajo || this.hayPeligro() ? 0 : this.enCalma + dt;
+    this.llegado += dt;
+    if (!libre || this.tajo || lanza || this.carga > 0 || !this.enSuelo || (this.pedida.lengthSq() > 0 && this.llegado > MAGIA.mueve)) this.llegado = Infinity;
     // En pleno salto no la guarda: espera a pisar.
     this.armado = this.enCalma < PELIGRO.calma || (this.armado && !this.enSuelo);
     this.muneco.animar(dt, {
@@ -816,12 +849,13 @@ export class Jugador implements Luchador {
       enSuelo: this.enSuelo || derribado,
       subida: derribado ? 0 : this.subida,
       giro,
-      tajo: this.estado === 'choque' ? { cual: CHOQUE, tiempo: this.pulso } : this.tajo && { cual: this.tajo, tiempo: this.tiempo },
+      tajo: this.estado === 'choque' ? { cual: CHOQUE, tiempo: this.pulso } : this.tajo ? { cual: this.tajo, tiempo: this.tiempo } : this.llegado < LLEGADA.fin ? { cual: LLEGADA, tiempo: this.llegado } : undefined,
       tumbado: this.tumbado,
       boca: this.boca,
       agachar: this.encogido + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
       volando: this.estado === 'vuelo',
-      mano: lanza ? MANO.lanza : this.carga > 0 ? MANO.carga : undefined,
+      mano: lanza ? posturaEn(LANZA_FUEGO, this.gesto) : this.carga > 0 ? posturaEn(CARGA_FUEGO, this.carga) : undefined,
+      fuerza: lanza ? this.fuerzaFuego : this.carga,
       guardia: libre && this.enSuelo && this.armado ? 1 : 0,
       porte: this.armado ? 'mano' : 'espalda',
       sigilo: this.enSuelo ? this.encogido / AGACHADO.baja : 0,
@@ -848,11 +882,13 @@ export class Jugador implements Luchador {
 
   /** Rumbo hacia el enemigo fijado, si toca andar mirándolo: corriendo se mira hacia donde se corre. */
   private caraAlFijado() {
-    if (!this.fijado || this.pedida.length() > ANDAR + 0.1) return undefined;
-    const { x, z } = this.fijado.grupo.position;
+    // Cargando el fuego, mira a quien se lo va a tirar.
+    const cual = this.fijado ?? (this.carga > 0 ? this.senalado(FUEGO.alcance) : undefined);
+    if (!cual || this.pedida.length() > ANDAR + 0.1) return undefined;
+    const { x, z } = cual.grupo.position;
     const [dx, dz] = [x - this.grupo.position.x, z - this.grupo.position.z];
     const lejos = Math.hypot(dx, dz);
-    return lejos > CARA_A_CARA || lejos < 0.2 ? undefined : { rumbo: Math.atan2(dx, dz) };
+    return lejos > (this.carga > 0 ? FUEGO.alcance : CARA_A_CARA) || lejos < 0.2 ? undefined : { rumbo: Math.atan2(dx, dz) };
   }
 
   /** Baja escalones andando; si el desnivel es mayor, o al saltar, vuela hasta caer. */
