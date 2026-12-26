@@ -78,6 +78,19 @@ export class Mano {
     if (this.ahora.some((v, i) => Math.abs(v - this.puesto[i]) > 0.004)) this.colocar();
   }
 
+  /** Para mover una mano de verdad: cuánto gira cada tramo (`j`) de cada dedo (`k`, el pulgar el último) desde el anterior. */
+  doblar(tramo: (k: number, j: number, giro: THREE.Quaternion) => void) {
+    const v = this.ahora;
+    for (let k = 0; k < 5; k++) {
+      const pulgar = k === 4;
+      const dobla = pulgar ? [v[10], v[11], v[12]] : [v[2 * k], v[2 * k + 1], v[2 * k + 1] * 0.65];
+      for (let j = 0; j < 3; j++) tramo(k, j, this.tuerce.setFromEuler(this.angulos.set(j ? 0 : pulgar ? -v[9] : -v[8] * (1.5 - k), 0, -this.lado * dobla[j], 'XYZ')));
+    }
+  }
+
+  private readonly angulos = new THREE.Euler();
+  private readonly tuerce = new THREE.Quaternion();
+
   private readonly base = new THREE.Matrix4();
   private readonly giro = new THREE.Matrix4();
   private readonly punto = new THREE.Vector3();

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { abrir, avanzar, fallar } from './carga';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
 import { CARACTERES } from './caracteres';
@@ -192,12 +193,15 @@ function ajustarTamano() {
 window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
-// Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
-
 const medidas = new Medidas(renderer, cuadrilla.voces.guion);
 const ajustes = new Ajustes(medidas);
 ajustes.alPatron = () => empezar(ESTRENO);
+
+await jugador.listo.catch((error) => fallar(error, true));
+avanzar(0.92, 'Preparando la calle');
+// Lo que tarda la gráfica en prepararse, aquí y no al primer golpe de vista.
+await renderer.compileAsync(escena, camara.camara);
+
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   reloj.update();
@@ -258,3 +262,11 @@ renderer.setAnimationLoop(() => {
   marcador.actualizar();
   dibujar();
 });
+// Con un par de fotogramas ya dibujados, se abre.
+setTimeout(() => {
+  portada.lista = true;
+  abrir();
+}, 150);
+
+// Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });

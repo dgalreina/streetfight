@@ -192,12 +192,18 @@ export class Jugador implements Luchador {
   /** A quién va el tajo: se le sigue apuntando hasta casi dar. */
   private blanco?: Luchador;
 
+  /** Ya tiene su cuerpo de verdad. */
+  readonly listo: Promise<void>;
+
   constructor(
     private readonly bloques: readonly Bloque[],
     private readonly enemigos: readonly Luchador[] = [],
   ) {
     this.modelo.add(this.muneco.grupo);
     this.muneco.ponerCorrea();
+    // Con ?muneco en la dirección, el de antes.
+    this.listo = new URLSearchParams(location.search).has('muneco') ? Promise.resolve() : this.muneco.encarnar(`${import.meta.env.BASE_URL}modelos/protagonista.glb`);
+    this.listo.catch(() => {}); // Lo enseña main.ts, que es quien lo espera.
     this.grupo.add(this.modelo);
   }
 

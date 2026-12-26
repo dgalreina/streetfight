@@ -1,4 +1,6 @@
-Scripts copiados tal cual de ../palacio-zhou el 24-12-2026. Son el punto de partida, no
+`luchador.py`, `cara.py` y `sastre.py`, con `cabeza/`, `cuerpo/` y `caidas/`, hacen al protagonista de este juego.
+
+Los demás son scripts copiados tal cual de ../palacio-zhou el 24-12-2026. Son el punto de partida, no
 los personajes de este juego: `protagonista.py` hace una mujer de la corte y
 `cortesano.py`, un joven, los dos con ropa larga. Cómo funciona cada uno está en
 `../PERSONAJES.md`.

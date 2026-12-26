@@ -30,7 +30,7 @@ function leer(entrada: THREE.LightingModelDirectInput) {
 const lambert = (color: Vec3) => BRDF_Lambert({ diffuseColor: color }) as unknown as Vec3;
 
 /** Cuánto se cuela la luz bajo la piel en rojo, verde y azul: el rojo llega más lejos. */
-const PIEL_ALCANCE = vec3(0.52, 0.18, 0.09);
+const PIEL_ALCANCE = vec3(0.27, 0.13, 0.085);
 /** Brillo fino de la grasa de la piel, encima del suyo. */
 const PIEL_GRASA = 0.38;
 const PIEL_GRASA_RUGOSIDAD = 0.34;
@@ -57,7 +57,7 @@ class LuzPiel extends THREE.PhysicalLightingModel {
     const dispersa = llega.pow(1.5).sub(vec3(cara.clamp())).max(0);
     difusa.addAssign(dispersa.mul(luz).mul(lambert(diffuseColor.rgb)));
     const grasa: Vec3 = BRDF_GGX({ lightDirection: direccion, f0: vec3(0.028), f90: float(1), roughness: float(PIEL_GRASA_RUGOSIDAD) }) as unknown as Vec3;
-    const cuanta = this.empolvada ? smoothstep(0.62, 0.36, roughness as unknown as THREE.Node<'float'>).mul(1.7).add(0.2) : float(1);
+    const cuanta = this.empolvada ? smoothstep(0.62, 0.36, roughness as unknown as THREE.Node<'float'>).mul(1.7).add(0.2) : smoothstep(0.86, 0.6, roughness as unknown as THREE.Node<'float'>);
     reflejo.addAssign(normalView.dot(direccion).clamp().mul(luz).mul(grasa).mul(cuanta).mul(PIEL_GRASA));
   }
 }

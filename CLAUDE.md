@@ -92,6 +92,10 @@ Las historias de cada uno, provisionales, están en voces/personalidades.json: g
 Sonnet, que escribe mejor pero tarda 7-13 s y cuesta unas 20 veces más: le importa más la rapidez. Lo único grabado, aparte de Sofi: los gritos de dolor y de muerte (voces/quejidos, quejidos.ts), que cortan lo que
 esté diciendo el que recibe un golpe (al morir gritan siempre, con uno de los suyos de morir y la voz cayendo). Son de personas reales, una por personaje, de dominio público (opengameart.org): las voces inventadas leen el «argh» sin gritar (lo rechazó el 26-12-2026), y las risas (voces/risas.json), que chirp.ts pega a la voz de reserva porque no sabe reírse. Faltan las risas del Risas y del Mecha: hay
 que pedirlas a Gemini cuando haya cupo.
+El protagonista ya tiene cuerpo de verdad (public/modelos/protagonista.glb; con ?muneco en la dirección sale el de antes): cuerpo.ts lo pone sobre las
+articulaciones del muñeco, así que valen todas las animaciones; arrugas.ts dobla la ropa. Lo hace blender/luchador.py (ver PERSONAJES.md). Va por partes, enseñando cada una:
+cara (aprobada: no tocarla sin que lo pida) y cuerpo hechos; faltan camiseta, vaqueros, cuero y botas, espada y vaina, y los tatuajes, en capa aparte. El listón: que la lámina y el juego no se distingan.
+carga.ts, la pantalla de carga (tanto por ciento, reintentos y fallo): tapa todo hasta que está el protagonista y la gráfica preparada.
 Decidido el 25-12-2026: primero que jugar sea muy divertido, con muñecos; las caras, después.
 Cada push a main publica la web en https://dgalreina.github.io/streetfight/.
 Se prueba en el navegador y con muñecos; según salga, se sigue así o se pasa a un motor.
@@ -106,9 +110,7 @@ mientras no se decida entre navegador y motor.
   controles; camara.ts y colisiones.ts; vivo.ts, piel y pelo (aún sin usar).
 - blender: los scripts para hacer personajes (ver blender/LEEME.md).
 - public/modelos: los GLB exportados. personajes: un JSON por luchador.
-- referencias: imágenes que pone el usuario.
-- La pantalla de carga con tanto por ciento y errores no se ha copiado: está en
-  ../palacio-zhou/src/carga.ts y hará falta cuando haya modelos que descargar.
+- referencias: imágenes que pone el usuario. Son privadas: no se suben (.gitignore).
 
 Para probarlo: npm run dev (http://localhost:5287). Para verlo también en el móvil, con la
 misma wifi: npm run movil, y abrir en el móvil la dirección «Network» que sale.

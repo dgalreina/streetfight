@@ -11,3 +11,7 @@ infra/cdk.out/
 
 # Tomas de las voces, una a una: con ellas se montan los MP3 de public/voces
 voces/tomas/
+
+# Fotos de referencia: son privadas y el repositorio es público
+referencias/*
+!referencias/LEEME.txt

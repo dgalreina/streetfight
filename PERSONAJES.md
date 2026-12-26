@@ -5,6 +5,16 @@ ya están copiados en `blender/`; lo que mueve y pinta a los personajes en el ju
 `../palacio-zhou/src` (salvo `vivo.ts`, ya copiado) y se trae cuando haga falta. Las medidas
 y colores de los scripts son de aquellos dos personajes.
 
+## El protagonista de aquí
+`blender/luchador.py` lo monta entero (`-- --capturas CARPETA --glb public/modelos/protagonista.glb`, 1 minuto). Se copia de unas láminas
+hechas con OpenAI (frente, espalda, perfil y tres cuartos), que no se suben.
+- **Cara** (`cara.py`, `cabeza/`): malla de ICT-FaceKit (USC ICT, licencia MIT: hay que citarlo), ajustada a las láminas, con su piel y el pelo a tiras.
+- **Cuerpo** (`cuerpo/`): malla, piel y relieve ya calculados a partir de las láminas: primero el contorno en todas las vistas y luego el músculo, sin mover el bulto.
+  A la piel hay que quitarle las sombras de la lámina, o se suman a las del juego y todo parece más hinchado.
+- **Vello**: pintado en la piel; en 3D solo asoma en el contorno (`avivar`, en cuerpo.ts), porque de frente se ve a puntos.
+- **Ropa** (`sastre.py`, `caidas/`): ya caída sobre el cuerpo.
+- Comparar siempre lámina y juego con la misma cámara, lejos y con teleobjetivo (5 m): de cerca engorda los brazos y encoge la cabeza.
+
 ## Resumen
 Todo sale de scripts de Python que ejecuta Blender sin ventana: no se retoca nada a
 mano, así que cualquier cambio se repite con una orden. El orden es: cuerpo → ropa →

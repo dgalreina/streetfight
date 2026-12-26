@@ -769,3 +769,77 @@ body:has(.jefe.visible) .cartel.arriba {
   background: linear-gradient(to right, #ffb347 calc(var(--fuerza) * 100%), #b3261e calc(var(--fuerza) * 100%));
   box-shadow: 0 0 14px rgb(255 160 60 / 0.6);
 }
+
+/* La pantalla de carga, por encima de todo. */
+#carga {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #12151b;
+  color: #fff;
+  font: 600 15px system-ui, sans-serif;
+  text-align: center;
+  touch-action: none;
+  transition: opacity 0.5s;
+}
+
+#carga.abierta {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#carga > strong {
+  font-size: 28px;
+}
+
+#carga p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+#carga small {
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+#barra {
+  width: min(320px, 70vw);
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.15);
+}
+
+#barra::-webkit-progress-bar {
+  background: transparent;
+}
+
+#barra::-webkit-progress-value {
+  background: #ffce5c;
+}
+
+#barra::-moz-progress-bar {
+  background: #ffce5c;
+}
+
+#fallo:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+#fallo button {
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+}

@@ -13,6 +13,8 @@ export class Portada {
   private readonly rotulo = document.createElement('strong');
   private esperando = false;
   private mudo = false;
+  /** Hasta que acaba la pantalla de carga no se puede quitar. */
+  lista = false;
 
   /** `alEmpezar` se llama al quitarla la primera vez. */
   constructor(private alEmpezar?: () => void) {
@@ -34,6 +36,7 @@ export class Portada {
 
   /** Con el mando de consola: no todos los navegadores lo dan por toque. Si sigue mudo, se avisa una vez y luego se deja jugar. */
   pulsar() {
+    if (!this.lista) return;
     encender();
     if (despierto() || this.mudo) return this.quitar();
     if (this.esperando) return;
@@ -53,6 +56,7 @@ export class Portada {
   }
 
   private quitar() {
+    if (!this.lista) return;
     this.fondo.classList.remove('visible');
     this.mudo = false;
     this.alEmpezar?.();

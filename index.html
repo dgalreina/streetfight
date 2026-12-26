@@ -8,6 +8,17 @@
     <link rel="stylesheet" href="/src/estilos.css" />
   </head>
   <body>
+    <div id="carga">
+      <strong>Cargando</strong>
+      <progress id="barra" max="1" value="0"></progress>
+      <p><span id="tanto">0 %</span> <small id="detalle"></small></p>
+      <div id="fallo" hidden>
+        <p id="mensaje"></p>
+        <small id="tecnico"></small>
+        <button id="reintentar" type="button">Reintentar</button>
+        <button id="sin-el" type="button">Jugar con el muñeco</button>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

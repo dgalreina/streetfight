@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { abrigo, adornar } from './adornos';
 import { MECHA, PATRON } from './caracteres';
+import { cargarCuerpo, Cuerpo } from './cuerpo';
 import { Mano, PUNO, type Gesto } from './manos';
 import { posturaEn, type Tajo } from './tajos';
 import { andar, correr, vuelo, type Andar } from './andares';
@@ -206,6 +207,8 @@ export class Muneco {
   /** La de la cabeza, que al Mecha se le va encendiendo. */
   private readonly cara: THREE.MeshStandardMaterial;
   private enfado = 0;
+  private carne?: Cuerpo;
+  private correa?: THREE.Mesh;
   private abrigo: THREE.Group[] = [];
   private readonly adornos = new Map<number, THREE.Group | undefined>();
   private fase = 0;
@@ -329,6 +332,19 @@ export class Muneco {
     this.animar(0);
   }
 
+  /** Lo cambia por un cuerpo de verdad en cuanto se descarga; hasta entonces, y si falla, se queda el muñeco. */
+  async encarnar(url: string) {
+    const modelo = await cargarCuerpo(url);
+    const { pelvis, cintura, pecho, cuello, brazos, piernas, manos } = this;
+    const suyos = new Set<THREE.Material>([this.piel, this.junta, this.cara]);
+    this.grupo.traverse((o) => {
+      if (o instanceof THREE.Mesh && suyos.has(o.material)) o.visible = false;
+    });
+    if (this.correa) this.correa.visible = false;
+    this.carne = new Cuerpo(modelo, { pelvis, cintura, pecho, cuello, brazos, piernas, manos });
+    this.grupo.add(this.carne);
+  }
+
   private hacerPenacho() {
     const material = new THREE.MeshStandardMaterial({ color: 0xd23a26, emissive: 0x5a0f06, roughness: 0.6 });
     const pluma = new THREE.SphereGeometry(1, 12, 10);
@@ -394,6 +410,7 @@ export class Muneco {
   /** Lo enciende de blanco, de rojo, de azul o de verde: 0, nada; 1, del todo. */
   destellar(blanco: number, rojo = 0, azul = 0, verde = 0) {
     for (const material of [this.piel, this.junta, this.cara]) material.emissive.setRGB(blanco * 0.5 + rojo * 0.6, blanco * 0.5 + azul * 0.4 + verde * 0.5, blanco * 0.5 + azul * 1.2);
+    this.carne?.destellar(blanco * 0.5 + rojo * 0.6, blanco * 0.5 + azul * 0.4 + verde * 0.5, blanco * 0.5 + azul * 1.2);
     this.cara.emissive.r += 0.9 * this.enfado ** 2;
     this.cara.emissive.g += 0.08 * this.enfado ** 2;
   }
@@ -949,7 +966,8 @@ export class Muneco {
     this.funda = 1;
     const cuero = new THREE.MeshStandardMaterial({ color: 0x2a1d16, roughness: 0.75 });
     const puntos = [[-0.1, 0.292, 0.02], [-0.045, 0.21, 0.108], [0.05, 0.08, 0.124], [0.148, -0.03, 0.06], [0.162, -0.05, -0.01], [0.13, -0.02, -0.075], [0.04, 0.09, -0.12], [-0.055, 0.21, -0.108]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
-    this.poner(this.pecho, new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(puntos, true), 48, 0.013, 6, true), cuero), 0, 0, 0);
+    this.correa = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(puntos, true), 48, 0.013, 6, true), cuero);
+    this.poner(this.pecho, this.correa, 0, 0, 0);
     // El mango asoma por encima del hombro derecho y la punta queda junto a la cadera izquierda, con la hoja plana contra la espalda.
     this.enEspalda.position.set(-0.19, 0.36, -0.15);
     const hacia = new THREE.Vector3(0.42, -0.85, 0.02).normalize();
