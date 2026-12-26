@@ -73,6 +73,11 @@ combate.alPasar = (suceso, quien) => {
   cuadrilla.piques.ocurre(suceso, quien);
   if (suceso === 'falla') cuadrilla.aprovechar(jugador.grupo.position);
 };
+combate.mascota = sofi;
+sofi.alMorder = (quien, dano, direccion, cara, sitio) => combate.morder(quien, dano, direccion, cara, sitio);
+combate.alMorder = (quien) => {
+  if (quien !== cuadrilla.patron) cuadrilla.voces.golpear(quien);
+};
 combate.alEnfocar = (cual, quien) => camara.enfocar(cual, jugador.grupo.position, quien?.grupo.position, quien?.grupo.scale.y);
 combate.alChocar = (largo) => marcador.anunciar('¡Choque!', '', largo ? 700 : 600, true);
 combate.alAcabarChoque = (gana, largo) => {

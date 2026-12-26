@@ -9,6 +9,7 @@ import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 import { radioOnda } from './fuego';
 import type { Suceso } from './piques';
+import type { Sofi } from './sofi';
 import { vibrarMando } from './entrada';
 import * as sonido from './sonido';
 import { DISPARO, lucimiento, PICADO, REMATE, REMATE_DE_COMBO, REVIENTA, type Tajo } from './tajos';
@@ -95,6 +96,8 @@ const CHOCADO = [60, 110];
 const DESPACIO = { golpazo: [0.3, 0.2], parada: [0.25, 0.24], ganado: [0.3, 0.3], ultimo: [0.22, 0.85] } as const;
 /** Tras una esquiva perfecta, o mientras otros empujan, los enemigos van así de lentos. */
 const LENTITUD = 0.22;
+/** Puntos de estilo por cada mordisco de Sofi en la cara. */
+const MORDISCO = 10;
 /** Puntos de estilo por vencer a uno. */
 const VENCER = 25;
 
@@ -219,6 +222,9 @@ export class Combate {
   alPasar?: (suceso: Suceso, quien?: Enemigo) => void;
   /** El jugador empieza un movimiento. */
   alAtacar?: (tajo: Tajo) => void;
+  /** Sofi, a quien también le pueden dar; y avisa de que ha mordido a uno. */
+  mascota?: Sofi;
+  alMorder?: (quien: Enemigo) => void;
   private movimiento = 0;
   private empezado = 0;
   private readonly miEstela: Estela;
@@ -436,7 +442,31 @@ export class Combate {
         if (this.choque.probar(filo.dueno as Enemigo)) return;
         this.lamentar(this.impactar(filo, rival, punto) ?? false, filo.dueno as Enemigo);
       });
+      if (dtEnemigos > 0 && filo.dueno.cortando) this.rozarMascota(filo);
     }
+  }
+
+  /** Sofi clava los dientes: `cara`, si está colgado de ella. */
+  morder(quien: Enemigo, dano: number, direccion: THREE.Vector3, cara: boolean, sitio: THREE.Vector3) {
+    quien.morder(dano, direccion, cara);
+    this.efectos.rozar(sitio, ARRIBA, 4);
+    sonido.mordisco();
+    if (cara) this.estilo.sumar(MORDISCO);
+    this.alTocar?.(quien);
+    if (quien.vida === 0) this.premiar(quien);
+    else this.alMorder?.(quien);
+  }
+
+  /** La espada de un enemigo le da a Sofi. */
+  private rozarMascota({ dueno, base, punta }: Filo) {
+    const { mascota } = this;
+    if (!mascota?.alcanzable) return;
+    const { x, y, z } = mascota.grupo.position;
+    const punto = new THREE.Vector3();
+    if (separacion(base, punta, new THREE.Vector3(x, y + 0.08, z), new THREE.Vector3(x, y + 0.3, z), punto) > 0.26) return;
+    this.efectos.rozar(punto, ARRIBA, 8);
+    sonido.impacto(false);
+    mascota.recibir(new THREE.Vector3(x, 0, z).sub(dueno.grupo.position).setY(0));
   }
 
   /** El Patrón cae del salto y revienta el suelo: da a quien tenga los pies en él y esté dentro del círculo. */
@@ -447,6 +477,9 @@ export class Combate {
     this.efectos.impacto(sitio.clone().setY(sitio.y + 0.15), new THREE.Vector3(0, 1, 0), true);
     this.efectos.temblar(ESTAMPIDA.temblor * cerca);
     sonido.estampida(cerca);
+    const { mascota } = this;
+    const aSofi = mascota?.grupo.position.clone().sub(sitio).setY(0);
+    if (mascota?.alcanzable && aSofi && aSofi.length() < radio) mascota.recibir(aSofi);
     if (direccion.length() > radio || Math.abs(position.y - sitio.y) > ESTAMPIDA.alto || !this.jugador.golpeable) return;
     if (direccion.lengthSq() < 1e-4) direccion.set(0, 0, 1);
     direccion.normalize();

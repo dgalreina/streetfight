@@ -66,6 +66,8 @@ const SENALA = [-0.05, 0.12, 0.5, -0.35] as const;
 const RASTREA = { corre: 4.4, anda: 1.9, nervioso: 4 };
 /** Tiene que llevar perdido al jugador este rato para que un golpe lo pille por sorpresa. */
 const DESPREVENIDO = 1;
+/** Cuando lo muerde Sofi: segundos que se tambalea, los que tarda en reponerse cuando le suelta la cara, y lo deprisa que da tumbos. */
+const MORDIDO = { tambalea: 0.55, suelta: 0.35, tumbos: 0.9 };
 /** Por la espalda: desde qué distancia se le puede agarrar, lo de espaldas que tiene que estar (coseno), y la parte de su vida que pierde el que manda. */
 const ESPALDA = { metros: 1.9, coseno: -0.25, jefe: 0.6 };
 /** Lo que se lleva las manos al cuello, sujeto. */
@@ -496,6 +498,58 @@ export class Enemigo implements Luchador, Hablante {
     this.ocupar();
   }
 
+  /** Segundos que le quedan con Sofi colgado de la cara. */
+  private agarrado = 0;
+
+  /** Sofi puede morderlo ahora; y si además puede quedarse colgado de su cara. */
+  get mordible() {
+    return this.vida > 0 && this.enPie && !this.porrazo;
+  }
+
+  get aferrable() {
+    return this.mordible;
+  }
+
+  rostro(sitio: THREE.Vector3) {
+    return this.muneco.rostro(sitio);
+  }
+
+  /** Lo muerde Sofi. En el tobillo se tambalea, y se le corta el ataque si es flojo y aún no ha salido; en la cara, siempre. */
+  morder(dano: number, direccion: THREE.Vector3, cara: boolean): void {
+    if (this.vida <= dano) {
+      this.golpear({ direccion, corte: direccion, empuje: 2.5, dano, derriba: false, sorpresa: true });
+      return;
+    }
+    this.vida -= dano;
+    this.alDanar?.(dano, direccion);
+    this.temblor = 0.6;
+    this.orden = undefined;
+    this.local.copy(direccion).applyQuaternion(this.corteInverso.copy(this.grupo.quaternion).invert());
+    this.muneco.encajar(this.local.x * 0.5, cara ? -0.6 : 0.5, this.lado * 0.4, cara ? 0.6 : 0.75);
+    if (this.estado === 'ataca') {
+      if (!cara && (this.elegido.derriba || this.tiempo >= this.elegido.activo[0])) return;
+      this.pasar('pie');
+      this.esperar();
+    }
+    this.aturdido = Math.max(this.aturdido, MORDIDO.tambalea);
+  }
+
+  /** Con Sofi en la cara no puede atacar ni taparse: da tumbos y manotazos. */
+  forcejear(dt: number): void {
+    this.agarrado = 0.12;
+    this.aturdido = Math.max(this.aturdido, MORDIDO.suelta);
+    this.abierto = Math.max(this.abierto, MORDIDO.suelta);
+    this.tumbos += dt;
+    const { y: giro } = this.grupo.rotation;
+    const v = MORDIDO.tumbos;
+    this.velocidad.x = -Math.sin(giro + Math.sin(this.tumbos * 5)) * v;
+    this.velocidad.z = -Math.cos(giro + Math.sin(this.tumbos * 5)) * v;
+    this.grupo.rotation.y += Math.sin(this.tumbos * 7) * 2.2 * dt;
+    this.muneco.encajar(Math.sin(this.tumbos * 13) * 5 * dt, -3.2 * dt, Math.sin(this.tumbos * 11) * 5 * dt, 1);
+  }
+
+  private tumbos = 0;
+
   /** Está a punto de cortar, o cortando ya, a esa distancia o menos. */
   amenaza(sitio: THREE.Vector3, distancia: number) {
     if (this.estado !== 'ataca' || this.amago || this.porrazo || this.grupo.position.distanceTo(sitio) > distancia) return false;
@@ -558,6 +612,7 @@ export class Enemigo implements Luchador, Hablante {
     const antes = this.tiempo;
     this.abierto = Math.max(0, this.abierto - dt);
     this.quiebro = Math.max(0, this.quiebro - dt);
+    this.agarrado = Math.max(0, this.agarrado - dt);
     this.aCiegas = this.sabe ? 0 : this.aCiegas + dt;
     this.tiempo += this.estado === 'ataca' ? dt * this.prisa : dt;
     const { x, z } = posicion;
@@ -653,7 +708,7 @@ export class Enemigo implements Luchador, Hablante {
       boca: this.boca,
       agachar: agachar + this.encogido + 0.16 * this.herida + 0.17 * this.encoge + this.hunde,
       volando: this.estado === 'vuelo',
-      mano: this.gesto ? this.gesto : this.estado === 'sujeto' ? AHOGO : !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.sabe && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
+      mano: this.gesto ? this.gesto : this.agarrado > 0 && this.enPie ? [0.02 + 0.07 * Math.sin(this.tumbos * 24), 0.16 + 0.05 * Math.sin(this.tumbos * 19), 0.3, 0.1] : this.estado === 'sujeto' ? AHOGO : !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.sabe && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
     });
     this.encender();
     this.ocupar();

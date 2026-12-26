@@ -101,6 +101,12 @@ export function impacto(fuerte: boolean) {
   for (const f of [2150, 3270, 4720]) nota('triangle', f * v, f * v * 0.985, 0.07, fuerte ? 0.5 : 0.28);
 }
 
+/** Sofi cierra los dientes. */
+export function mordisco() {
+  soplo('bandpass', 2600, 700, 1.6, 0.42, 0.002, 0.07);
+  nota('triangle', 420, 130, 0.22, 0.07);
+}
+
 /** El remate por la espalda: sordo, que no se entere nadie. */
 export function remate() {
   soplo('bandpass', 1500, 500, 1.4, 0.5, 0.004, 0.12);

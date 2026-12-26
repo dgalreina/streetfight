@@ -152,6 +152,22 @@ export class Patron extends Enemigo {
     this.muneco.encajar(hacia.x * 0.6 + filo.x * 0.7, hacia.z * 0.8, filo.x, fuerza);
   }
 
+  override get mordible() {
+    return this.roto || super.mordible;
+  }
+
+  /** De su cara solo se cuelga si está de rodillas. */
+  override get aferrable() {
+    return this.roto;
+  }
+
+  /** A él no lo tambalea un perro: le quita vida y algo de guardia. */
+  override morder(dano: number, direccion: THREE.Vector3): void {
+    this.golpear({ direccion, corte: direccion, empuje: 0, dano, derriba: false });
+  }
+
+  override forcejear(): void {}
+
   /** Le quita guardia. */
   override desequilibrar(cuanto: number) {
     if (this.vida === 0 || !(this.enPie || this.estado === 'brinca')) return;

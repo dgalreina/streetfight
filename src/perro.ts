@@ -32,6 +32,14 @@ export interface PosturaPerro {
   husmea: number;
   /** Se sacude, como al salir del agua. */
   sacude: number;
+  /** Muerde un tobillo y tira de él. */
+  muerde: number;
+  /** Cuelga de una cara: de pie, con las patas en el pecho del otro. */
+  cuelga: number;
+  /** Se encoge para saltar. */
+  agazapa: number;
+  /** Le han dado: cola entre las patas y orejas atrás. */
+  miedo: number;
   /** Tenso, mirando a un enemigo. */
   alerta: number;
   aire: boolean;
@@ -185,7 +193,7 @@ export class Perro {
   animar(dt: number, e: PosturaPerro) {
     this.tiempo += dt;
     const { tiempo } = this;
-    const { rapidez: v, sigilo, sentado, tumbado, rasca, husmea, sacude, alerta } = e;
+    const { rapidez: v, sigilo, sentado, tumbado, rasca, husmea, sacude, alerta, muerde, cuelga, agazapa, miedo } = e;
     this.aire = damp(this.aire, e.aire ? 1 : 0, 18, dt);
     this.cuesta = damp(this.cuesta, e.aire ? 0 : e.cuesta, 12, dt);
     const marcha = smoothstep(v, 0.05, 0.45) * (1 - this.aire);
@@ -200,16 +208,17 @@ export class Perro {
     const respira = Math.sin(tiempo * (2.4 + 5 * smoothstep(v, 1, 5)));
 
     // El tronco: a qué altura va la cadera, cuánto se levanta de delante y cuánto dobla el lomo.
-    const agacha = 0.055 * sigilo + 0.022 * alerta + 0.02 * galopa * marcha;
+    const agacha = 0.055 * sigilo + 0.022 * alerta + 0.02 * galopa * marcha + 0.06 * agazapa + 0.03 * miedo;
     let alto = ALTO - agacha + 0.003 * respira + marcha * (0.006 * onda(2) * (1 - galopa) + 0.022 * onda(1, 0.32) * galopa);
-    let levanta = -0.05 * alerta - 0.12 * husmea + marcha * galopa * 0.15 * onda(1, 0.16);
+    const tira = Math.sin(tiempo * 34);
+    let levanta = (-0.3 + 0.05 * tira) * muerde + 0.12 * agazapa - 0.05 * alerta - 0.12 * husmea + marcha * galopa * 0.15 * onda(1, 0.16);
     const arquea = marcha * galopa * -0.3 * onda(1, 0.93);
     let atras = -LARGO / 2;
     alto = lerp(lerp(alto, 0.085, sentado), 0.08, tumbado);
     levanta = lerp(lerp(levanta, 0.6, sentado), 0.04, tumbado);
     atras = lerp(atras, -0.1, sentado * (1 - tumbado));
     const mece = Math.sin(2 * Math.PI * this.fase) * 0.035 * marcha * (1 - galopa) + sacude * 0.42 * Math.sin(tiempo * 42);
-    this.base.rotation.set(-this.cuesta - this.aire * clamp(e.subida * 0.075, -0.55, 0.6), 0, 0);
+    this.base.rotation.set(-this.cuesta - this.aire * clamp(e.subida * 0.075, -0.55, 0.6) - 1.2 * cuelga, 0.1 * tira * muerde, 0.24 * Math.sin(tiempo * 23) * cuelga);
     this.lomo.position.set(0, alto, atras);
     this.lomo.rotation.set(-levanta, 0, mece);
     this.pecho.rotation.x = -arquea;
@@ -238,6 +247,9 @@ export class Perro {
         paso[2] = lerp(paso[2], giro, cuanto);
       };
       pone(reposo + (alerta * (p.detras ? -0.035 : 0.03)), PATA, p.detras ? 0 : 0.25, 1 - marcha);
+      if (!p.detras) pone(hombro[0] + 0.07, PATA, 0.5, muerde);
+      // Colgado, patalea con las de atrás.
+      else pone(reposo + 0.05 + 0.045 * Math.sin(tiempo * 27 + i * 3), PATA + 0.03, -0.3, cuelga);
       if (p.detras) {
         pone(atras + 0.09, PATA, 1.4, bajo);
         // Se rasca la oreja con una de atrás, muy deprisa.
@@ -269,15 +281,15 @@ export class Perro {
     this.cara[2] = damp(this.cara[2], e.ladea, 10, dt);
     const [mira, sube, ladea] = this.cara;
     const corre = marcha * smoothstep(v, 2, 6);
-    const yergue = lerp(lerp(lerp(lerp(0.98, 0.42, corre), 0.12, sigilo), 0.38, alerta), -0.95 + 0.07 * Math.sin(tiempo * 9), husmea * (1 - bajo));
+    const yergue = lerp(lerp(lerp(lerp(lerp(0.98, 0.42, corre), 0.12, sigilo), 0.38, alerta), -0.95 + 0.07 * Math.sin(tiempo * 9), husmea * (1 - bajo)), -0.5, Math.max(muerde, cuelga));
     const cabeceo = marcha * (0.04 * onda(2, 0.1) * (1 - galopa) + 0.1 * onda(1, 0.3) * galopa);
     this.cuello.rotation.set(-(yergue + 0.25 * sube + cabeceo) + pecho, 0.45 * mira, 0.5 * rasca);
-    this.cabeza.rotation.set(yergue + 0.25 * sube - (0.75 * sube - 0.55 * husmea) - 0.5 * cabeceo, 0.55 * mira, ladea + 0.35 * rasca + sacude * 0.5 * Math.sin(tiempo * 42 - 0.9));
+    this.cabeza.rotation.set(yergue + 0.25 * sube - (0.75 * sube - 0.55 * husmea) - 0.5 * cabeceo, 0.55 * mira + 0.35 * tira * muerde, ladea + 0.35 * rasca + 0.35 * Math.sin(tiempo * 31) * Math.max(muerde, 0.6 * cuelga) + sacude * 0.5 * Math.sin(tiempo * 42 - 0.9));
     // Jadea cuando corre y cuando está contento.
     const jadea = Math.max(corre, 0.55 * e.contento * (1 - sigilo) * (1 - alerta));
-    this.mandibula.rotation.x = 0.06 * alerta + jadea * (0.26 + 0.07 * Math.sin(tiempo * 21)) * (1 - husmea);
+    this.mandibula.rotation.x = 0.06 * alerta + 0.3 * agazapa + 0.42 * this.aire * alerta + 0.14 * Math.max(muerde, cuelga) + jadea * (0.26 + 0.07 * Math.sin(tiempo * 21)) * (1 - husmea);
 
-    const plegada = Math.max(corre * 0.9, sigilo, 0.35 * alerta);
+    const plegada = Math.max(corre * 0.9, sigilo, miedo, 0.35 * alerta, 0.8 * muerde);
     this.oreja = damp(this.oreja, plegada, 10, dt);
     this.orejas.forEach((o, i) => {
       const l = i === 0 ? 1 : -1;
@@ -285,7 +297,7 @@ export class Perro {
     });
 
     // La cola: en alto y en arco; corriendo, tendida; en sigilo, entre las patas.
-    const alza = lerp(lerp(lerp(1.2, 0.75, corre), -0.95, sigilo), 1.35, alerta) - 0.65 * bajo - 0.4 * this.aire;
+    const alza = lerp(lerp(lerp(1.2, 0.75, corre), -0.95, Math.max(sigilo, miedo)), 1.35, alerta * (1 - miedo)) - 0.65 * bajo - 0.4 * this.aire;
     const menea = (0.1 + 0.62 * e.contento) * (1 - sigilo) * (1 - alerta);
     const ritmo = tiempo * lerp(7, 17, e.contento);
     this.cola.forEach((t, i) => {
