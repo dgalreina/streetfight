@@ -15,11 +15,8 @@ const HILOS = [
   [0.8, 0.28, 0.03, 0.22],
   [0.45, 0.1, 0.03, 0.3],
   [0.18, -0.09, 0.025, 0.2],
-  [1.5, 0.18, 0.09, 0.4, 1.15],
-  [1.5, -0.18, 0.09, 0.4, 1.15],
-  [1.35, 0.16, 0.05, 0.32, 0.7],
-  [1.35, -0.16, 0.05, 0.32, 0.7],
-] as const;
+  ...[[1.55, 1.35], [1.46, 1.08], [1.37, 0.82], [1.28, 0.58], [1.2, 0.36]].flatMap(([alto, abre], i) => [1, -1].map((lado) => [alto, 0.14 * lado, 0.034 - 0.003 * i, 0.22, abre])),
+] as readonly (readonly number[])[];
 const COLOR = new THREE.Color(1.5, 0.5, 0.1);
 
 interface Silueta {
@@ -86,16 +83,15 @@ export class EfectoMagia {
 
   llegar() {
     this.viajando = false;
-    this.dejarSilueta();
     this.estallar(30, 6);
-    this.prender(22, 3.4);
+    this.prender(9, 3.4, 0.28);
   }
 
   /** `juego` es el tiempo de los personajes y `real`, el de verdad. */
   actualizar(juego: number, real: number, camara: THREE.Camera) {
     if (this.viajando) this.dejarRastro();
     this.llamas.actualizar(camara, real);
-    const abiertas = Math.sin(Math.PI * Math.min(1, this.tiempo / RASTRO.dura));
+    const abiertas = Math.sin((Math.PI / 2) * Math.min(1, (1.4 * this.tiempo) / RASTRO.dura));
     this.hilos.forEach((hilo, i) => {
       const [altura, cerca, grueso, , alas = 0] = HILOS[i];
       const lado = cerca + Math.sign(cerca) * alas * abiertas;
@@ -132,9 +128,9 @@ export class EfectoMagia {
   }
 
   /** Llamas por todo el cuerpo, que se abren. */
-  private prender(cuantas: number, abre: number) {
+  private prender(cuantas: number, abre: number, ancho = 0.42) {
     this.cuerpo.getWorldPosition(this.ahora);
-    for (let i = 0; i < cuantas; i++) this.llamas.soltar(this.bajo.copy(this.ahora).setY(this.ahora.y + 0.15 + 1.5 * Math.random()), 0.42, abre, 0.4, 0.3);
+    for (let i = 0; i < cuantas; i++) this.llamas.soltar(this.bajo.copy(this.ahora).setY(this.ahora.y + 0.15 + 1.5 * Math.random()), ancho, abre, 0.4, 0.3);
   }
 
   /** Llamas por el camino hecho desde la imagen anterior. */

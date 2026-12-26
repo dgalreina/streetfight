@@ -60,7 +60,7 @@ const CHOCA = { justo: 0.34, seguido: 0.13, pausa: 0.3, contra: 1.15, dano: 8, e
  * Teletransporte: lo que dura el viaje, lo que tarda en recargarse, hasta dónde alcanza, a qué distancia
  * del enemigo aparece, y desde qué cercanía sale a su espalda. Sin enemigos, avanza `solo` metros.
  */
-const MAGIA = { dura: 0.17, recarga: 0.9, alcance: 16, junto: 1.5, espalda: 1.9, solo: 5, respiro: 0.25, vuelca: 0.38, derrapa: 3, mueve: 0.14 };
+const MAGIA = { dura: 0.17, recarga: 0.9, alcance: 16, junto: 1.8, espalda: 1.9, solo: 5, respiro: 0.25, vuelca: 0.55, derrapa: 3, mueve: 0.14 };
 /** Altura a la que se queda, como mucho, si se usa en el aire contra alguien que está en el suelo. */
 const SOBREVUELO = 0.9;
 
@@ -84,8 +84,8 @@ const LANZA_FUEGO = [
   [0, 0.3, -0.2, -0.2, 0.7],
   [0.05, 0.12, -0.04, 0.3, -0.1],
   [0.1, -0.12, 0.05, 0.57, -0.75],
-  [0.15, -0.1, 0.16, 0.5, -0.72],
-  [0.22, -0.06, 0.24, 0.45, -0.62],
+  [0.17, -0.1, 0.08, 0.56, -0.75],
+  [0.3, -0.07, 0.13, 0.53, -0.66],
   [0.46, 0.04, 0.02, 0.44, -0.3],
 ];
 
@@ -540,7 +540,7 @@ export class Jugador implements Luchador {
     }
     const s = Math.min(1, this.reloj / MAGIA.dura);
     posicion.lerpVectors(this.origen, this.meta, s * s * (3 - 2 * s));
-    this.modelo.rotation.x = MAGIA.vuelca * Math.sin(Math.PI * Math.min(1, s * 0.85 + 0.15));
+    this.modelo.rotation.x = MAGIA.vuelca * THREE.MathUtils.smoothstep(s, 0, 0.25) * (1 - THREE.MathUtils.smoothstep(s, 0.84, 1));
     this.brillo = 1;
     this.muneco.animar(dt, { rapidez: 0, enSuelo: false, subida: 0, giro: 0, porte: 'mano', tajo: { cual: VIAJE, tiempo: this.reloj } });
     if (s === 1) this.aparecer();
@@ -763,6 +763,13 @@ export class Jugador implements Luchador {
     return THREE.MathUtils.clamp(falta / (hasta - this.tiempo), 0, PERSIGUE);
   }
 
+  /** El frenazo tras una carrera, sin echarse encima de quien tenga delante. */
+  private patinar(rapidez: number, desde: number) {
+    const { x, z } = this.grupo.position;
+    const p = this.blanco?.golpeable ? this.blanco.grupo.position : undefined;
+    return p && Math.hypot(p.x - x, p.z - z) < DISTANCIA ? 0 : rapidez * Math.exp(-9 * (this.tiempo - desde));
+  }
+
   private giroCamara = 0;
 
   actualizar(giroCamara: number, dt: number) {
@@ -795,7 +802,7 @@ export class Jugador implements Luchador {
     }
     // En el aire se puede corregir el rumbo, pero menos.
     if (tajo) {
-      const v = this.tiempo < tajo.impacto ? this.impulso : tajo.pasos ? this.pisar(tajo) : tajo === REMATE && this.tiempo > REMATA.suelta ? -APARTA : 0;
+      const v = this.tiempo < tajo.impacto ? this.impulso : tajo.pasos ? this.pisar(tajo) : tajo.derrapa ? this.patinar(tajo.derrapa, tajo.impacto) : tajo === REMATE && this.tiempo > REMATA.suelta ? -APARTA : 0;
       this.velocidad.set(Math.sin(this.rumboTajo) * v, 0, Math.cos(this.rumboTajo) * v);
     } else if (this.estado === 'esquiva') {
       const v = this.brinco ? -BRINCO.rapidez : ESQUIVA.rapidez * (1 - 0.55 * (this.reloj / ESQUIVA.dura) ** 2);
@@ -863,7 +870,7 @@ export class Jugador implements Luchador {
       tajo: this.estado === 'choque' ? { cual: CHOQUE, tiempo: this.pulso } : this.tajo ? { cual: this.tajo, tiempo: this.tiempo } : this.llegado < LLEGADA.fin ? { cual: LLEGADA, tiempo: this.llegado } : undefined,
       tumbado: this.tumbado,
       boca: this.boca,
-      agachar: this.encogido + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
+      agachar: this.encogido + this.rodado + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
       volando: this.estado === 'vuelo',
       mano: lanza ? posturaEn(LANZA_FUEGO, this.gesto) : this.carga > 0 ? posturaEn(CARGA_FUEGO, this.carga) : undefined,
       fuerza: lanza ? this.fuerzaFuego : this.carga,
@@ -875,7 +882,11 @@ export class Jugador implements Luchador {
       hechizo: lanza ? 2 : this.carga > 0 ? 1 : 0,
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
     });
+    if (this.estado === 'esquiva' && !this.brinco) this.muneco.apoyar();
   }
+
+  /** Lo que sale agachado de la voltereta. */
+  private rodado = 0;
 
   /** El botón lo agacha y lo levanta; y se levanta solo si hace algo que no se puede hacer agachado. */
   private agacharse(dt: number) {
@@ -883,6 +894,8 @@ export class Jugador implements Luchador {
     if (leerAgachar()) this.agachado = puede && !this.agachado;
     else if (!puede || this.corriendo > AGACHADO.corre) this.agachado = false;
     this.encogido = THREE.MathUtils.damp(this.encogido, this.agachado ? AGACHADO.baja : 0, 14, dt);
+    const rueda = this.estado === 'esquiva' && !this.brinco;
+    this.rodado = rueda ? 0.3 * THREE.MathUtils.smoothstep(this.reloj / ESQUIVA.dura, 0.5, 0.85) : THREE.MathUtils.damp(this.rodado, 0, 13, dt);
   }
 
   /** Hay alguien cerca, o lo buscan sabiendo dónde está. */

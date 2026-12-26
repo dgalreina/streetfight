@@ -143,7 +143,7 @@ export class Fuego {
     bola.sitio.copy(sitio);
     bola.rumbo.copy(rumbo);
     Object.assign(bola, { carga, blanco, vida: VIDA, suelta: 0 });
-    for (let i = 0; i < 8; i++) this.llamas.soltar(sitio, 0.3 + 0.3 * carga, 2.5, 0.25);
+    for (let i = 0; i < 4; i++) this.llamas.soltar(sitio, 0.3 + 0.2 * carga, 2.5, 0.15);
   }
 
   reiniciar() {
@@ -175,7 +175,7 @@ export class Fuego {
     if (mano) {
       this.sueltaMano += dt * RITMO.mano;
       for (; this.sueltaMano >= 1; this.sueltaMano--) {
-        this.llamas.soltar(mano, lerp(0.14, 0.4, carga), 0.25, 0.3);
+        this.llamas.soltar(mano, lerp(0.14, 0.4, carga), 0.25, 0.17);
         // El aire de alrededor se va hacia la bola.
         if (Math.random() < 0.55) this.llamas.sorber(mano, lerp(0.35, 0.75, carga), lerp(0.05, 0.12, carga));
       }
@@ -231,7 +231,7 @@ export class Fuego {
     b.vida = 0;
     b.expande = 1;
     b.onda.position.set(b.sitio.x, Math.max(0.03, tocado ? tocado.grupo.position.y + 0.05 : b.sitio.y), b.sitio.z);
-    for (let i = 0; i < 16 + 30 * b.carga; i++) this.llamas.soltar(b.sitio, lerp(0.45, 0.95, b.carga), lerp(3, 6.5, b.carga), 0.5);
+    for (let i = 0; i < 16 + 12 * b.carga; i++) this.llamas.soltar(b.sitio, lerp(0.38, 0.62, b.carga), lerp(3, 7, b.carga), 0.34);
     this.alEstallar?.(b.sitio, b.rumbo, b.carga, tocado);
   }
 }

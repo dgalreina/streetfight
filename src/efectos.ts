@@ -52,11 +52,11 @@ export class Estela {
   private nace = 0.3;
 
   /** De 0 a 1, lo vistosa que tiene que ser: más ancha, más larga y del azul al fuego. */
-  lucir(gala: number, ancha = false) {
+  lucir(gala: number, ancha = false, fina = false) {
     this.tono.copy(FRIO).lerp(FUEGO, THREE.MathUtils.smoothstep(gala, 0.3, 0.95)).multiplyScalar(1 + 0.5 * gala);
-    this.dura = ESTELA * (0.9 + 1.1 * gala);
-    this.alarga = ancha ? 0.05 : 0.4 * gala;
-    this.nace = ancha ? 0.72 : 0.3 + 0.35 * gala;
+    this.dura = ESTELA * (0.9 + (fina ? 0.35 : 1.1) * gala);
+    this.alarga = ancha || fina ? 0.05 : 0.4 * gala;
+    this.nace = fina ? 0.78 : ancha ? 0.72 : 0.3 + 0.35 * gala;
   }
 
   /** Olvida lo anterior, para que no se una con lo que viene. */

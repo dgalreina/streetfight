@@ -186,7 +186,10 @@ class Filo {
       q.lerpVectors(this.puntaPrevia, this.punta, i / TROZOS);
       p.x += (dx - p.x) * deBrazo;
       p.z += (dz - p.z) * deBrazo;
-      if (separacion(p, q, abajo, arriba, punto) <= radio) return punto;
+      if (separacion(p, q, abajo, arriba, punto) > radio) continue;
+      // El destello sale donde se ve ahora la hoja, no por donde pasó.
+      if (separacion(this.base, this.punta, abajo, arriba, p) <= radio + 0.25) punto.copy(p);
+      return punto;
     }
     return undefined;
   }
@@ -408,7 +411,8 @@ export class Combate {
     const mio = this.delJugador;
     mio.actualizar(dt, () => {
       const { tajo, movimientos } = this.jugador;
-      this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.pivote !== undefined || tajo?.fina || tajo === PICADO);
+      this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.pivote !== undefined || tajo === PICADO, tajo?.fina);
+      if (tajo?.derrapa) this.efectos.rasgar(0.5);
       if (tajo !== REMATE) sonido.tajo(tajo?.derriba ?? false);
       if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
       this.empezado = movimientos;

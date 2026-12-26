@@ -104,7 +104,7 @@ export function pasos(vx: number, vz: number, giro: number) {
 /** Grosor del cuerpo tendido: a qué altura queda la cadera. */
 const TENDIDO = 0.14;
 /** A qué altura va la cadera, hecho un ovillo. */
-const OVILLO = 0.42;
+const OVILLO = 0.32;
 /** Hacia dónde apunta el codo derecho al dar un tajo. */
 const CODO = new THREE.Vector3(-0.7, -0.6, -0.1);
 
@@ -540,7 +540,7 @@ export class Muneco {
     // Arriba del todo recoge las piernas y se abre; al bajar las estira para buscar el suelo.
     const cima = 1 - smoothstep(Math.abs(subida), 0.5, 5.5);
     const caido = smoothstep(tumbado, 0, 0.6);
-    const ovillo = Math.max(smoothstep(voltereta, 0, 0.22) * (1 - smoothstep(voltereta, 0.72, 1)), smoothstep(pirueta, 0, 0.2) * (1 - smoothstep(pirueta, 0.62, 0.95)));
+    const ovillo = Math.max(smoothstep(voltereta, 0, 0.22) * (1 - smoothstep(voltereta, 0.8, 1)), smoothstep(pirueta, 0, 0.2) * (1 - smoothstep(pirueta, 0.62, 0.95)));
     // La cadera se echa hacia donde va el peso: sobre una pierna parado, sobre la que pisa al andar, y adelante o a un lado al cortar.
     const pisando = Math.sin(2 * Math.PI * (this.fase - apoyo / 2 + 0.25));
     const firme = (1 - this.aire) * (1 - caido) * (1 - ovillo);
@@ -728,7 +728,7 @@ export class Muneco {
       return;
     }
     // En guardia, la espada por delante: apunta a la cara del otro; corriendo, algo más baja, y agachado, recogida a un lado.
-    const frente = alFrente * smoothstep(sacada, 0.7, 1) * firme * (1 - frena);
+    const frente = alFrente * smoothstep(sacada, 0.7, 1) * firme * (1 - frena) * (1 - Math.min(1, suelta));
     // La espada pesa: sigue el paso con algo de retraso.
     const tarde = Math.cos(2 * Math.PI * (this.fase - 0.08));
     const boteTarde = Math.cos(4 * Math.PI * (this.fase - 0.08 - apoyo / 2));
@@ -773,6 +773,28 @@ export class Muneco {
       if (this.pesoDos > 0.5) zurda.poner('empuna', dt);
     }
     if (this.funda > 0.001) this.ponerEspada(derecho.punta, this.enEspalda, this.funda);
+  }
+
+  /** Rodando, lo sube o lo baja hasta que lo que más cuelga roza el suelo. Se llama con la postura ya puesta. */
+  apoyar() {
+    this.grupo.updateWorldMatrix(true, true);
+    const suelo = this.grupo.parent!.getWorldPosition(this.sitio).y;
+    let bajo = Infinity;
+    const mira = (o: THREE.Object3D, radio: number, sube = 0) => {
+      bajo = Math.min(bajo, this.agarre.set(0, sube, 0).applyMatrix4(o.matrixWorld).y - radio);
+    };
+    mira(this.cuello, 0.11, 0.14);
+    mira(this.pecho, 0.14, 0.12);
+    mira(this.pelvis, 0.13);
+    for (const { medio, punta } of this.brazos) {
+      mira(medio, 0.04);
+      mira(punta, 0.05);
+    }
+    for (const { medio, punta } of this.piernas) {
+      mira(medio, 0.06);
+      mira(punta, TOBILLO);
+    }
+    this.grupo.position.y += suelo - bajo;
   }
 
   private pesoDos = 0;
