@@ -257,7 +257,7 @@ export class Muneco {
   /** Las piernas de un tajo en el aire: la derecha y la izquierda. */
   private vuelo = [0, 0, 0, 0, 0, 0];
   private pesoVuelo = 0;
-  private patada = [0, 0, 0, 0];
+  private patada = [0, 0, 0, 0, 0, 0, 0];
   private conLaZurda = false;
   /** Lo que separa el golpe nuevo de la postura del anterior, que se va borrando, y cuál era. */
   private enlace: number[] = [];
@@ -461,7 +461,10 @@ export class Muneco {
     const tendido = this.bandera * this.pesoGiro;
     const patea = tajo?.cual.pierna;
     if (patea) this.conLaZurda = tajo.cual.zurda === true;
-    if (tajo && patea) this.patada = posturaEn(patea, tajo.tiempo);
+    if (tajo && patea) {
+      const da = posturaEn(patea, tajo.tiempo);
+      this.patada = this.patada.map((_, k) => da[k] ?? 0);
+    }
     this.pesoPatada = damp(this.pesoPatada, patea ? 1 : 0, patea ? 40 : 14, dt);
     if (tajo?.cual.vuelo) this.vuelo = posturaEn(tajo.cual.vuelo, tajo.tiempo);
     this.pesoVuelo = damp(this.pesoVuelo, tajo?.cual.vuelo ? 1 : 0, tajo?.cual.vuelo ? 26 : 10, dt);
@@ -535,7 +538,8 @@ export class Muneco {
     // Andando sin peligro va algo chulo, como Dante: hombros quietos, brazos separados, pecho por delante y la cabeza algo baja.
     const chulo = prota * (1 - listo) * marcha * (1 - c) * (1 - sigilo) * firme;
     const [pesoX, pesoZ] = mezclar(mezclar([lerp(prota ? 0.03 : -0.032, 0.012 * mece, listo), lerp(0, -0.015 + 0.012 * mece, listo)], [lerp(0.022 * (1 - c) * pisando, (MUSLO + PANTORRILLA) * izquierda.cadera[0], deVerdad), 0], marcha), [0.07 * tronco, 0.22 * vence + 0.13 * this.pesoPatada], corta).map((v) => v * firme);
-    const echa = pesoZ + firme * (0.13 * suelta - 0.05 * reune - 0.12 * frena);
+    const [, , , , venceLado, giraPatada, adelanta] = this.patada.map((v) => v * this.pesoPatada * firme);
+    const echa = pesoZ + adelanta + firme * (0.13 * suelta - 0.05 * reune - 0.12 * frena);
     this.cadera.position.set(pesoX, alto, echa);
     // Recién caído, lo que haya que subir la cadera para que ningún pie se hunda en el suelo.
     let hundido = 0;
@@ -617,12 +621,13 @@ export class Muneco {
     const entero = this.pesoCuerpo * (1 - caido) * (1 - ovillo);
     // De lado, las piernas miran hacia donde anda y el tronco deshace el giro poco a poco.
     this.lateral = damp(this.lateral, desvio * (1 - corta) * (1 - caido) * (1 - this.aire), 10, dt);
-    this.cadera.rotation.y = this.lateral;
-    this.pelvis.rotation.set(inclina * 0.3 + dobla * 0.25, -this.lateral * 0.55 - torsion * 0.6 + pelvis[0] + giraCadera * 0.34 + gira * 0.2, tuerce * 0.2 + ladea + pelvis[1]);
-    this.cintura.rotation.set(inclina * 0.35 + 0.4 * lomo * entero + dobla * 0.45, -this.lateral * 0.25 + torsion + (pecho[0] - pelvis[0]) * 0.5 + giraCintura * 0.3 + gira * 0.35, tuerce * 0.45 - ladea * 0.7 + costado * 0.5 + (pecho[1] - pelvis[1]) * 0.5);
-    this.pecho.rotation.set(inclina * 0.35 + 0.6 * lomo * entero + 0.012 * respira + dobla * 0.35 + 0.6 * pecho[2], -this.lateral * 0.2 + torsion * 0.7 + (pecho[0] - pelvis[0]) * 0.5 + giraPecho * 0.36 + gira * 0.4, tuerce * 0.35 - ladea * 0.3 + costado * 0.5 + (pecho[1] - pelvis[1]) * 0.5);
+    const ladoPatada = this.conLaZurda ? 1 : -1;
+    this.cadera.rotation.y = this.lateral - ladoPatada * giraPatada;
+    this.pelvis.rotation.set(inclina * 0.3 + dobla * 0.25, -this.lateral * 0.55 - torsion * 0.6 + pelvis[0] + giraCadera * 0.34 + gira * 0.2, tuerce * 0.2 + ladea + pelvis[1] + 0.4 * ladoPatada * venceLado);
+    this.cintura.rotation.set(inclina * 0.35 + 0.4 * lomo * entero + dobla * 0.45, -this.lateral * 0.25 + torsion + (pecho[0] - pelvis[0]) * 0.5 + giraCintura * 0.3 + gira * 0.35, tuerce * 0.45 - ladea * 0.7 + costado * 0.5 + (pecho[1] - pelvis[1]) * 0.5 + 0.35 * ladoPatada * venceLado);
+    this.pecho.rotation.set(inclina * 0.35 + 0.6 * lomo * entero + 0.012 * respira + dobla * 0.35 + 0.6 * pecho[2], -this.lateral * 0.2 + torsion * 0.7 + (pecho[0] - pelvis[0]) * 0.5 + giraPecho * 0.36 + gira * 0.4, tuerce * 0.35 - ladea * 0.3 + costado * 0.5 + (pecho[1] - pelvis[1]) * 0.5 + 0.25 * ladoPatada * venceLado);
     // La cabeza llega tarde al golpe: da el latigazo.
-    this.cuello.rotation.set(-inclina * lerp(lerp(0.75, 0.9, corre), -0.6, ovillo) - clamp(this.impulso[0] * 0.035, -0.5, 0.5) + 0.07 * chulo - 0.4 * pecho[2] + (cabeza - 0.8 * lomo) * entero, -torsion * 1.1 - pecho[0] - (giraCadera * 0.34 + giraCintura * 0.3 + giraPecho * 0.36) * 0.9 + gira * 0.4, -clamp(this.impulso[1] * 0.035, -0.4, 0.4) - costado * 0.8 - pecho[1], 'YXZ');
+    this.cuello.rotation.set(-inclina * lerp(lerp(0.75, 0.9, corre), -0.6, ovillo) - clamp(this.impulso[0] * 0.035, -0.5, 0.5) + 0.07 * chulo - 0.4 * pecho[2] + (cabeza - 0.8 * lomo) * entero, -torsion * 1.1 - pecho[0] - (giraCadera * 0.34 + giraCintura * 0.3 + giraPecho * 0.36) * 0.9 + gira * 0.4 + 0.8 * ladoPatada * giraPatada, -0.6 * ladoPatada * venceLado - clamp(this.impulso[1] * 0.035, -0.4, 0.4) - costado * 0.8 - pecho[1], 'YXZ');
 
     // Tendido, gira en torno a la cadera, que baja hasta el suelo.
     const vuelco = (Math.PI / 2) * tumbado;

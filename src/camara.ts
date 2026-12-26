@@ -8,12 +8,17 @@ const ABERTURA = 50;
 const TIRON = 20;
 const SENSIBILIDAD = 0.005;
 const ALTURA_MIRADA = 1.4;
+/** Muy cerca, por falta de sitio, mira más abajo: si no, tirado en el suelo no se le ve. Y los planos cortos no acercan de `cerca`. */
+const ACORRALADO = { mira: 0.7, desde: 2.4, hasta: 1.4, sube: 10, cerca: 3 };
 const INCLINACION = { min: -0.25, max: 1.3 };
 /** Hueco que se deja entre la cámara y los muros. */
 const MARGEN = 0.2;
 /** Con menos distancia que esta, ella tapa la pantalla o desaparece. */
 const HOLGURA = 1.9;
-const ALZAS = [0, 0.2, 0.4];
+/** Lo que prueba a levantarse si detrás no hay sitio; las últimas, casi desde arriba, solo si está acorralado. */
+const ALZAS = [0, 0.2, 0.4, 0.75, 1.05];
+/** Un plano de lado que no llegue a esta parte de su distancia se cambia por uno desde detrás. */
+const CABE = { parte: 0.65, acerca: 0.85 };
 /** Con un enemigo fijado: se ladea un poco para que el jugador no lo tape, y mira hacia un punto entre los dos. */
 const LADEO = 0.3;
 const INCLINACION_FIJADA = 0.24;
@@ -25,7 +30,23 @@ const SALTO = 2;
 const REENCUADRE = 30;
 /** Arrastre lateral, en píxeles, para pasar a otro enemigo. */
 const CAMBIO = 60;
-const DISTANCIA = { min: 2.5, max: 10 };
+const DISTANCIA = { min: 2.2, max: 10 };
+/** Cuánto se puede acercar o alejar a mano, por la distancia de cada momento. */
+const A_MANO = { min: 0.6, max: 2.2 };
+/**
+ * Como la de Final Fantasy XVI: pegada a él si está quieto, algo menos andando, y lejos peleando. `metros` es la distancia; `lado`, lo que lo
+ * aparta a la izquierda del centro (1 es el borde), para despejar lo que tiene delante; `deprisa`, lo que tarda en ponerse.
+ */
+const ZOOM = {
+  quieto: { metros: 2.9, lado: 0.38, deprisa: 1.3 },
+  anda: { metros: 3.6, lado: 0.28, deprisa: 2 },
+  corre: { metros: 4.3, lado: 0.2, deprisa: 2 },
+  sigilo: { metros: 4.3, lado: 0.24, deprisa: 2.5 },
+  pelea: { metros: 4.9, lado: 0, deprisa: 3 },
+};
+/** En vertical, con los botones abajo, no se acerca más que esto; y peleando se aleja otro poco, que no caben. */
+const ZOOM_ESTRECHO = { minimo: 4.2, pelea: 6 };
+export type Marcha = keyof typeof ZOOM;
 /**
  * Peleando sin fijar a nadie: mira un poco hacia el más cercano, se aleja si se separan y, si no se ha tocado la cámara en un rato,
  * gira sin prisa para que no se tape ni se salga. Los ángulos son desde el centro: 0, justo detrás del jugador.
@@ -72,8 +93,12 @@ export class CamaraOrbital {
   /** Giro horizontal; el movimiento de la protagonista es relativo a él. */
   giro = 0;
   private inclinacion = 0.12;
-  private distanciaPedida = 6;
-  private distancia = 6;
+  private distanciaPedida: number = ZOOM.quieto.metros;
+  /** Lo que se ha acercado o alejado a mano: multiplica a la de cada momento. */
+  private aMano = 1;
+  private metros: number = ZOOM.quieto.metros;
+  private hombro = 0;
+  private distancia: number = ZOOM.quieto.metros;
   private readonly direccion = new THREE.Vector3();
   private readonly mirada = new THREE.Vector3();
   private readonly destino = new THREE.Vector3();
@@ -118,13 +143,16 @@ export class CamaraOrbital {
     apartarDeParedes(this.mirada, MARGEN + 0.05);
     // De los dos lados, el que tenga sitio; y si los dos lo tienen, el que esté más a mano.
     let mejor = -Infinity;
+    let sitio = 0;
     for (const lado of [lateral, -lateral]) {
       const giro = eje + lado;
       const falta = Math.abs(Math.atan2(Math.sin(giro - this.giro), Math.cos(giro - this.giro)));
-      const nota = Math.min(this.probar(toma.inclinacion ?? 0, giro, toma.distancia), toma.distancia) * 3 - falta;
-      if (nota > mejor) [mejor, this.giroToma] = [nota, giro];
+      const cabe = Math.min(this.probar(toma.inclinacion ?? 0, giro, toma.distancia), toma.distancia);
+      const nota = cabe * 3 - falta;
+      if (nota > mejor) [mejor, this.giroToma, sitio] = [nota, giro, cabe];
     }
     this.mirada.copy(this.guardada);
+    if (sitio < toma.distancia * CABE.parte) Object.assign(toma, { lado: undefined, inclinacion: undefined, distancia: CABE.acerca });
   }
 
   /** Acaba el plano que haya, y vuelve. */
@@ -132,9 +160,10 @@ export class CamaraOrbital {
     if (this.toma) this.tiempoToma = Math.max(this.tiempoToma, this.toma.dura);
   }
 
-  /** Lo quita del todo. */
+  /** Lo quita del todo y se coloca de golpe en su sitio: para empezar de nuevo. */
   cortar() {
     this.toma = undefined;
+    this.iniciada = false;
   }
 
   /** Está en un plano corto con ese. */
@@ -199,7 +228,7 @@ export class CamaraOrbital {
   }
 
   /** `rival` es el enemigo más cercano con el que se pelea, si no hay ninguno fijado. */
-  actualizar(objetivo: THREE.Vector3, dt: number, fijado?: THREE.Vector3, rival?: THREE.Vector3) {
+  actualizar(objetivo: THREE.Vector3, dt: number, fijado?: THREE.Vector3, rival?: THREE.Vector3, marcha: Marcha = 'quieto') {
     const gesto = leerCamara();
     this.sinTocar = gesto.giroX || gesto.giroY || gesto.palancaX ? 0 : this.sinTocar + dt;
     const { clamp, damp } = THREE.MathUtils;
@@ -226,11 +255,12 @@ export class CamaraOrbital {
       INCLINACION.min,
       INCLINACION.max,
     );
-    this.distanciaPedida = clamp(
-      this.distanciaPedida + gesto.zoom * 0.6,
-      DISTANCIA.min,
-      DISTANCIA.max,
-    );
+    const zoom = ZOOM[marcha];
+    const metros = !this.estrecho ? zoom.metros : marcha === 'pelea' ? ZOOM_ESTRECHO.pelea : Math.max(zoom.metros, ZOOM_ESTRECHO.minimo);
+    this.metros = this.iniciada ? damp(this.metros, metros, zoom.deprisa, dt) : metros;
+    this.aMano = clamp(this.aMano + gesto.zoom * 0.12, A_MANO.min, A_MANO.max);
+    this.distanciaPedida = clamp(this.metros * this.aMano, DISTANCIA.min, DISTANCIA.max);
+    this.hombro = damp(this.hombro, this.estrecho || fijado || rival ? 0 : zoom.lado, zoom.deprisa, dt);
 
     this.tiempoToma += dt;
     if (this.toma && this.tiempoToma >= this.toma.dura + this.toma.sale) this.toma = undefined;
@@ -257,10 +287,14 @@ export class CamaraOrbital {
       this.direccion.z += sobra * sen;
       this.destino.add(this.direccion);
     } else if (rival) this.destino.add(this.direccion.copy(rival).sub(objetivo).setY(0).multiplyScalar(this.estrecho ? ESTRECHO.hacia : PELEA.hacia).clampLength(0, PELEA.tope));
-    this.destino.y += ALTURA_MIRADA;
+    // Mirando algo a su derecha, él queda a la izquierda.
+    this.destino.y += THREE.MathUtils.lerp(ACORRALADO.mira, ALTURA_MIRADA, THREE.MathUtils.smoothstep(this.distancia, ACORRALADO.hasta, ACORRALADO.desde));
+    this.direccion.set(Math.cos(this.giro), 0, -Math.sin(this.giro));
+    const aparta = this.hombro * this.semiancho() * this.distancia;
+    // Si a ese lado hay una caja o un muro, solo hasta donde quepa.
+    if (aparta > 0.01) this.destino.addScaledVector(this.direccion, Math.max(0, distanciaLibre(this.bloques, this.destino, this.direccion, aparta, MARGEN)));
     if (this.iniciada) this.mirada.lerp(this.destino, 1 - Math.exp(-12 * dt));
     else this.mirada.copy(this.destino);
-    this.iniciada = true;
     this.encuadrar(objetivo, dt);
     // Nunca mira desde el otro lado de una pared.
     if (!seVen(objetivo, this.mirada)) this.mirada.set(objetivo.x, this.mirada.y, objetivo.z);
@@ -276,10 +310,11 @@ export class CamaraOrbital {
       if (cabe > mejor + 0.2) [mejor, quiere] = [cabe, alza];
       if (cabe >= holgura) break;
     }
-    this.alza = damp(this.alza, quiere, 5, dt);
+    this.alza = damp(this.alza, quiere, quiere > this.alza ? ACORRALADO.sube : 5, dt);
     const libre = this.probar(Math.min(base + this.alza, INCLINACION.max));
     // Se acerca de golpe para no atravesar el muro y se aleja con suavidad.
-    this.distancia = Math.min(libre, damp(this.distancia, libre, 6, dt));
+    this.distancia = this.iniciada ? Math.min(libre, damp(this.distancia, libre, 6, dt)) : libre;
+    this.iniciada = true;
     if (toma && peso > 0) return this.rodar(toma, peso, objetivo, base + this.alza);
     this.camara.position.copy(this.mirada).addScaledVector(this.direccion, this.distancia);
     this.camara.lookAt(this.mirada);
@@ -297,7 +332,7 @@ export class CamaraOrbital {
       apartarDeParedes(this.mirada, MARGEN + 0.05);
     }
     const falta = deLado ? Math.atan2(Math.sin(this.giroToma - this.giro), Math.cos(this.giroToma - this.giro)) : 0;
-    const distancia = lerp(this.distancia, deLado ? Math.max(toma.distancia, this.estrecho ? ESTRECHO.minimo : 0) : this.distancia * toma.distancia, peso);
+    const distancia = lerp(this.distancia, deLado ? Math.max(toma.distancia, this.estrecho ? ESTRECHO.minimo : 0) : Math.max(this.distancia * toma.distancia, Math.min(this.distancia, ACORRALADO.cerca)), peso);
     const libre = this.probar(lerp(inclinacion, toma.inclinacion ?? inclinacion, peso), this.giro + falta * peso, distancia);
     this.camara.position.copy(this.mirada).addScaledVector(this.direccion, libre);
     this.camara.lookAt(this.mirada);

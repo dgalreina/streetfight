@@ -33,6 +33,10 @@ const ALCANCE = 4;
 const DISTANCIA = 1.2;
 /** En el aire, lo que se echa atrás como mucho para no meterse en el otro. */
 const RECULA = 0.5;
+/** Lo más deprisa que persigue con una patada, en metros por segundo. */
+const PERSIGUE = 12;
+/** Segundos sin moverse para darlo por quieto. */
+const PARADO = 0.6;
 /** En el picado, a qué distancia se hinca la punta; y rematando, lo deprisa que se aparta para no pisar al que cae. */
 const HINCA = 1.15;
 const APARTA = 1.6;
@@ -125,6 +129,15 @@ export class Jugador implements Luchador {
   agachado = false;
   private encogido = 0;
   private corriendo = 0;
+  private parado = 0;
+  /** En qué anda, para la cámara. */
+  get marcha() {
+    if (this.armado) return 'pelea';
+    if (this.agachado) return 'sigilo';
+    if (this.parado > PARADO) return 'quieto';
+    return this.corriendo > 0 ? 'corre' : 'anda';
+  }
+
   /** Lleva la espada en la mano, y cuánto hace que no hay peligro. */
   private armado = false;
   private enCalma = Infinity;
@@ -719,6 +732,7 @@ export class Jugador implements Luchador {
       .set(lado * cos - frente * sen, 0, -lado * sen - frente * cos)
       .clampLength(0, 1)
       .multiplyScalar(this.agachado ? AGACHADO.paso : deprisa ? CORRER : this.armado ? ANDAR : PASEO);
+    this.parado = this.pedida.lengthSq() > 0 || this.estado !== 'libre' || !this.enSuelo ? 0 : this.parado + dt;
     this.corriendo = deprisa && this.pedida.lengthSq() > 0 ? this.corriendo + dt : 0;
     this.seguirEstado(dt);
     // Mientras lanza el fuego, casi se para.
@@ -730,9 +744,12 @@ export class Jugador implements Luchador {
     this.agacharse(dt);
     const libre = this.estado === 'libre';
     const tajo = this.tajo;
-    if (tajo && this.blanco?.golpeable && this.tiempo < tajo.impacto * 0.85) {
+    if (tajo && this.blanco?.golpeable && this.tiempo < tajo.impacto * (tajo.pierna ? 0.95 : 0.85)) {
       const [dx, dz] = [this.blanco.grupo.position.x - this.grupo.position.x, this.blanco.grupo.position.z - this.grupo.position.z];
-      if (Math.hypot(dx, dz) > 0.5) this.rumboTajo = Math.atan2(dx, dz);
+      const lejos = Math.hypot(dx, dz);
+      if (lejos > 0.5) this.rumboTajo = Math.atan2(dx, dz);
+      // La patada llega menos que la hoja: si el otro recula, el paso lo persigue.
+      if (tajo.pierna && this.enSuelo) this.impulso = Math.max(this.impulso, Math.min((lejos - (tajo.distancia ?? DISTANCIA)) / (tajo.impacto - this.tiempo), PERSIGUE));
     }
     // En el aire se puede corregir el rumbo, pero menos.
     if (tajo) {

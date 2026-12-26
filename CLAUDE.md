@@ -20,8 +20,10 @@ La espada va fija a la palma, siempre con el mismo ángulo (`CRUZA`; lo pidió e
 Las peleas copian la viveza de las de Clive (lo pidió el 26-12-2026; lo que más le gusta, el choque de espadas). choque.ts: atacar justo cuando te atacan cruza las espadas; si su golpe es
 flojo se para al momento, y si es fuerte (`derriba`) hay que machacar atacar para ganar el pulso; al ganar, atacar da el contragolpe (`CONTRA`, en tajos.ts). Machacar sin mirar no lo saca. Al empezar se separan de golpe (`DE_GOLPE`), tapado por el corte de cámara, y el que pierde el pulso recula; al acabar, el enemigo te aparta (`EMPELLON`) o se le va la espada (`VENCIDO`).
 Los destellos, pequeños y cortos: que se vea la hoja dar (lo señaló el revisor).
+El zoom copia al de FF16 (lo pidió el 26-12-2026; `ZOOM`, en camara.ts, según `marcha` del jugador): quieto, pegada y él a la izquierda; andando, algo menos; peleando, lejos y centrado; en vertical, siempre centrado. Sin sitio detrás, sube y mira desde arriba.
 La cámara encuadra a los dos aunque no se fije a nadie (7 m) y sube con el salto; los planos cortos (`TOMAS`, en camara.ts) son solo para lo grande: choque, parada, esquiva perfecta, final de combo, remate y último de la oleada.
 En el aire, tres tajos y el `PICADO`, que revienta el suelo (`REVIENTA`). Lo vistoso de cada golpe es su `gala` (0 a 1): estela, ondas y rayas crecen a lo largo del combo.
+Las PATADAS (tajos.ts) son al pecho, giratoria a la cara y talonazo desde arriba; las dos primeras, de personas reales (ACCAD). En `pierna`, además de la pierna, lo que vence el tronco y giran y adelantan las caderas.
 Las manos, con dedos, están en manos.ts: cada una es una sola pieza (por el móvil) y sus gestos, GESTOS. Los enemigos se mueven todos igual a propósito: sus gestos propios, cuando se definan los personajes (lo pidió el 25-12-2026).
 Al frenar en carrera clava un pie (`frena`), y al arrancar se inclina; el salto tiene subida, `cima` y bajada; `hechizo` y `brinca` son la magia y el brinco atrás.
 Los tajos (posturas, tiempos, daño, empuje, pausa) están en src/tajos.ts; combate.ts sigue la

@@ -25,7 +25,10 @@ export interface Tajo {
   nombre: string;
   /** Momentos en los que la hoja puede volver a dar a los mismos, además de la primera vez. */
   toques?: readonly number[];
-  /** Es una patada con la derecha: tiempo; giro del muslo, la rodilla y el tobillo; cuánto abre la pierna. Da con el pie. */
+  /**
+   * Es una patada con la derecha: tiempo; giro del muslo, la rodilla y el tobillo; cuánto abre la pierna. Da con el pie. Y si se dice,
+   * cuánto vence el tronco hacia el otro lado, cuánto giran con ella las caderas y cuánto las adelanta.
+   */
   pierna?: readonly Clave[];
   /** La patada es con la izquierda. */
   zurda?: boolean;
@@ -494,50 +497,106 @@ export const REMATE: Tajo & { mano: NonNullable<Tajo['mano']> } = {
 /** Cuándo clava y cuándo lo suelta. */
 export const REMATA = { clava: 0.47, suelta: 0.98 };
 
-/** Patadas: la mano deja la espada atrás, y sube un poco cuando el cuerpo se echa atrás, para hacer contrapeso. */
-const postura = (t: number, tronco: number, vence: number, hunde: number): Clave => [t, -0.36, -0.28 - 0.35 * Math.min(0, vence), -0.06, 0.3 + 0.6 * vence, -2.4, tronco, vence, hunde, 0];
-
-/** Un tajo, una pausa y seguir: patada de frente, giratoria y de talón, que lo tumba. */
+/**
+ * Un tajo, una pausa y seguir: al pecho, giratoria a la cabeza y de talón, que lo tumba. La primera y la segunda salen de patadas de una
+ * persona real (ACCAD, Ohio State; ver andares.ts). La espada va atrás, de contrapeso.
+ */
 export const PATADAS: readonly Tajo[] = [
   {
     nombre: 'patada',
-    claves: [postura(0, 0.1, 0.05, 0.06), postura(0.09, -0.4, 0.16, 0.12), postura(0.16, 0.6, -0.46, 0.02), postura(0.27, 0.66, -0.48, 0.03), postura(0.4, 0.1, 0.05, 0.08)],
-    pierna: [
-      [0, -0.3, 0.6, 0, 0],
-      [0.09, -1.55, 1.9, 0.3, 0],
-      [0.16, -1.7, 0.1, -0.3, 0],
-      [0.25, -1.65, 0.12, -0.3, 0],
-      [0.4, -0.5, 0.9, 0, 0],
+    // Recoge la rodilla al pecho y empuja con toda la cadera.
+    claves: [
+      [0, -0.3, -0.34, 0.14, 0.4, -1.5, 0.05, 0.08, 0.06, -0.4],
+      [0.1, -0.34, -0.2, 0.16, 0.3, -1.6, -0.35, 0.2, 0.1, -0.3],
+      [0.19, -0.46, -0.1, -0.12, 0.3, -2.2, 0.5, -0.46, 0.01, 0],
+      [0.28, -0.48, -0.06, -0.16, 0.3, -2.3, 0.55, -0.52, 0.01, 0],
+      [0.44, -0.4, -0.22, -0.02, 0.35, -2.1, 0.15, 0.08, 0.1, 0.6],
     ],
-    filo: 0, activo: [0.1, 0.26], impacto: 0.14, encadena: 0.3, fin: 0.44, distancia: 0.8,
-    dano: 11, empuje: 4.5, derriba: false, pausa: 0.07, temblor: 0.05,
+    pierna: [
+      [0, -0.3, 0.6, 0.1, 0, 0, 0, 0],
+      [0.1, -2.05, 2, 0.1, -0.1, 0, -0.3, -0.07],
+      [0.14, -2.12, 1.45, -0.1, -0.06, 0.04, 0, 0.04],
+      [0.19, -1.9, 0.16, -0.35, -0.34, 0.12, 0.5, 0.18],
+      [0.27, -1.88, 0.08, -0.35, -0.4, 0.14, 0.56, 0.2],
+      [0.35, -1.45, 1.25, 0, -0.14, 0.05, 0.2, 0.1],
+      [0.44, -0.55, 0.8, 0, 0, 0, 0, 0.04],
+    ],
+    cuerpo: [
+      [0, 0.16, -0.2, 0.34, 0.05, 0],
+      [0.1, 0.1, -0.04, 0.38, 0.25, 0.1],
+      [0.2, 0.44, -0.06, -0.06, 0.02, 0.12],
+      [0.28, 0.46, -0.04, -0.12, 0, 0.12],
+      [0.44, 0.22, -0.14, 0.32, 0.08, 0],
+    ],
+    filo: 0, activo: [0.185, 0.3], impacto: 0.18, encadena: 0.33, fin: 0.48, distancia: 0.96,
+    dano: 11, empuje: 4.5, derriba: false, pausa: 0.08, temblor: 0.05, gala: 0.35,
   },
   {
     nombre: 'patada giratoria',
-    claves: [postura(0, 0.2, 0.05, 0.08), postura(0.08, 0.75, 0.08, 0.17), postura(0.18, 0.3, -0.42, 0.04), postura(0.36, -0.35, -0.5, 0.02), postura(0.5, 0.1, 0.08, 0.1)],
-    pierna: [
-      [0, -0.3, 0.7, 0, 0],
-      [0.1, -1.1, 1.5, 0.2, -0.2],
-      [0.2, -1.7, 0.15, -0.2, -0.1],
-      [0.37, -1.72, 0.08, -0.3, 0],
-      [0.5, -0.6, 0.8, 0, 0],
+    // Da la vuelta con la cabeza por delante, y la pierna llega la última, de fuera adentro y a la altura de la cara.
+    claves: [
+      [0, -0.4, -0.22, -0.02, 0.35, -2.1, -0.2, 0.1, 0.1, 0.4],
+      [0.08, -0.2, -0.16, 0.34, 0.2, -1, 0.7, 0.2, 0.15, 0.2],
+      [0.2, -0.36, -0.1, 0.16, 0.25, -1.6, 0.35, 0.08, 0.05, 0],
+      [0.29, -0.46, -0.16, -0.14, 0.4, -2.3, -0.5, -0.22, -0.01, 0],
+      [0.38, -0.46, -0.12, -0.18, 0.4, -2.4, -0.55, -0.22, -0.01, 0],
+      [0.54, -0.4, -0.22, -0.02, 0.35, -2.1, 0.1, 0.14, 0.12, 0.5],
     ],
-    filo: 0, activo: [0.14, 0.39], impacto: 0.3, encadena: 0.4, fin: 0.54, distancia: 0.6, gira: [0.05, 0.35],
-    dano: 13, empuje: 4.5, derriba: false, pausa: 0.08, temblor: 0.06,
+    pierna: [
+      [0, -0.4, 0.7, 0.1, 0, 0, 0, 0],
+      [0.09, -0.25, 0.9, 0.3, -0.15, 0, 0.1, 0],
+      [0.2, -1.3, 1.85, 0.4, -0.78, 0.38, 0.55, 0.02],
+      [0.25, -2.1, 1.1, 0.5, -0.82, 0.62, 0.7, 0.05],
+      [0.3, -2.26, 0.12, 0.55, -0.7, 0.74, 0.92, 0.1],
+      [0.37, -2.28, 0.14, 0.55, -0.58, 0.76, 1.22, 0.1],
+      [0.45, -1.6, 1.5, 0.3, -0.5, 0.45, 0.7, 0.05],
+      [0.54, -0.55, 0.9, 0.1, -0.1, 0.05, 0.1, 0],
+    ],
+    cuerpo: [
+      [0, 0.22, -0.14, 0.32, 0.08, 0],
+      [0.09, 0.06, -0.12, 0.3, 0.2, 0.05],
+      [0.2, 0.12, -0.08, 0.34, 0.12, 0],
+      [0.3, 0.3, -0.12, 0.24, 0, 0],
+      [0.38, 0.36, -0.16, 0.16, 0, 0],
+      [0.54, 0.2, -0.16, 0.32, 0.08, 0],
+    ],
+    filo: 0, activo: [0.285, 0.42], impacto: 0.28, encadena: 0.44, fin: 0.58, distancia: 1.02, gira: [0.03, 0.32],
+    dano: 13, empuje: 4.5, derriba: false, pausa: 0.09, temblor: 0.06, gala: 0.6,
   },
   {
     nombre: 'talonazo',
-    claves: [postura(0, 0.1, 0.05, 0.1), postura(0.16, -0.3, -0.42, -0.03), postura(0.24, 0.1, 0, 0.04), postura(0.31, 0.45, 0.5, 0.19), postura(0.4, 0.45, 0.52, 0.2), postura(0.54, 0.25, 0.3, 0.13)],
-    pierna: [
-      [0, -0.4, 0.8, 0, 0],
-      [0.09, -1.8, 1.3, 0.1, 0],
-      [0.17, -2.6, 0.12, 0, 0],
-      [0.25, -1.75, 0.06, -0.2, 0],
-      [0.32, -0.75, 0.12, -0.1, 0],
-      [0.52, -0.4, 0.3, 0.05, 0],
+    // Sube la pierna estirada por encima de la cabeza, aguanta un instante arriba y la deja caer con todo el peso detrás.
+    claves: [
+      [0, -0.4, -0.22, -0.02, 0.35, -2.1, 0.1, 0.12, 0.1, 0.5],
+      [0.09, -0.34, -0.3, 0.1, 0.4, -1.8, -0.3, 0.16, 0.12, 0],
+      [0.2, -0.46, -0.16, -0.16, 0.3, -2.2, 0.25, -0.4, 0, 0],
+      [0.26, -0.48, -0.12, -0.18, 0.3, -2.2, 0.3, -0.46, 0, 0],
+      [0.33, -0.44, 0.02, -0.2, 0.1, -2.4, 0.35, 0.1, 0.05, 0.4],
+      [0.38, -0.42, 0.1, -0.24, 0, -2.5, 0.45, 0.55, 0.2, 1],
+      [0.5, -0.42, 0.06, -0.24, 0.05, -2.5, 0.45, 0.6, 0.24, 1],
+      [0.64, -0.4, -0.2, -0.06, 0.35, -2.1, 0.25, 0.3, 0.14, 0.8],
     ],
-    filo: 0, activo: [0.17, 0.34], impacto: 0.22, encadena: 0.48, fin: 0.62, distancia: 0.75,
-    dano: 22, empuje: 5, derriba: true, pausa: 0.13, temblor: 0.1,
+    pierna: [
+      [0, -0.4, 0.8, 0.1, 0, 0, 0, 0],
+      [0.09, -1.5, 1.35, 0.2, -0.3, 0.05, -0.2, 0],
+      [0.18, -2.7, 0.12, 0, -0.3, 0.12, 0.1, 0.06],
+      [0.26, -2.84, 0.04, -0.1, -0.12, 0.08, 0.2, 0.08],
+      [0.33, -1.85, 0.03, -0.3, 0, 0, 0.3, 0.14],
+      [0.38, -1.12, 0.1, -0.25, 0, 0, 0.25, 0.2],
+      [0.5, -1.2, 0.5, -0.02, 0, 0, 0.2, 0.2],
+      [0.64, -0.75, 0.75, 0, 0, 0, 0, 0.06],
+    ],
+    cuerpo: [
+      [0, 0.2, -0.16, 0.32, 0.08, 0],
+      [0.1, 0.2, -0.1, 0.3, 0.15, 0.05],
+      [0.2, 0.42, 0.1, 0.04, -0.12, 0.1],
+      [0.26, 0.44, 0.14, 0, -0.16, 0.12],
+      [0.38, 0.4, -0.2, -0.2, 0.25, 0],
+      [0.5, 0.38, -0.22, -0.18, 0.25, 0],
+      [0.64, 0.24, -0.2, 0.2, 0.1, 0],
+    ],
+    filo: 0, activo: [0.27, 0.39], impacto: 0.25, encadena: 0.5, fin: 0.68, distancia: 1.06,
+    dano: 22, empuje: 5, derriba: true, pausa: 0.14, temblor: 0.1, gala: 0.95,
   },
 ];
 

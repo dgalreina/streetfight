@@ -203,7 +203,7 @@ renderer.setAnimationLoop(() => {
   }
   if (portada.abierta) {
     cuadrilla.piques.preparar();
-    camara.actualizar(jugador.grupo.position, 0);
+    camara.actualizar(jugador.grupo.position, 0, undefined, undefined, jugador.marcha);
     efectos.actualizar(camara.camara, 0);
     marcador.actualizar();
   }
@@ -229,7 +229,7 @@ renderer.setAnimationLoop(() => {
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);
-  camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position);
+  camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);
   for (const e of enemigos) e.marcado = e === jugador.rematable;
   for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);
   cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
