@@ -43,6 +43,8 @@ export interface Tajo {
   pivote?: Pivote;
   /** Dónde pone la mano izquierda mientras (como `mano`, en muneco.ts). */
   mano?: readonly [number, number, number, number];
+  /** Entre qué momentos lleva también la izquierda en la empuñadura. */
+  dosManos?: readonly [number, number];
   /** Cuándo la quita de ahí; si no se dice, al poder encadenar. */
   quita?: number;
   /** A qué distancia se planta para darlo. */
@@ -249,18 +251,28 @@ export const TAJOS: readonly Tajo[] = [
 /** De arriba abajo, con todo el cuerpo: remata la ráfaga y, en el aire, cae en picado. */
 export const MANDOBLE: Tajo = {
   nombre: 'mandoble',
-  // De arriba abajo, con todo el cuerpo.
+  // Coge la espada con las dos manos, se estira hacia atrás y cae con todo el peso hasta casi tocar el suelo.
   claves: [
-    [0, -0.46, 0.24, 0.04, -0.5, -2.05, -0.92, -0.02, 0.1, -1],
-    [0.12, -0.22, 0.42, -0.02, -1.7, -0.5, -0.5, -0.2, 0.02, -0.8],
-    [0.2, -0.1, 0.5, -0.08, -2.35, 0, -0.3, -0.32, -0.01, -0.4],
-    [0.27, -0.06, 0.24, 0.45, -0.75, 0, 0, 0.2, 0.1, 1],
-    [0.32, 0.03, -0.12, 0.5, 0.2, 0.03, 0.2, 0.5, 0.22, 1],
-    [0.38, 0.08, -0.32, 0.42, 0.55, 0.08, 0.35, 0.6, 0.28, 1],
-    [0.46, 0.09, -0.34, 0.4, 0.62, 0.1, 0.36, 0.58, 0.29, 1],
-    [0.62, 0.08, -0.3, 0.42, 0.54, 0.1, 0.3, 0.5, 0.24, 1],
+    [0, -0.2, -0.1, 0.3, -0.5, -0.5, -0.3, 0.05, 0.1, -0.6],
+    [0.1, 0.13, 0.12, 0.34, -1.35, 0, -0.2, 0, 0.12, -1],
+    [0.2, 0.17, 0.47, 0.02, -2.3, 0, -0.16, -0.4, -0.02, -1],
+    [0.25, 0.17, 0.48, -0.02, -2.45, 0, -0.14, -0.46, -0.02, -0.7],
+    [0.31, 0.18, 0.2, 0.44, -0.7, 0, 0.06, 0.2, 0.1, 1],
+    [0.36, 0.2, -0.24, 0.46, 0.26, 0, 0.14, 0.66, 0.28, 1],
+    [0.42, 0.2, -0.41, 0.38, 0.32, 0, 0.16, 0.84, 0.36, 1],
+    [0.52, 0.2, -0.4, 0.38, 0.32, 0, 0.16, 0.78, 0.34, 1],
+    [0.72, 0.2, -0.38, 0.39, 0.36, 0, 0.15, 0.7, 0.31, 1],
   ],
-  filo: 0, activo: [0.21, 0.38], impacto: 0.28, encadena: 0.56, fin: 0.68,
+  cuerpo: [
+    [0, 0.1, -0.1, 0.36, 0, 0],
+    [0.1, -0.2, 0.05, 0.34, 0.1, 0.05],
+    [0.22, -0.2, 0.4, 0.02, -0.3, -0.1],
+    [0.31, -0.2, 0.1, 0.4, 0.1, 0.05],
+    [0.42, -0.2, -0.46, 0.32, 0.34, 0],
+    [0.72, -0.2, -0.42, 0.33, 0.28, -0.12],
+  ],
+  dosManos: [0.02, 0.66],
+  filo: 0, activo: [0.25, 0.42], impacto: 0.31, encadena: 0.6, fin: 0.76,
   dano: 26, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11, gala: 0.9,
 };
 

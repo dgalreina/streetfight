@@ -121,6 +121,8 @@ const CODO_CLAVADA = new THREE.Vector3(1, 0.25, -0.25);
 const PRONA = 40;
 /** Lo que se cruza el mango en la palma, siempre lo mismo: la espada va fija a la mano y lo demás lo dobla la muñeca. */
 const CRUZA = 0.38;
+/** A dos manos, cuánto más abajo que la derecha agarra la izquierda. */
+const POMO = 0.1;
 /** Entre qué ángulos puede quedar la hoja con el antebrazo: más allá, la muñeca no llega. */
 const ALCANZA = [0.42, 1.95];
 
@@ -763,7 +765,54 @@ export class Muneco {
       this.agarrarse(derecho, CLAVADA.alto, Math.PI / 2, hincada);
       this.manoPrevia.set(0, -1, 0).applyQuaternion(derecho.punta.quaternion);
     }
+    const dos = tajo?.cual.dosManos;
+    this.pesoDos = damp(this.pesoDos, dos && tajo.tiempo >= dos[0] && tajo.tiempo < dos[1] ? 1 : 0, dos ? 30 : 16, dt);
+    if (this.pesoDos > 0.01) {
+      this.asir(this.pesoDos * (1 - caido));
+      zurda.malla.rotation.x = -CRUZA * this.pesoDos;
+      if (this.pesoDos > 0.5) zurda.poner('empuna', dt);
+    }
     if (this.funda > 0.001) this.ponerEspada(derecho.punta, this.enEspalda, this.funda);
+  }
+
+  private pesoDos = 0;
+
+  /** Lleva la izquierda a la empuñadura, por debajo de la derecha, con el puño en línea con el antebrazo. */
+  private asir(peso: number) {
+    const [brazo, { punta: diestra }] = this.brazos;
+    const [antes, raizAntes, codoAntes] = [brazo.punta.quaternion.clone(), brazo.raiz.quaternion.clone(), brazo.medio.rotation.x];
+    const tronco = this.cadera.quaternion.clone().multiply(this.pelvis.quaternion).multiply(this.cintura.quaternion).multiply(this.pecho.quaternion);
+    diestra.updateWorldMatrix(true, false);
+    this.pecho.updateWorldMatrix(true, false);
+    // Todo, en los ejes del pecho.
+    const pomo = this.pecho.worldToLocal(diestra.localToWorld(this.acero!.position.clone().add(new THREE.Vector3(0, 0, -POMO))));
+    const deDiestra = new THREE.Quaternion();
+    for (let o: THREE.Object3D | null = diestra; o && o !== this.pecho; o = o.parent) deDiestra.premultiply(o.quaternion);
+    const hoja = new THREE.Vector3(0, 0, 1).applyQuaternion(deDiestra);
+    const mano = new THREE.Vector3(0, -1, 0).applyQuaternion(deDiestra);
+    const giro = new THREE.Quaternion();
+    const hasta = new THREE.Vector3();
+    const hombro = new THREE.Vector3();
+    for (let n = 0; n < 4; n++) {
+      const y = mano.addScaledVector(hoja, -mano.dot(hoja)).normalize().clone().negate();
+      giro.setFromRotationMatrix(this.aDestino.makeBasis(new THREE.Vector3().crossVectors(y, hoja), y, hoja));
+      hasta.set(-PUNO.palma, PUNO.baja * Math.cos(CRUZA), -PUNO.baja * Math.sin(CRUZA)).applyQuaternion(giro).negate().add(pomo);
+      hombro.set(HOMBRO, 0.22, 0);
+      if (n === 3) {
+        // Las vueltas anteriores eran para tantear: el gesto sale de donde estaba el brazo.
+        brazo.raiz.quaternion.copy(raizAntes);
+        brazo.medio.rotation.x = codoAntes;
+      }
+      const v = hasta.sub(hombro).applyQuaternion(tronco);
+      this.llevarMano(brazo, v.x, v.y, v.z, n < 3 ? 1 : peso, CODO_IZQUIERDO);
+      if (n < 3) {
+        mano.set(0, -1, 0);
+        for (let o: THREE.Object3D | null = brazo.medio; o && o !== this.pecho; o = o.parent) mano.applyQuaternion(o.quaternion);
+      }
+    }
+    const deAntebrazo = new THREE.Quaternion();
+    for (let o: THREE.Object3D | null = brazo.medio; o && o !== this.pecho; o = o.parent) deAntebrazo.premultiply(o.quaternion);
+    brazo.punta.quaternion.copy(antes).slerp(deAntebrazo.invert().multiply(giro), peso);
   }
 
   private readonly vueltaPierna = new THREE.Euler();
