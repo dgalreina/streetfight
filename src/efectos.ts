@@ -190,6 +190,53 @@ class Barra {
   }
 }
 
+/** Los números de vida quitada: cuántos caben a la vez, segundos que duran, metros a un lado (el de cada una de una tanda) y hacia arriba, y daño desde el que van en dorado y en naranja. */
+const CIFRAS = { cuantas: 16, dura: 0.85, lado: [0.45, 0.85, 0.5, 0.9], sube: 0.25, fuerte: 20, enorme: 40 };
+
+/** Los puntos que quita cada golpe: saltan junto al enemigo, como en Final Fantasy XVI. */
+class Cifras {
+  private readonly todas = Array.from({ length: CIFRAS.cuantas }, () => {
+    const caja = document.createElement('div');
+    caja.className = 'cifra';
+    document.body.append(caja);
+    return { caja, sitio: new THREE.Vector3(), queda: 0, lado: 1, talla: 1 };
+  });
+  private turno = 0;
+  private readonly punto = new THREE.Vector3();
+  private readonly derecha = new THREE.Vector3();
+
+  poner(dano: number, sitio: THREE.Vector3, hacia?: THREE.Vector3) {
+    if (dano <= 0) return;
+    const cifra = this.todas[this.turno++ % this.todas.length];
+    cifra.queda = CIFRAS.dura;
+    // Hacia donde va el golpe, para no tapar al que lo da, y escalonadas: en una ráfaga no se pisan.
+    const puesto = this.turno % CIFRAS.lado.length;
+    cifra.lado = (hacia && hacia.dot(this.derecha) < 0 ? -1 : 1) * CIFRAS.lado[puesto];
+    cifra.sitio.copy(sitio).y += 0.2 - 0.25 * puesto;
+    cifra.talla = THREE.MathUtils.clamp(0.85 + dano / 50, 0.85, 1.8);
+    cifra.caja.textContent = String(Math.round(dano));
+    cifra.caja.classList.toggle('fuerte', dano >= CIFRAS.fuerte && dano < CIFRAS.enorme);
+    cifra.caja.classList.toggle('enorme', dano >= CIFRAS.enorme);
+  }
+
+  actualizar(camara: THREE.Camera, dt: number) {
+    this.derecha.setFromMatrixColumn(camara.matrixWorld, 0);
+    for (const cifra of this.todas) {
+      if (cifra.queda <= 0) continue;
+      cifra.queda = Math.max(0, cifra.queda - dt);
+      const t = 1 - cifra.queda / CIFRAS.dura;
+      const { x, y, z } = this.punto.copy(cifra.sitio).addScaledVector(this.derecha, cifra.lado).setY(cifra.sitio.y + CIFRAS.sube * (1 - (1 - t) ** 3)).project(camara);
+      const seVe = cifra.queda > 0 && z > 0 && z < 1;
+      cifra.caja.style.opacity = seVe ? String(Math.min(1, (1 - t) / 0.3)) : '0';
+      // Nace grande y se encoge de golpe.
+      const salta = 1 + 0.9 * Math.max(0, 1 - t / 0.14) ** 2;
+      // En vertical, el enemigo puede quedar junto al borde: que no se corten.
+      const borde = 26 * cifra.talla;
+      if (seVe) cifra.caja.style.transform = `translate(${Math.abs(x) < 1.3 ? THREE.MathUtils.clamp(((x + 1) / 2) * window.innerWidth, borde, window.innerWidth - borde) : -999}px, ${((1 - y) / 2) * window.innerHeight}px) translate(-50%, -50%) scale(${cifra.talla * salta})`;
+    }
+  }
+}
+
 /** Todo lo que adorna un golpe: estela, chispas, fogonazo, temblor de cámara y barras de vida. */
 export class Efectos {
   private readonly chispas = new Chispas(CHISPAS, new THREE.Color(4, 2.2, 0.8));
@@ -199,6 +246,7 @@ export class Efectos {
   private readonly rojo = document.createElement('div');
   private readonly frio = document.createElement('div');
   private readonly barras: Barra[];
+  private readonly cifras = new Cifras();
   private brillo = 0;
   private temblor = 0;
   /** Dónde va a caer el Patrón: el borde, y lo que se va llenando. */
@@ -234,6 +282,12 @@ export class Efectos {
       return { malla, llano, queda: 0, radio: 1, color: new THREE.Color() };
     });
     this.barras = enemigos.map((e) => new Barra(e));
+    for (const e of enemigos) {
+      e.alDanar = (dano, hacia) => {
+        const { x, y, z } = e.grupo.position;
+        this.cifras.poner(dano, new THREE.Vector3(x, y + (e.enElAire ? 0.8 : 1.2 * e.grupo.scale.y), z), hacia);
+      };
+    }
   }
 
   /** Un anillo de luz que se abre, en el suelo o de cara a la cámara. */
@@ -356,6 +410,7 @@ export class Efectos {
     }
     camara.updateMatrixWorld();
     for (const barra of this.barras) barra.actualizar(camara, dt);
+    this.cifras.actualizar(camara, dt);
   }
 }
 

@@ -131,12 +131,14 @@ export class Patron extends Enemigo {
         return super.golpear({ ...golpe, dano: mucho, derriba: true });
       }
       this.vida -= mucho;
+      this.alDanar?.(mucho, direccion);
       this.temblor = 1;
       this.sacudir(direccion, corte, 0.8);
       return undefined;
     }
     if (this.vida <= dano) return super.golpear({ ...golpe, dano, derriba: true });
     this.vida -= dano;
+    this.alDanar?.(dano, direccion);
     this.temblor = derriba ? 0.9 : 0.55;
     this.sacudir(direccion, corte, derriba ? 0.45 : 0.2);
     if (this.estado === 'pie') this.velocidad.addScaledVector(direccion, empuje * 0.25);

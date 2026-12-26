@@ -106,6 +106,8 @@ export class Enemigo implements Luchador, Hablante {
   private ritmo = 1;
   private pega = 1;
   vida = VIDA;
+  /** Le quitan vida: cuánta, y hacia dónde iba el golpe. */
+  alDanar?: (dano: number, hacia?: THREE.Vector3) => void;
   estado: 'pie' | 'ataca' | 'salta' | 'vuelo' | 'suelo' | 'levanta' | 'sujeto' | 'roto' | 'brinca' | 'grita' | 'choque' | 'fuera' = 'pie';
   ataques = 0;
   clase: Clase = 'soldado';
@@ -309,7 +311,9 @@ export class Enemigo implements Luchador, Hablante {
 
   /** Le clavan la espada. El que manda aguanta, si le quedaba vida. */
   rematar() {
+    const antes = this.vida;
     this.vida = this.manda ? Math.max(0, this.vida - Math.round(this.vidaMaxima * ESPALDA.jefe)) : 0;
+    this.alDanar?.(antes - this.vida);
     this.temblor = 1;
     this.clavado = true;
     this.muneco.encajar(0, -0.9, 0, 0.8);
@@ -516,11 +520,13 @@ export class Enemigo implements Luchador, Hablante {
     // Con la espada ya brillando no se detiene por un golpe flojo: hay que esquivar o darle fuerte.
     if (this.estado === 'ataca' && !this.porrazo && !derriba && this.tiempo >= this.elegido.activo[0] - AVISO && this.vida > dano) {
       this.vida -= dano;
+      this.alDanar?.(dano, direccion);
       this.temblor = 0.7;
       return undefined;
     }
     const arriba = this.enElAire;
     this.vida = Math.max(0, this.vida - dano);
+    this.alDanar?.(dano, direccion);
     const cae = derriba || arriba || this.vida === 0;
     const porAire = arriba || lanza === true;
     this.velocidad.copy(direccion).multiplyScalar(cae && !porAire ? Math.max(empuje, 5) : empuje);

@@ -222,6 +222,29 @@ canvas {
   background: #d8402c;
 }
 
+/* Los puntos que quita cada golpe. */
+.cifra {
+  position: fixed;
+  left: 0;
+  top: 0;
+  color: #fff;
+  font: italic 700 30px/1 Georgia, 'Times New Roman', serif;
+  font-variant-numeric: lining-nums;
+  text-shadow: 0 0 3px rgb(0 0 0 / 0.95), 0 2px 3px rgb(0 0 0 / 0.8);
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cifra.fuerte {
+  color: #ffdc7a;
+}
+
+.cifra.enorme {
+  color: #ff9340;
+}
+
 /* Sobre la cabeza del enemigo: lo ha descubierto, o anda buscándolo. */
 .alerta {
   position: fixed;

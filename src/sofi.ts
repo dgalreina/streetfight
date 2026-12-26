@@ -1,0 +1,367 @@
+import * as THREE from 'three/webgpu';
+import { seVen, tocaPared } from './calle';
+import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './colisiones';
+import type { Enemigo } from './enemigo';
+import type { Jugador } from './jugador';
+import { Perro, type PosturaPerro } from './perro';
+
+const { damp, clamp, lerp } = THREE.MathUtils;
+
+const RADIO = 0.17;
+const GRAVEDAD = 22;
+/** Lo más que corre: algo más que el protagonista, para alcanzarlo; y más si se ha quedado lejos. */
+const CORRE = { cerca: 10, lejos: 12.5 };
+/** Dónde va, desde el protagonista: metros a un lado y hacia delante, andando, corriendo y peleando él. */
+const PUESTO = { anda: [0.74, 0.12], corre: [0.95, 0.15], pelea: [1.7, -0.5] };
+/** Entre las piernas, agachados: cuánto asoma por delante, y desde qué cerca se cuela. */
+const DEBAJO = { delante: 0.1, cerca: 0.6 };
+/** Quieto: se para a menos de `llega` y no se vuelve a mover hasta `sale`. */
+const HOLGURA = { llega: 0.3, sale: 0.95 };
+/** Lo más alto que salta, y lo deprisa que va en el salto. */
+const SALTA = { alto: 1.5, rapidez: [4.4, 8.5], sobra: 0.28 };
+/** Migas: cada cuántos metros guarda por dónde ha pasado él, y cuántas. */
+const MIGAS = { cada: 0.45, cuantas: 90 };
+/** Si se queda atascado estos segundos, o tan lejos, aparece por detrás a estos metros. */
+const PERDIDO = { segundos: 4, metros: 30, detras: 7 };
+
+/** Lo que hace cuando él se para: de qué a qué, y cuántos segundos. */
+type Rato = 'pie' | 'sentado' | 'rasca' | 'husmea' | 'tumbado' | 'sacude';
+const RATOS: Record<Rato, { dura: readonly [number, number]; luego: readonly Rato[] }> = {
+  pie: { dura: [0.8, 1.6], luego: ['sentado', 'sentado', 'husmea'] },
+  husmea: { dura: [1.6, 2.8], luego: ['sentado', 'pie'] },
+  sentado: { dura: [3, 6.5], luego: ['rasca', 'tumbado', 'sentado', 'sacude'] },
+  rasca: { dura: [1.3, 2], luego: ['sentado'] },
+  tumbado: { dura: [6, 12], luego: ['sentado', 'sacude'] },
+  sacude: { dura: [0.75, 0.75], luego: ['pie'] },
+};
+const POSTURAS = ['sigilo', 'sentado', 'tumbado', 'rasca', 'husmea', 'sacude', 'alerta'] as const;
+
+const enCorto = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Sofi, el perro del protagonista: va siempre a su lado, y agachados, entre sus piernas. No puede morir. */
+export class Sofi {
+  readonly grupo = new THREE.Group();
+  private readonly perro = new Perro();
+  /** Lo que se ve; se separa del grupo para suavizar los escalones. */
+  private readonly escalon = new THREE.Group();
+  private readonly meta = new THREE.Vector3();
+  private readonly va = new THREE.Vector3();
+  private readonly suyo = new THREE.Vector3();
+  private readonly antes = new THREE.Vector3();
+  private readonly frente = new THREE.Vector3();
+  private migas: THREE.Vector3[] = [];
+  private lado = 1;
+  private rapidez = 0;
+  /** La velocidad que lleva cogida: arranca y frena antes que él. */
+  private brio = 0;
+  private subida = 0;
+  private enSuelo = true;
+  /** Hacia dónde y a qué velocidad va en el salto. */
+  private readonly vuelo = new THREE.Vector3();
+  private parado = false;
+  private atascado = 0;
+  private volaba = false;
+  private brinca = 0;
+  private rato: Rato = 'pie';
+  private queda = 1;
+  private ladea = 0;
+  private readonly peso = { sigilo: 0, sentado: 0, tumbado: 0, rasca: 0, husmea: 0, sacude: 0, alerta: 0 };
+
+  constructor(
+    private readonly bloques: readonly Bloque[],
+    private readonly jugador: Jugador,
+    private readonly enemigos: readonly Enemigo[],
+  ) {
+    this.escalon.add(this.perro.grupo);
+    this.grupo.add(this.escalon);
+    this.reiniciar();
+  }
+
+  reiniciar() {
+    const { position, rotation } = this.jugador.grupo;
+    this.lado = 1;
+    this.antes.copy(position);
+    this.suyo.set(0, 0, 0);
+    this.migas = [];
+    this.ponerMeta(PUESTO.anda);
+    this.aparecer(this.meta, rotation.y);
+  }
+
+  private aparecer(sitio: THREE.Vector3, giro: number) {
+    this.grupo.position.copy(sitio);
+    this.grupo.position.y = alturaSuelo(this.bloques, sitio);
+    this.grupo.rotation.y = giro;
+    this.rapidez = this.brio = this.subida = this.atascado = this.escalon.position.y = 0;
+    this.enSuelo = true;
+  }
+
+  /** Su sitio, al lado de él. Si ahí hay algo, al otro lado; y si tampoco cabe, detrás. */
+  private ponerMeta([lado, delante]: readonly number[]) {
+    const { position: p, rotation } = this.jugador.grupo;
+    const [sen, cos] = [Math.sin(rotation.y), Math.cos(rotation.y)];
+    for (const l of [this.lado, -this.lado, 0]) {
+      const [x, z] = l === 0 ? [0, -0.8] : [l * lado, delante];
+      this.meta.set(p.x + x * cos + z * sen, p.y, p.z - x * sen + z * cos);
+      if (!tocaPared(this.meta, RADIO + 0.05) && !dentroDeBloque(this.bloques, { ...this.meta, y: p.y + 0.4 }, RADIO)) return;
+    }
+  }
+
+  /** Puede ir andando en línea recta de donde está a ese punto. */
+  private despejado(hasta: THREE.Vector3) {
+    const p = this.grupo.position;
+    if (!seVen(p, hasta)) return false;
+    const [dx, dz] = [hasta.x - p.x, hasta.z - p.z];
+    const tramos = Math.ceil(Math.hypot(dx, dz) / 0.25);
+    let y = p.y;
+    for (let i = 1; i <= tramos; i++) {
+      const q = { x: p.x + (dx * i) / tramos, y: y + ESCALON + 0.02, z: p.z + (dz * i) / tramos };
+      if (dentroDeBloque(this.bloques, q, RADIO * 0.8)) return false;
+      y = alturaSuelo(this.bloques, { ...q, y });
+    }
+    return true;
+  }
+
+  /** Por dónde ir: derecho a su sitio o, si hay algo en medio, por donde ha pasado él. Lo que ya ha andado del rastro, lo olvida. */
+  private camino() {
+    if (this.despejado(this.meta)) return this.meta;
+    const { migas } = this;
+    const p = this.grupo.position;
+    for (let i = migas.length - 1; i >= 0; i--) {
+      if (!this.despejado(migas[i])) continue;
+      if (Math.hypot(migas[i].x - p.x, migas[i].z - p.z) > 0.35) return migas[i];
+      // Ha llegado hasta donde se ve: a por la siguiente, aunque haya que saltar.
+      migas.splice(0, i + 1);
+      break;
+    }
+    return migas[0] ?? this.meta;
+  }
+
+  /** Si lo que tiene delante no es muy alto, lo salta. */
+  private saltar(hacia: THREE.Vector3) {
+    const p = this.grupo.position;
+    const [dx, dz] = [hacia.x - p.x, hacia.z - p.z];
+    const d = Math.hypot(dx, dz) || 1;
+    let alto = 0;
+    // Más deprisa, salta desde más lejos.
+    const ve = Math.min(d, 0.9 + 0.13 * this.brio);
+    for (let i = 1; i <= 8; i++) {
+      const q = { x: p.x + (dx / d) * (i / 8) * ve, z: p.z + (dz / d) * (i / 8) * ve };
+      for (const y of [0.4, 0.7, 1, 1.25, SALTA.alto, SALTA.alto + 0.4]) if (dentroDeBloque(this.bloques, { ...q, y: p.y + y }, RADIO)) alto = Math.max(alto, y);
+    }
+    if (alto === 0 || alto > SALTA.alto) return false;
+    this.impulsar(Math.sqrt(2 * GRAVEDAD * (alto + SALTA.sobra)), dx / d, dz / d, clamp(this.brio, SALTA.rapidez[0], SALTA.rapidez[1]));
+    return true;
+  }
+
+  private impulsar(subida: number, x: number, z: number, rapidez: number) {
+    this.subida = subida;
+    this.enSuelo = false;
+    this.vuelo.set(x * rapidez, 0, z * rapidez);
+  }
+
+  /** El que lo tiene en guardia: el más cercano que siga en pie. */
+  private rival() {
+    let cual: Enemigo | undefined;
+    let menor = 14;
+    for (const e of this.enemigos) {
+      const d = e.grupo.position.distanceTo(this.grupo.position);
+      if (e.vida > 0 && !e.escondido && d < menor) [cual, menor] = [e, d];
+    }
+    return cual;
+  }
+
+  actualizar(dt: number) {
+    if (dt <= 0) return;
+    const { grupo: el, marcha, enSuelo: pisa } = this.jugador;
+    const p = this.grupo.position;
+    // A qué velocidad va él; un teletransporte no cuenta.
+    this.va.subVectors(el.position, this.antes).setY(0).divideScalar(dt);
+    if (this.va.length() < 14) this.suyo.lerp(this.va, 1 - Math.exp(-10 * dt));
+    this.antes.copy(el.position);
+    // También mientras salta: así sabe por encima de qué ha pasado.
+    const ultima = this.migas[this.migas.length - 1];
+    if (!ultima || Math.hypot(ultima.x - el.position.x, ultima.z - el.position.z) > MIGAS.cada) {
+      this.migas.push(el.position.clone().setY(alturaSuelo(this.bloques, el.position)));
+      if (this.migas.length > MIGAS.cuantas) this.migas.shift();
+    }
+    const suya = this.suyo.length();
+    const pelea = marcha === 'pelea';
+    const sigilo = marcha === 'sigilo';
+
+    // Se queda en el lado en el que ya está.
+    this.frente.set(Math.sin(el.rotation.y), 0, Math.cos(el.rotation.y));
+    const deLado = (p.x - el.position.x) * this.frente.z - (p.z - el.position.z) * this.frente.x;
+    if (Math.abs(deLado) > 0.3) this.lado = Math.sign(deLado);
+    if (sigilo) this.meta.copy(el.position).addScaledVector(this.frente, DEBAJO.delante);
+    else {
+      const c = THREE.MathUtils.smoothstep(suya, 2, 6);
+      this.ponerMeta(pelea ? PUESTO.pelea : [lerp(PUESTO.anda[0], PUESTO.corre[0], c), lerp(PUESTO.anda[1], PUESTO.corre[1], c)]);
+    }
+    const lejos = Math.hypot(this.meta.x - p.x, this.meta.z - p.z);
+    const debajo = sigilo && this.enSuelo && lejos < DEBAJO.cerca && Math.abs(el.position.y - p.y) < 0.4;
+
+    const giroPrevio = this.grupo.rotation.y;
+    const { x, y, z } = p;
+    const pisaba = this.enSuelo;
+    if (!this.enSuelo) this.volar(dt);
+    else if (debajo) {
+      // Se cuela entre sus piernas y va con él, paso a paso.
+      const k = 1 - Math.exp(-9 * dt);
+      desplazar(this.bloques, p, this.suyo.x * dt + (this.meta.x - p.x) * k, this.suyo.z * dt + (this.meta.z - p.z) * k, 0.1);
+      this.girar(el.rotation.y, 9, dt);
+      this.parado = suya < 0.2;
+      this.atascado = 0;
+    } else {
+      if (sigilo) this.parado = false;
+      this.seguir(dt, lejos, suya, pelea);
+    }
+
+    // Salta con él, un poco después.
+    if (!pisa && !this.volaba && this.jugador.subida > 4 && this.rapidez > 1.5 && lejos < 2.5) this.brinca = 0.09;
+    this.volaba = !pisa;
+    if (this.brinca > 0 && (this.brinca -= dt) <= 0 && this.enSuelo) {
+      // Si tiene algo delante, lo salta de verdad; si no, un brinco.
+      const [sen, cos] = [Math.sin(this.grupo.rotation.y), Math.cos(this.grupo.rotation.y)];
+      if (!this.saltar(this.va.set(p.x + 2.5 * sen, p.y, p.z + 2.5 * cos))) this.impulsar(4.6, sen, cos, this.rapidez);
+    }
+
+    // No se le mete debajo si van de pie: se aparta sin empujones.
+    const [ax, az] = [p.x - el.position.x, p.z - el.position.z];
+    const a = Math.hypot(ax, az);
+    if (!sigilo && a < 0.42 && a > 0.001 && this.enSuelo) desplazar(this.bloques, p, (ax / a) * 1.8 * dt, (az / a) * 1.8 * dt, RADIO);
+
+    if (this.enSuelo) {
+      const suelo = alturaSuelo(this.bloques, p);
+      if (p.y - suelo > ESCALON) this.impulsar(0, Math.sin(this.grupo.rotation.y), Math.cos(this.grupo.rotation.y), Math.max(1.5, this.rapidez));
+      else {
+        p.y = suelo;
+        // Los peldaños se suben de golpe; lo que se ve, poco a poco.
+        if (pisaba) this.escalon.position.y = clamp(this.escalon.position.y + y - suelo, -0.4, 0.4);
+      }
+    }
+    this.escalon.position.y = damp(this.escalon.position.y, 0, 14, dt);
+
+    const real = Math.hypot(p.x - x, p.z - z) / dt;
+    this.rapidez = damp(this.rapidez, real, this.enSuelo ? 14 : 3, dt);
+    this.entretenerse(dt, debajo || pelea);
+    this.posar(dt, { sigilo, debajo, pelea, gira: enCorto(this.grupo.rotation.y - giroPrevio) / dt });
+  }
+
+  private girar(hacia: number, deprisa: number, dt: number) {
+    const falta = enCorto(hacia - this.grupo.rotation.y);
+    this.grupo.rotation.y += clamp(falta * (1 - Math.exp(-deprisa * dt)), -11 * dt, 11 * dt);
+    return Math.abs(falta);
+  }
+
+  private seguir(dt: number, lejos: number, suya: number, pelea: boolean) {
+    const p = this.grupo.position;
+    if (this.parado ? lejos > HOLGURA.sale || suya > 0.5 : lejos < HOLGURA.llega && suya < 0.3) this.parado = !this.parado;
+    if (this.parado) {
+      this.atascado = this.brio = 0;
+      // Quieto, se vuelve hacia él; o hacia el enemigo.
+      const mira = (pelea && this.rival()?.grupo.position) || this.jugador.grupo.position;
+      const hacia = Math.atan2(mira.x - p.x, mira.z - p.z);
+      if ((this.rato === 'pie' || pelea) && Math.abs(enCorto(hacia - this.grupo.rotation.y)) > (pelea ? 0.15 : 0.7)) this.girar(hacia, 5, dt);
+      return;
+    }
+    const punto = this.camino();
+    const recto = punto === this.meta && this.despejado(punto);
+    this.va.set(punto.x - p.x, 0, punto.z - p.z);
+    if (recto) this.va.multiplyScalar(3).add(this.suyo);
+    else this.va.setLength(clamp(Math.max(3 + 1.5 * lejos, suya + 1.5), 4, CORRE.lejos));
+    // Algo en medio que él ha saltado: lo salta también.
+    if (!recto && !this.despejado(punto) && this.saltar(punto)) return;
+    const quiere = Math.min(this.va.length(), lejos > 4 ? CORRE.lejos : CORRE.cerca);
+    const antes = { x: p.x, z: p.z };
+    if (quiere > 0.05) {
+      const falla = this.girar(Math.atan2(this.va.x, this.va.z), 10, dt);
+      this.brio = damp(this.brio, quiere, 12, dt);
+      const avanza = this.brio * Math.max(0.12, Math.cos(Math.min(falla, Math.PI / 2)));
+      const giro = this.grupo.rotation.y;
+      desplazar(this.bloques, p, Math.sin(giro) * avanza * dt, Math.cos(giro) * avanza * dt, RADIO);
+    }
+    const anda = Math.hypot(p.x - antes.x, p.z - antes.z) / dt;
+    this.atascado = lejos > 1.5 && anda < 0.6 ? this.atascado + dt : 0;
+    if (lejos > PERDIDO.metros || (this.atascado > PERDIDO.segundos && lejos > 4)) this.alcanzar();
+  }
+
+  /** Se ha quedado atrás sin remedio: sale por donde ha pasado él, a unos metros, y llega corriendo. */
+  private alcanzar() {
+    const { position } = this.jugador.grupo;
+    for (let i = this.migas.length - 1; i >= 0; i--) {
+      const m = this.migas[i];
+      if (i > 0 && m.distanceTo(position) < PERDIDO.detras) continue;
+      this.migas.splice(0, i);
+      return this.aparecer(m, Math.atan2(position.x - m.x, position.z - m.z));
+    }
+  }
+
+  private volar(dt: number) {
+    const p = this.grupo.position;
+    const { y } = p;
+    desplazar(this.bloques, p, this.vuelo.x * dt, this.vuelo.z * dt, RADIO);
+    this.escalon.position.y += y - p.y;
+    this.subida -= GRAVEDAD * dt;
+    p.y += this.subida * dt;
+    if (this.vuelo.lengthSq() > 0.5) this.girar(Math.atan2(this.vuelo.x, this.vuelo.z), 14, dt);
+    const suelo = alturaSuelo(this.bloques, p);
+    if (this.subida > 0 || p.y > suelo) return;
+    p.y = suelo;
+    this.enSuelo = true;
+    this.subida = 0;
+  }
+
+  /** Qué hace mientras está parado. */
+  private entretenerse(dt: number, ocupado: boolean) {
+    if (ocupado || !this.parado || !this.enSuelo) {
+      this.rato = 'pie';
+      this.queda = 0.9;
+      this.ladea = 0;
+      return;
+    }
+    this.queda -= dt;
+    if (this.queda > 0) return;
+    const { luego } = RATOS[this.rato];
+    this.rato = luego[Math.floor(Math.random() * luego.length)];
+    const [de, a] = RATOS[this.rato].dura;
+    this.queda = lerp(de, a, Math.random());
+    // A veces lo mira con la cabeza ladeada.
+    this.ladea = this.rato === 'sentado' && Math.random() < 0.5 ? (Math.random() < 0.5 ? 0.38 : -0.38) : 0;
+  }
+
+  private posar(dt: number, { sigilo, debajo, pelea, gira }: { sigilo: boolean; debajo: boolean; pelea: boolean; gira: number }) {
+    const { peso, rato } = this;
+    const quiere = {
+      sigilo: sigilo ? 1 : 0,
+      sentado: rato === 'sentado' || rato === 'rasca' ? 1 : 0,
+      tumbado: rato === 'tumbado' ? 1 : 0,
+      rasca: rato === 'rasca' ? 1 : 0,
+      husmea: rato === 'husmea' ? 1 : 0,
+      sacude: rato === 'sacude' ? 1 : 0,
+      alerta: pelea ? 1 : 0,
+    };
+    for (const k of POSTURAS) peso[k] = damp(peso[k], quiere[k], k === 'sentado' || k === 'tumbado' ? 7 : 10, dt);
+
+    const p = this.grupo.position;
+    const rival = pelea ? this.rival() : undefined;
+    const ojos = rival?.grupo.position ?? this.jugador.grupo.position;
+    const [dx, dz] = [ojos.x - p.x, ojos.z - p.z];
+    const lado = enCorto(Math.atan2(dx, dz) - this.grupo.rotation.y);
+    const leMira = !debajo && (pelea || this.parado) && Math.abs(lado) < 1.9 && rato !== 'husmea' && rato !== 'rasca';
+    const mira: PosturaPerro['mira'] = leMira ? [lado, Math.atan2(ojos.y + (rival ? 1 : 1.55) - p.y - 0.4, Math.hypot(dx, dz) + 0.1)] : [clamp(gira * 0.12, -0.6, 0.6), 0];
+    const [sen, cos] = [Math.sin(this.grupo.rotation.y) * 0.17, Math.cos(this.grupo.rotation.y) * 0.17];
+    const delante = alturaSuelo(this.bloques, { x: p.x + sen, y: p.y, z: p.z + cos });
+    const detras = alturaSuelo(this.bloques, { x: p.x - sen, y: p.y, z: p.z - cos });
+    this.perro.animar(dt, {
+      ...peso,
+      // Al girar en el sitio también mueve las patas.
+      rapidez: Math.max(this.rapidez, this.parado ? Math.min(1, Math.abs(gira) * 0.17) : 0),
+      aire: !this.enSuelo,
+      subida: this.subida,
+      mira,
+      ladea: this.ladea,
+      contento: pelea || sigilo ? 0 : this.parado ? 0.9 : 0.45,
+      cuesta: Math.abs(delante - detras) > ESCALON ? 0 : Math.atan2(delante - detras, 0.34),
+    });
+  }
+}

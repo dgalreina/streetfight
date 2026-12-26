@@ -20,6 +20,7 @@ import { BOTON } from './palancas';
 import { ESTRENO } from './patron';
 import { Portada } from './portada';
 import { bloques } from './obstaculos';
+import { Sofi } from './sofi';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -38,6 +39,8 @@ const solidos = [...bloques, ...enemigos.map((e) => e.cuerpo)];
 const jugador = new Jugador(solidos, enemigos);
 jugador.grupo.rotation.y = Math.PI;
 escena.add(jugador.grupo);
+const sofi = new Sofi(bloques, jugador, enemigos);
+escena.add(sofi.grupo);
 const camara = new CamaraOrbital(solidos);
 const efectos = new Efectos(escena, enemigos);
 const estilo = new Estilo();
@@ -45,6 +48,7 @@ const estilo = new Estilo();
 function empezar(oleada = 1) {
   marcador.prueba = oleada > 1;
   jugador.reiniciar();
+  sofi.reiniciar();
   estilo.reiniciar();
   camara.giro = 0;
   fijado.soltar();
@@ -178,7 +182,7 @@ window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
 
 const medidas = new Medidas(renderer, cuadrilla.voces.guion);
 const ajustes = new Ajustes(medidas);
@@ -217,6 +221,7 @@ renderer.setAnimationLoop(() => {
   jugador.fijado = fijado.objetivo;
   jugador.actualizar(camara.giro, paso);
   document.body.classList.toggle('agachado', jugador.agachado);
+  sofi.actualizar(paso);
   cuadrilla.actualizar(jugador.grupo.position, jugador.vida > 0, pasoEnemigos);
   jugador.vibrar(dt);
   cuadrilla.vibrar(dt);
