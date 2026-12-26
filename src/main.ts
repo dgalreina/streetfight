@@ -20,6 +20,7 @@ import { BOTON } from './palancas';
 import { ESTRENO } from './patron';
 import { Portada } from './portada';
 import { bloques } from './obstaculos';
+import { Ladridos } from './ladridos';
 import { Sofi } from './sofi';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -75,6 +76,11 @@ combate.alPasar = (suceso, quien) => {
 };
 combate.mascota = sofi;
 sofi.alMorder = (quien, dano, direccion, cara, sitio) => combate.morder(quien, dano, direccion, cara, sitio);
+const ladridos = new Ladridos(sofi.grupo);
+sofi.alSonar = (cual) => ladridos.soltar(cual);
+sofi.alSoltar = (quien, cara) => {
+  if (quien !== cuadrilla.patron) cuadrilla.piques.morder(quien, cara);
+};
 combate.alMorder = (quien) => {
   if (quien !== cuadrilla.patron) cuadrilla.voces.golpear(quien);
 };
@@ -187,7 +193,7 @@ window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
 
 const medidas = new Medidas(renderer, cuadrilla.voces.guion);
 const ajustes = new Ajustes(medidas);
@@ -227,6 +233,7 @@ renderer.setAnimationLoop(() => {
   jugador.actualizar(camara.giro, paso);
   document.body.classList.toggle('agachado', jugador.agachado);
   sofi.actualizar(paso);
+  ladridos.actualizar(camara.camara);
   cuadrilla.actualizar(jugador.grupo.position, jugador.vida > 0, pasoEnemigos);
   jugador.vibrar(dt);
   cuadrilla.vibrar(dt);

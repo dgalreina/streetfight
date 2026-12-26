@@ -23,7 +23,7 @@ const VOLUMEN = 0.8;
 const MITAD = 12;
 const MINIMO = 0.3;
 /** Cuánto se oye el eco de la calle respecto a la voz. */
-const ECO = 0.5;
+export const ECO = 0.5;
 /** Lo que dura una frase si no puede sonar, y lo que se pisa con la siguiente, en segundos. */
 const CALLADA = 1.2;
 const PISA = 0.12;
@@ -31,7 +31,7 @@ const PISA = 0.12;
 const CADUCA = 3.5;
 /** Lo que se dice por algo que acaba de pasar: o sale al momento, o no sale. */
 const CADUCA_YA = 0.6;
-const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro'];
+const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro', 'mordido'];
 /** Charla: se deja a medias si pasa algo. */
 const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'consigna', 'pierden', 'animado'];
 /** Se quejan a cada golpe, pero no dos a la vez: milisegundos entre un quejido y otro. */
@@ -77,6 +77,16 @@ interface Dicho {
   espera: number;
   /** Una respuesta, que ya viene con su sonido. */
   lista?: Lista;
+}
+
+/** Que suene desde donde está: más flojo de lejos, y por su lado. */
+export function colocar(oido: THREE.Camera, { x, z }: { x: number; z: number }, volumen: GainNode, lado: StereoPannerNode) {
+  const [dx, dz] = [x - oido.position.x, z - oido.position.z];
+  const lejos = Math.hypot(dx, dz) || 1;
+  volumen.gain.value = VOLUMEN * Math.max(MINIMO, 1 / (1 + (lejos / MITAD) ** 2));
+  // La primera columna de la matriz de la cámara es su derecha.
+  const [ex, , ez] = oido.matrixWorld.elements;
+  lado.pan.value = (0.75 * (dx * ex + dz * ez)) / lejos;
 }
 
 export class Voces {
@@ -265,13 +275,6 @@ export class Voces {
 
   /** Suena desde donde está quien habla. */
   private situar(oido: THREE.Camera, { quien, volumen, lado }: { quien: Hablante; volumen?: GainNode; lado?: StereoPannerNode } = this.suena!) {
-    if (!volumen) return;
-    const { x, z } = quien.grupo.position;
-    const [dx, dz] = [x - oido.position.x, z - oido.position.z];
-    const lejos = Math.hypot(dx, dz) || 1;
-    volumen.gain.value = VOLUMEN * Math.max(MINIMO, 1 / (1 + (lejos / MITAD) ** 2));
-    // La primera columna de la matriz de la cámara es su derecha.
-    const [ex, , ez] = oido.matrixWorld.elements;
-    lado!.pan.value = (0.75 * (dx * ex + dz * ez)) / lejos;
+    if (volumen) colocar(oido, quien.grupo.position, volumen, lado!);
   }
 }

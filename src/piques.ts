@@ -46,6 +46,8 @@ const GRITO_AJENO = 0.6;
 /** Silencio entre una cosa y otra, lo mínimo y lo que se le suma al azar: peleando, que se oigan los golpes; buscándolo, algo menos. */
 const PELEANDO = [4, 3];
 const BUSCANDO = [1.2, 1.6];
+/** Cuando le muerde Sofi, si es en la cara o en el tobillo: con qué probabilidad protesta, y los segundos que pasan hasta otra. */
+const MORDIDO = { cara: 0.85, tobillo: 0.35, cada: 13 };
 /** Desde más lejos no se meten con el jugador, en metros. */
 const CERCA = 14;
 /** De camino, silencio entre una charla y otra: apenas el de coger aire. */
@@ -62,6 +64,7 @@ export class Piques {
   /** Segundos que quedan para poder soltar una pulla, y los que faltan para que vuelva a tocar. */
   private pie = 0;
   private sinPulla = 0;
+  private sinMorder = 0;
   private readonly pidieron = new WeakSet<Enemigo>();
   private charla = 0;
   private readonly faltan = new Map<Suceso, number>();
@@ -94,6 +97,7 @@ export class Piques {
     this.charla = 0;
     this.pie -= dt;
     this.sinPulla -= dt;
+    this.sinMorder -= dt;
     const buscan = !this.enemigos.some((e) => e.vida > 0 && e.sabe);
     if (buscan !== this.buscaban) this.pausar((this.buscaban = buscan));
     if (this.silencio < this.pausa) return;
@@ -133,6 +137,13 @@ export class Piques {
     // Si solo queda uno, ya dice él lo suyo (mando.ts).
     if (suceso === 'compi' && this.enemigos.filter((e) => e.vida > 0).length < 2) return;
     if (this.decir(suceso, quien)) this.faltan.set(suceso, cada);
+  }
+
+  /** Sofi lo acaba de soltar. */
+  morder(quien: Enemigo, cara: boolean) {
+    this.voces.guion.contar(`la perra blanca del guerrero le ha mordido ${cara ? 'en la cara' : 'un tobillo'} al ${CARACTERES[quien.voz]}`);
+    if (this.sinMorder > 0 || !this.voces.interrumpible || Math.random() > (cara ? MORDIDO.cara : MORDIDO.tobillo)) return;
+    if (this.decir('mordido', quien)) this.sinMorder = MORDIDO.cada;
   }
 
   /** De qué humor están, si se nota: hundidos o crecidos. */

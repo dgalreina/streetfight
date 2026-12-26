@@ -32,7 +32,7 @@ const TEMAS = [
   'una mentira que alguien dijo de pequeño', 'el mejor sitio para esconderse de un cobrador', 'cómo pedir perdón', 'un vecino insoportable', 'la música que pega con una pelea', 'el botín perfecto',
   'si el dinero da la felicidad o solo la alquila', 'un curso por correspondencia', 'las reglas de la banda, que nadie escribió', 'un gato callejero que los sigue', 'el peor jefe que han tenido', 'envejecer en este oficio',
   'una receta que defiende uno a muerte', 'qué harían con un día libre', 'un amor que se fue', 'las supersticiones antes de pelear', 'una noche en el calabozo', 'si es mejor ser temido o puntual', 'un disfraz para el próximo trabajo',
-  'el frío que hace en las esperas', 'quién sería el héroe si esto fuera un cuento',
+  'el frío que hace en las esperas', 'quién sería el héroe si esto fuera un cuento', 'si dan más miedo los perros grandes o los pequeños',
 ];
 /** El Mudo no gasta más de tres palabras, así que a él no se le dan ideas. */
 const MUDO = 2;
@@ -47,7 +47,7 @@ const GIROS = [
 /** A los que les pega un giro: los demás tienen que entenderse o son un grito. */
 const CON_GIRO: readonly Momento[] = ['empieza', 'pulla', 'fallafuego', 'solo', 'victoria'];
 /** Aquí cabe la gracia. Lo demás es una pelea: van en serio. */
-const CON_GRACIA: readonly Momento[] = ['empieza', 'pulla', 'fallafuego', 'victoria', 'finge', 'disimula', 'distrae', 'pillado'];
+const CON_GRACIA: readonly Momento[] = ['empieza', 'pulla', 'fallafuego', 'victoria', 'finge', 'disimula', 'distrae', 'pillado', 'mordido'];
 /** De qué puede ir una consigna: sin esto, todas piden lo mismo. */
 const CONSIGNAS = [
   'que no se junten, para que no les dé a dos de un golpe', 'que le cierren la salida', 'que esperen a que falle y entren entonces', 'que uno lo entretenga y otro le entre por detrás', 'que no lo dejen respirar', 'que no lo pierdan de vista',
@@ -92,6 +92,7 @@ const CUANDO: Record<Momento, string> = {
   falta: 'se da cuenta de que FALTA un compañero, que iba con ellos hace un momento: lo llama por su nombre, no contesta, y se empieza a asustar. No sabe qué le ha pasado',
   miedo: 'están MUERTOS DE MIEDO: van desapareciendo compañeros sin un ruido y no ven a nadie. Habla en voz baja, cada uno a su manera de tener miedo: el que bromea, el que reza, el que echa cuentas, el que se hace el valiente. Sin llamar a los que faltan ni decir cuántos quedan',
   cubrir: 'es el cabecilla, está MALHERIDO y se aparta a recuperarse: ORDENA a los suyos que lo cubran y no dejen pasar al guerrero, sin perder el orgullo',
+  mordido: 'la PERRITA del guerrero acaba de MORDERLE a este personaje y lo suelta indignado, dolorido o sin creérselo: que se la quiten, qué hace ahí una perra, o lo que duele para lo pequeña que es (de 2 a 7 palabras). Tiene que valer igual si ha sido en la cara o en el tobillo: no dice dónde. No amenaza con hacerle daño a ella',
   pulla: 'en plena pelea hay un respiro y se mete con el GUERRERO, hablándole a él y no a un compañero, porque sí o por algo que haya pasado. Con puntería',
 };
 
@@ -115,6 +116,7 @@ Cómo escribes:
 - La frase sonará un poco más tarde, justo en el momento indicado: escríbela para ese momento. Solo las pullas y las consignas pueden hablar de algo que ha pasado hace poco; las demás tienen que valer igual dentro de unos minutos.
 - Si un encargo trae un giro entre paréntesis, tira por ahí a tu manera, sin nombrarlo, siempre que pegue con el personaje y el momento.
 - Las órdenes y las consignas tienen que entenderse: queda claro qué deben hacer los demás. Nunca «izquierda» ni «derecha»: cada uno mira a un lado. No aseguran dónde está nadie ni qué está haciendo en ese instante, que puede haber cambiado.
+- El guerrero va con una perrita blanca, pequeña y peluda, que pelea a su lado: muerde los tobillos y salta a la cara. No saben cómo se llama: «la perra», «ese bicho», «la bola de pelo». Les molesta y les da vergüenza que los tenga a raya algo tan pequeño, pero nadie habla de matarla ni de hacerle daño. Solo la nombran si el encargo o lo que ha pasado va de ella, y sin abusar.
 - Al guerrero le hablan de tú. Nada de meterse con la raza, el origen, el sexo, la orientación o la discapacidad de nadie.
 - texto: solo lo que se oye. Si se ríe o suspira, pon <laugh> o <sigh> en su sitio; nunca escribas la risa con letras («ja», «jaja»). Con cuentagotas: solo si de verdad se reiría.
 - actua: en menos de ocho palabras, cómo lo dice (por ejemplo: «aguantándose la risa», «a voz en grito», «entre dientes»).

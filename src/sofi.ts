@@ -3,6 +3,7 @@ import { seVen, tocaPared } from './calle';
 import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './colisiones';
 import type { Enemigo } from './enemigo';
 import type { Jugador } from './jugador';
+import type { Ladrido } from './ladridos';
 import { Perro, type PosturaPerro } from './perro';
 
 const { damp, clamp, lerp } = THREE.MathUtils;
@@ -26,6 +27,10 @@ const CARA = { desde: 1.1, hasta: 3.4, agazapa: 0.2, cuelga: 1.05, manotazo: 0.3
 const BOCA = { alto: 0.41, delante: 0.05 };
 /** Si le dan: segundos que se quita de en medio, a cuántos metros por detrás de él, y los que luego no le pueden volver a dar. */
 const HUIDA = { dura: 3.4, metros: 2.8, respiro: 2 };
+/** Ladra al empezar la pelea y de vez en cuando mientras ronda: de cuántos a cuántos segundos. Y avisa si a él le van a dar por la espalda. */
+const LADRA = { cada: [3.5, 7.5], avisa: 4, alcance: 4 };
+/** Tras el chillido, segundos hasta que gime. */
+const GIME = 0.75;
 /** Entre las piernas, agachados: cuánto asoma por delante, y desde qué cerca se cuela. */
 const DEBAJO = { delante: 0.1, cerca: 0.6 };
 /** Quieto: se para a menos de `llega` y no se vuelve a mover hasta `sale`. */
@@ -87,6 +92,11 @@ export class Sofi {
   private descanso = 1;
   private hastaCara = 2;
   private intocable = 0;
+  /** Segundos hasta el próximo ladrido, hasta que pueda volver a avisar, y hasta que gima. */
+  private calla = 0;
+  private sinAvisar = 0;
+  private gemido = 0;
+  private peleaba = false;
   /** Va por el aire mirando hacia atrás. */
   private deEspaldas = false;
   private readonly desde = new THREE.Vector3();
@@ -94,8 +104,10 @@ export class Sofi {
   private readonly rumbo = new THREE.Vector3();
   /** Muerde: a quién, cuánto, hacia dónde, si es en la cara, y dónde. */
   alMorder?: (quien: Enemigo, dano: number, direccion: THREE.Vector3, cara: boolean, sitio: THREE.Vector3) => void;
-  /** Le han dado. */
-  alQuejarse?: () => void;
+  /** Deja a uno al que ha mordido. */
+  alSoltar?: (quien: Enemigo, cara: boolean) => void;
+  /** Ladra, gruñe, chilla o gime. */
+  alSonar?: (cual: Ladrido) => void;
 
   constructor(
     private readonly bloques: readonly Bloque[],
@@ -117,7 +129,8 @@ export class Sofi {
     this.presa = undefined;
     this.descanso = 1;
     this.hastaCara = 2;
-    this.intocable = 0;
+    this.intocable = this.calla = this.sinAvisar = this.gemido = 0;
+    this.peleaba = false;
     this.ponerMeta(PUESTO.anda);
     this.aparecer(this.meta, rotation.y);
   }
@@ -214,11 +227,38 @@ export class Sofi {
   /** Le dan: sale rodando, gime y se quita de en medio un rato. */
   recibir(direccion: THREE.Vector3) {
     const d = direccion.length() || 1;
+    this.dejar();
     this.pasar('huye');
     this.presa = undefined;
     this.intocable = HUIDA.dura + HUIDA.respiro;
     this.impulsar(3.8, direccion.x / d, direccion.z / d, 4.5, true);
-    this.alQuejarse?.();
+    this.alSonar?.('chilla');
+    this.gemido = GIME;
+  }
+
+  /** Si ha llegado a morderlo, que se sepa. */
+  private dejar() {
+    if (this.presa && this.mordiscos > 0) this.alSoltar?.(this.presa, this.lance === 'cuelga' || this.lance === 'salta');
+  }
+
+  /** Lo que se le oye, aparte de los mordiscos. Si no hay pelea, o nadie sabe de ellos, no hace ruido. */
+  private sonar(dt: number, pelea: boolean) {
+    if (this.gemido > 0 && (this.gemido -= dt) <= 0) this.alSonar?.('gime');
+    this.sinAvisar -= dt;
+    const alguno = pelea && this.enemigos.some((e) => e.vida > 0 && e.sabe && e.grupo.position.distanceTo(this.grupo.position) < 14);
+    if (!alguno) return void (this.peleaba = false);
+    if (!this.peleaba) this.calla = 0.3;
+    this.peleaba = true;
+    if (this.lance !== 'nada' && this.lance !== 'entra') return;
+    const { position: suyo } = this.jugador.grupo;
+    if (this.sinAvisar <= 0 && this.enemigos.some((e) => e.sabe && e.estado === 'ataca' && e.grupo.position.distanceTo(suyo) < LADRA.alcance && (e.grupo.position.x - suyo.x) * this.frente.x + (e.grupo.position.z - suyo.z) * this.frente.z < 0)) {
+      this.sinAvisar = LADRA.avisa;
+      this.calla = 0;
+    }
+    this.calla -= dt;
+    if (this.calla > 0) return;
+    this.calla = lerp(LADRA.cada[0], LADRA.cada[1], Math.random());
+    this.alSonar?.('ladra');
   }
 
   private pasar(lance: Sofi['lance']) {
@@ -264,6 +304,7 @@ export class Sofi {
     const p = this.grupo.position;
     const q = this.presa?.grupo.position;
     const enAlto = this.lance === 'salta' || this.lance === 'cuelga';
+    this.dejar();
     this.pasar('nada');
     this.descanso = lerp(DESCANSO[0], DESCANSO[1], Math.random());
     if (!q || (brinco === 0 && !enAlto)) return;
@@ -309,6 +350,7 @@ export class Sofi {
       const lejos = this.grupo.position.distanceTo(this.presa.grupo.position);
       const cara = this.hastaCara <= 0 && this.presa.aferrable && lejos > CARA.desde && lejos < CARA.hasta && Math.random() < (this.presa.cubierto ? 0.85 : 0.55);
       this.pasar(cara ? 'agazapa' : 'entra');
+      if (cara) this.alSonar?.('grune');
       this.parado = false;
     }
     const { presa } = this;
@@ -333,6 +375,7 @@ export class Sofi {
       else if (muerde && this.mordiscos === 0 && this.reloj > 0.05) {
         this.mordiscos = 1;
         this.morder(TOBILLO.dano, false);
+        this.alSonar?.('grune');
       } else if (muerde && this.reloj > TOBILLO.dura) this.soltar();
       return true;
     }
@@ -344,6 +387,7 @@ export class Sofi {
       this.enSuelo = false;
       this.hastaCara = ENTRE_CARAS;
       this.pasar('salta');
+      this.alSonar?.('ladra');
     }
     const agarra = this.asidero(presa, this.meta);
     if (this.lance === 'salta') {
@@ -359,6 +403,7 @@ export class Sofi {
         return true;
       }
       this.pasar('cuelga');
+      this.alSonar?.('grune');
     }
     // Colgado de la cara: va donde vaya ella.
     p.copy(agarra);
@@ -432,6 +477,7 @@ export class Sofi {
     const { x, y, z } = p;
     const pisaba = this.enSuelo;
     const ataca = this.pelear(dt, pelea);
+    this.sonar(dt, pelea);
     const enAlto = this.lance === 'salta' || this.lance === 'cuelga';
     if (ataca) this.parado = false;
     else if (!this.enSuelo) this.volar(dt);

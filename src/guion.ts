@@ -11,7 +11,7 @@ import { apuntar, type Cuenta } from './gasto';
 export const MOMENTOS = [
   'visto', 'rodear', 'falla', 'ahora', 'voy', 'empieza', 'duele', 'emboscada', 'fuego', 'muro', 'acierta', 'altura',
   'compi', 'fallafuego', 'solo', 'magia', 'pierden', 'animado', 'combo', 'repite', 'esquiva', 'caido', 'relevo', 'victoria',
-  'charla', 'pulla', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende', 'falta', 'miedo', 'cubrir', 'consigna', 'salta', 'socorro',
+  'charla', 'pulla', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende', 'falta', 'miedo', 'cubrir', 'consigna', 'salta', 'socorro', 'mordido',
 ] as const;
 export type Momento = (typeof MOMENTOS)[number];
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
@@ -36,10 +36,10 @@ const POR_GRUPO = 6;
  * El palique: lo que hablan de camino, peleando o buscando al jugador. Va por su cuenta, con la voz rápida, y siempre hay
  * de sobra: charlas para los que vienen y para los que vendrán, consignas para la pelea y alguna pulla suelta.
  */
-const PALIQUE: readonly Momento[] = ['charla', 'pulla', 'consigna', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende', 'falta', 'miedo'];
+const PALIQUE: readonly Momento[] = ['charla', 'pulla', 'consigna', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende', 'falta', 'miedo', 'mordido'];
 /** Lo que solo hace uno al buscar: que lo tenga pensado. */
 const TEATRO: readonly { quien: number; momento: Momento }[] = [{ quien: RISAS, momento: 'finge' }, { quien: PRIMO, momento: 'disimula' }];
-const QUIERE = { charlas: 3, luego: 2, pullas: 1, consignas: 4, buscan: 5, porSi: 2, miedo: 4 };
+const QUIERE = { charlas: 3, luego: 2, pullas: 1, consignas: 4, buscan: 5, porSi: 2, miedo: 4, mordidos: 3 };
 /** Encargos a la vez, y segundos que vale una pulla: hablan de lo que acaba de pasar. */
 const A_LA_VEZ = 3;
 const VALE = 50;
@@ -289,7 +289,7 @@ export class Guion {
     if ((falta || miedo) && !hay.some((p) => p.momento === 'miedo')) return sueltas('miedo', QUIERE.miedo);
     if (aprende && jefe !== undefined && !hay.some((p) => p.momento === 'aprende' && p.golpe === aprende)) return [{ quien: jefe, momento: 'aprende', golpe: aprende }];
     if (calma && juntos.length > 1 && charlas(juntos) < QUIERE.charlas) return charla(juntos);
-    const hablan = buscan ? sueltas(miedo ? 'miedo' : 'busca', miedo ? QUIERE.miedo : QUIERE.buscan) : calma ? [] : [...(todos.length > 1 ? sueltas('consigna', QUIERE.consignas) : []), ...sueltas('pulla', QUIERE.pullas)];
+    const hablan = buscan ? sueltas(miedo ? 'miedo' : 'busca', miedo ? QUIERE.miedo : QUIERE.buscan) : calma ? [] : [...(todos.length > 1 ? sueltas('consigna', QUIERE.consignas) : []), ...sueltas('mordido', QUIERE.mordidos), ...sueltas('pulla', QUIERE.pullas)];
     const papeles: Encargo['pide'] = [...TEATRO, ...(cebo === undefined || punal === undefined ? [] : [{ quien: cebo, momento: 'distrae' as const }, { quien: punal, momento: 'pillado' as const }])];
     const teatro = calma ? [] : papeles.filter((t) => todos.includes(t.quien) && !hay.some((p) => p.momento === t.momento && p.quienes[0] === t.quien));
     if (teatro.length) return [...teatro, ...hablan];
