@@ -7,6 +7,8 @@ import type { Enemigo } from './enemigo';
 /** Cuánto dura la estela, en segundos, y con cuántos trozos se dibuja. */
 const ESTELA = 0.13;
 const TRAMOS = 72;
+/** Metros por segundo a los que empieza a verse y a los que brilla del todo. */
+const VELOZ = [8, 16] as const;
 const CHISPAS = 130;
 /** Colores de la estela del protagonista: de un golpe flojo a uno que cierra el combo. */
 const FRIO = new THREE.Color(0.5, 0.75, 1.1);
@@ -19,6 +21,8 @@ interface Muestra {
   base: THREE.Vector3;
   punta: THREE.Vector3;
   edad: number;
+  /** De 0 a 1: despacio no deja luz. */
+  brillo: number;
 }
 
 /** Cinta de luz que deja la hoja al cortar. */
@@ -70,14 +74,19 @@ export class Estela {
     if (dt > 0) {
       for (const m of this.muestras) m.edad += dt;
       this.muestras = this.muestras.filter((m) => m.edad < this.dura);
-      if (corta) this.muestras.push({ base: base.clone().lerp(punta, this.nace), punta: base.clone().lerp(punta, 1 + this.alarga), edad: 0 });
+      if (corta) {
+        const muestra = { base: base.clone().lerp(punta, this.nace), punta: base.clone().lerp(punta, 1 + this.alarga), edad: 0, brillo: 0 };
+        const antes = this.muestras.at(-1);
+        if (antes) muestra.brillo = THREE.MathUtils.smoothstep(antes.punta.distanceTo(muestra.punta) / dt, ...VELOZ);
+        this.muestras.push(muestra);
+      }
     }
     const n = this.muestras.length;
     // Se queda un punto sin tamaño cuando no hay estela, en vez de ocultarla: así no hay tirón la primera vez.
     for (let i = 0; i <= TRAMOS; i++) {
       const u = n > 1 ? (i / TRAMOS) * (n - 1) : 0;
       const k = Math.min(Math.floor(u), Math.max(0, n - 2));
-      const brillo = n > 1 ? (1 - THREE.MathUtils.lerp(this.muestras[k].edad, this.muestras[k + 1].edad, u - k) / this.dura) ** 1.5 : 0;
+      const brillo = n > 1 ? (1 - THREE.MathUtils.lerp(this.muestras[k].edad, this.muestras[k + 1].edad, u - k) / this.dura) ** 1.5 * THREE.MathUtils.lerp(this.muestras[k].brillo, this.muestras[k + 1].brillo, u - k) : 0;
       this.colocar(i * 2, 'base', k, u - k, n);
       this.colocar(i * 2 + 1, 'punta', k, u - k, n);
       this.colores.setXYZ(i * 2, this.tono.r * 0.05 * brillo, this.tono.g * 0.05 * brillo, this.tono.b * 0.05 * brillo);

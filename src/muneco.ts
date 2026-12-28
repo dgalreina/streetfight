@@ -122,6 +122,10 @@ const CODO_CLAVADA = new THREE.Vector3(1, 0.25, -0.25);
 const PRONA = 40;
 /** Lo que se cruza el mango en la palma, siempre lo mismo: la espada va fija a la mano y lo demás lo dobla la muñeca. */
 const CRUZA = 0.38;
+/** El protagonista lleva los hombros algo más altos, como en la lámina. */
+const ALZA_HOMBRO = 0.07;
+/** Lo que gira un hombro sobre sí mismo, hacia dentro y hacia fuera, en radianes. */
+const GIRA_HOMBRO = [-1.1, 1.5] as const;
 /** A dos manos, cuánto más abajo que la derecha agarra la izquierda. */
 const POMO = 0.1;
 /** Entre qué ángulos puede quedar la hoja con el antebrazo: más allá, la muñeca no llega. */
@@ -343,6 +347,11 @@ export class Muneco {
     if (this.correa) this.correa.visible = false;
     this.carne = new Cuerpo(modelo, { pelvis, cintura, pecho, cuello, brazos, piernas, manos });
     this.grupo.add(this.carne);
+  }
+
+  /** Solo si tiene cuerpo de verdad. */
+  expresar(...lo: Parameters<Cuerpo['expresar']>) {
+    this.carne?.expresar(...lo);
   }
 
   private hacerPenacho() {
@@ -721,12 +730,13 @@ export class Muneco {
     izquierdo.medio.rotation.x = lerp(ie, lerp(-1.75, -0.35, alarga), ovillo);
     // Los hombros acompañan al brazo: suben con él, se adelantan al alargarlo y se encogen al recibir.
     const braceo = 0.2 * vaiven * marcha * lerp(0.5, 1, c) * (1 - 0.7 * deVerdad) * (1 - 0.5 * corre) * (1 - corta);
-    const encoge = 0.25 * sacudida + 0.02 * respira;
+    const encoge = 0.25 * sacudida + 0.02 * respira + ALZA_HOMBRO * prota;
     this.moverHombro(izquierdo, 1, encoge + 0.1 * listo * (1 - corta) + 0.12 * corta + 0.12 * sigilo, lerp(-braceo - 0.08 * chulo + 0.12 * listo, -0.3 * tronco, corta));
     this.moverHombro(derecho, -1, encoge + corta * clamp(0.75 * (my + 0.1), -0.12, 0.42) + 0.12 * sigilo + 0.35 * sacando, lerp(braceo - 0.08 * chulo - 0.12 * listo, clamp(0.75 * (mz - 0.12) + 0.3 * tronco, -0.35, 0.45), corta));
     const magia = this.pesoMano * (1 - ovillo) * (1 - caido);
     if (magia > 0.001) this.llevarMano(izquierdo, this.sitioMano[0] + tiembla, this.sitioMano[1] + tiembla * 0.7, this.sitioMano[2], magia, CODO_IZQUIERDO);
     else if (entero > 0.001) this.llevarMano(izquierdo, zx, zy, zz, entero, CODO_IZQUIERDO);
+    this.sinDescoyuntar(izquierdo);
     // El escudo mira siempre al frente; caído, acompaña al brazo.
     if (this.escudo?.visible) this.orientarMano(izquierdo, 0.05, 0, 0, false);
     else {
@@ -802,6 +812,10 @@ export class Muneco {
   apoyar() {
     this.grupo.updateWorldMatrix(true, true);
     const suelo = this.grupo.parent!.getWorldPosition(this.sitio).y;
+    if (this.carne) {
+      this.grupo.position.y += suelo - this.carne.bajo();
+      return;
+    }
     let bajo = Infinity;
     const mira = (o: THREE.Object3D, radio: number, sube = 0) => {
       bajo = Math.min(bajo, this.agarre.set(0, sube, 0).applyMatrix4(o.matrixWorld).y - radio);
@@ -821,6 +835,24 @@ export class Muneco {
   }
 
   private pesoDos = 0;
+
+  /** Lo que lleva girado el brazo izquierdo sobre sí mismo, para no saltar de media vuelta a menos media. */
+  private giroZurdo = 0;
+
+  /** Un hombro no da media vuelta: si la postura lo pide, gira hasta donde llega una persona y es la mano la que cambia de sitio. */
+  private sinDescoyuntar({ raiz: { quaternion: q } }: Miembro) {
+    const entera = 2 * Math.PI;
+    let a = 2 * Math.atan2(q.y, q.w);
+    a += entera * Math.round((this.giroZurdo - a) / entera);
+    if (Math.abs(a) > 1.25 * Math.PI) a -= entera * Math.sign(a);
+    this.giroZurdo = a;
+    // Se frena poco a poco al acercarse al tope.
+    const [dentro, fuera] = GIRA_HOMBRO;
+    const tope = a > 0 ? fuera : dentro;
+    const libre = 0.6 * tope;
+    const cabe = Math.abs(a) <= Math.abs(libre) ? a : libre + (tope - libre) * Math.tanh((a - libre) / (tope - libre));
+    if (cabe !== a) q.multiply(this.giroHombro.set(0, Math.sin((cabe - a) / 2), 0, Math.cos((cabe - a) / 2)));
+  }
 
   /** Lleva la izquierda a la empuñadura, por debajo de la derecha, con el puño en línea con el antebrazo. */
   private asir(peso: number) {

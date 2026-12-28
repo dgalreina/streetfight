@@ -3,11 +3,12 @@
  * no están en la escena: cada fotograma se ponen donde está la pieza del muñeco que siguen.
  */
 import * as THREE from 'three/webgpu';
-import { normalViewGeometry, positionViewDirection, smoothstep } from 'three/tsl';
+import { materialRoughness, mix, normalViewGeometry, positionGeometry, positionViewDirection, smoothstep, vertexColor } from 'three/tsl';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { doblarPierna, doblarTorso, plegar } from './arrugas';
 import { bajar } from './carga';
+import { type Animo, Expresion, gesticular, type Musculo } from './expresion';
 import type { Mano } from './manos';
 import { MaterialPelo, MaterialPiel } from './vivo';
 
@@ -65,6 +66,7 @@ export function cargarCuerpo(url: string) {
 
 const [q, r] = [new THREE.Quaternion(), new THREE.Quaternion()];
 const IGUAL = new THREE.Vector3(1, 1, 1);
+const EJE = new THREE.Vector3(0, 1, 0);
 const local = new THREE.Matrix4();
 const sitio = new THREE.Vector3();
 
@@ -76,6 +78,32 @@ function torcer(giro: THREE.Quaternion, cuanto: number) {
   return giro.multiply(q.identity().slerp(r, cuanto));
 }
 
+/** El color de cada vértice de la piel viene dividido por esto, para poder también aclarar (en blender/luchador.py). */
+const CLAREA = 1.5;
+/** Qué parte de lo que se tuercen el brazo y la muñeca lleva cada hueso, de arriba abajo (también en luchador.py). */
+const REPARTE = { brazo: { brazoS: 0.2, brazoT: 0.47, brazoU: 0.73 }, antebrazo: { antebrazoT: 0.33, antebrazoU: 0.67 } };
+/** Lo más que se le deja torcido un brazo, y lo que se desenrosca por fotograma si se pasa (radianes). */
+const ENROSCA = 4;
+const DESENROSCA = 0.45;
+
+/** Lo que se tuerce sobre su eje, sin saltar de media vuelta a menos media: sigue por donde iba. */
+class Vuelta {
+  private va = 0;
+  seguir({ y, w }: THREE.Quaternion) {
+    const entera = 2 * Math.PI;
+    let a = 2 * Math.atan2(y, w);
+    a += entera * Math.round((this.va - a) / entera);
+    if (Math.abs(a) > ENROSCA) a -= entera * Math.sign(a);
+    const falta = a - this.va;
+    this.va = Math.abs(falta) > Math.PI ? this.va + DESENROSCA * Math.sign(falta) : a;
+    return this.va;
+  }
+}
+
+/** Lo mate que es la piel del cuerpo, y a qué distancia por encima de la costura del cuello empieza a mandar el brillo de la cara. */
+const MATE = 0.72;
+const BRILLA = [0.005, 0.085] as const;
+
 /** La piel deja pasar algo de luz y el pelo brilla a lo largo. Lo demás se queda como viene. */
 function avivar(original: THREE.MeshStandardMaterial): Material {
   const pelo = original.name === 'pelo' || original.name === 'vello';
@@ -85,7 +113,11 @@ function avivar(original: THREE.MeshStandardMaterial): Material {
     ojo.color.setRGB(1.9, 2.15, 2.3);
     return ojo;
   }
-  if (!pelo && !/^cara|^piel/.test(original.name)) return original.clone();
+  if (!pelo && !/^cara|^piel/.test(original.name)) {
+    const otro = original.clone();
+    if (original.name === 'boca') otro.color.multiplyScalar(CLAREA); // Va en la misma malla que la cara.
+    return otro;
+  }
   const material = pelo ? new MaterialPelo() : new MaterialPiel();
   THREE.MeshStandardMaterial.prototype.copy.call(material, original);
   if (pelo) {
@@ -96,12 +128,21 @@ function avivar(original: THREE.MeshStandardMaterial): Material {
     material.map!.anisotropy = 4;
     if (original.name === 'vello') {
       // De frente ya lo lleva pintado la piel, y encima se vería a puntos: solo asoma en el contorno.
-      material.color.setRGB(3, 2.4, 2);
+      material.color.setRGB(0.05, 0.032, 0.024);
       material.opacityNode = smoothstep(0.5, 0.12, normalViewGeometry.dot(positionViewDirection).abs());
     }
   } else {
     // La luz de la calle lo deja oscuro y rojizo: con esto se acerca a la piel de las láminas.
-    material.color.setRGB(1.32, 1.42, 1.46);
+    material.color.setRGB(1.32, 1.42, 1.46).multiplyScalar(CLAREA);
+    // El cuello de la cabeza se funde con el del cuerpo: su transparencia viene con el color de cada vértice.
+    if (original.name.startsWith('cara')) {
+      Object.assign(material, { transparent: true, depthWrite: true, forceSinglePass: true });
+      // Y va perdiendo el brillo hasta quedar igual de mate. La altura sobre la costura, como `raya_del_cuello` en blender/luchador.py.
+      const { x, y, z } = positionGeometry;
+      const sobre = y.sub(1.512).add(z.mul(0.25)).sub(x.abs().sub(0.055).max(0).mul(1.5)).sub(smoothstep(0.045, 0, z).mul(0.021));
+      (material as MaterialPiel).roughnessNode = mix(MATE, materialRoughness, smoothstep(...BRILLA, sobre));
+      (material as MaterialPiel).maskShadowNode = vertexColor().a.greaterThan(0.99); // Y esa franja no da sombra a la que tiene debajo.
+    }
   }
   return material;
 }
@@ -109,9 +150,11 @@ function avivar(original: THREE.MeshStandardMaterial): Material {
 export class Cuerpo extends THREE.Group {
   readonly materiales: Material[] = [];
   private readonly huesos: THREE.Bone[];
+  private readonly expresion: Expresion;
+  private readonly cabeza: THREE.Object3D;
   private readonly mueve: (() => void)[] = [];
 
-  constructor({ mallas, nombres, inversas, nudillos, punteras }: Modelo, piezas: Piezas) {
+  constructor({ mallas, nombres, inversas, nudillos, punteras }: Modelo, private readonly piezas: Piezas) {
     super();
     this.huesos = nombres.map((name) => Object.assign(new THREE.Bone(), { name, matrixAutoUpdate: false, matrixWorldAutoUpdate: false }));
     const esqueleto = new THREE.Skeleton(this.huesos, inversas);
@@ -123,11 +166,13 @@ export class Cuerpo extends THREE.Group {
       malla.name = m.name;
       malla.castShadow = malla.receiveShadow = true;
       malla.frustumCulled = false;
-      plegar(malla);
+      if (!gesticular(malla)) plegar(malla);
       malla.bind(esqueleto, new THREE.Matrix4());
       this.add(malla);
     }
     this.materiales.push(...vistos.values());
+    this.expresion = new Expresion(this.children as THREE.SkinnedMesh[]);
+    this.cabeza = piezas.cuello;
 
     for (const prenda of this.children.filter((m) => m.name === 'camiseta' || m.name === 'correa') as THREE.SkinnedMesh[]) this.mueve.push(() => doblarTorso(prenda, piezas.pelvis.matrixWorld, piezas.pecho.matrixWorld, piezas.brazos.map((b) => b.raiz.matrixWorld)));
 
@@ -139,6 +184,16 @@ export class Cuerpo extends THREE.Group {
         local.compose(pieza.position, torcer(giro(), cuanto), IGUAL);
         hueso.get(nombre)?.multiplyMatrices(pieza.parent!.matrixWorld, local);
       });
+    /** Está donde el hijo y gira a medias entre el padre y él: en el hombro y el codo guarda el volumen. */
+    const media = (nombre: string, padre: string, hijo: string) => {
+      const [m, p, h] = [nombre, padre, hijo].map((n) => hueso.get(n)!);
+      const reposo = (n: string) => new THREE.Quaternion().setFromRotationMatrix(inversas[nombres.indexOf(n)].clone().invert());
+      const suelto = reposo(padre).invert().multiply(reposo(hijo));
+      this.mueve.push(() => {
+        q.setFromRotationMatrix(p).multiply(suelto).slerp(r.setFromRotationMatrix(h), 0.5);
+        m.compose(sitio.setFromMatrixPosition(h), q, IGUAL);
+      });
+    };
     igual('pelvis', piezas.pelvis);
     igual('cintura', piezas.cintura);
     igual('pecho', piezas.pecho);
@@ -151,13 +206,28 @@ export class Cuerpo extends THREE.Group {
     });
     ['i', 'd'].forEach((s, i) => {
       const [brazo, pierna, mano] = [piezas.brazos[i], piezas.piernas[i], piezas.manos[i]];
+      const codo = new THREE.Quaternion();
       igual(`hombro_${s}`, brazo.hombro!);
       igual(`brazo_${s}`, brazo.raiz);
-      tuerce(`brazoS_${s}`, brazo.raiz, () => giro.copy(brazo.raiz.quaternion), 0);
-      igual(`antebrazo_${s}`, brazo.medio);
-      // La parte de la muñeca se tuerce con la mano, pero no se dobla con ella.
-      const codo = new THREE.Quaternion();
+      const [delBrazo, deLaMano] = [new Vuelta(), new Vuelta()];
       this.mueve.push(() => {
+        const vuelta = delBrazo.seguir(brazo.raiz.quaternion);
+        torcer(codo.copy(brazo.raiz.quaternion), 0);
+        for (const [nombre, parte] of Object.entries(REPARTE.brazo)) {
+          local.compose(brazo.raiz.position, giro.copy(codo).multiply(r.setFromAxisAngle(EJE, vuelta * parte)), IGUAL);
+          hueso.get(`${nombre}_${s}`)?.multiplyMatrices(brazo.raiz.parent!.matrixWorld, local);
+        }
+      });
+      media(`brazoM_${s}`, `hombro_${s}`, `brazoS_${s}`);
+      igual(`antebrazo_${s}`, brazo.medio);
+      media(`antebrazoM_${s}`, `brazo_${s}`, `antebrazo_${s}`);
+      // La parte de la muñeca se tuerce con la mano, pero no se dobla con ella.
+      this.mueve.push(() => {
+        const vuelta = deLaMano.seguir(brazo.punta.quaternion);
+        for (const [nombre, parte] of Object.entries(REPARTE.antebrazo)) {
+          local.compose(brazo.medio.position, codo.copy(brazo.medio.quaternion).multiply(r.setFromAxisAngle(EJE, vuelta * parte)), IGUAL);
+          hueso.get(`${nombre}_${s}`)?.multiplyMatrices(brazo.raiz.matrixWorld, local);
+        }
         r.set(0, brazo.punta.quaternion.y, 0, brazo.punta.quaternion.w).normalize();
         local.compose(brazo.medio.position, codo.copy(brazo.medio.quaternion).multiply(r), IGUAL);
         hueso.get(`antebrazoG_${s}`)?.multiplyMatrices(brazo.raiz.matrixWorld, local);
@@ -188,10 +258,65 @@ export class Cuerpo extends THREE.Group {
     });
   }
 
+  private readonly fuerza = {} as Record<Musculo, number>;
+  /** Lo que tenía estirado cada codo: el tríceps trabaja al estirarlo de golpe. */
+  private readonly codos = [0, 0];
+
+  /** Cada músculo, según lo que hace el brazo: doblarlo, estirarlo, levantarlo o cruzarlo por delante. `empeño`, de 0 a 1, es la fuerza con que pega. */
+  private tensar(dt: number, empeño: number) {
+    const { smoothstep: sube, clamp } = THREE.MathUtils;
+    ['i', 'd'].forEach((s, i) => {
+      const { raiz, medio } = this.piezas.brazos[i];
+      const codo = 2 * Math.acos(Math.min(1, Math.abs(medio.quaternion.w)));
+      const estira = dt > 0 ? (this.codos[i] - codo) / dt : 0;
+      this.codos[i] = codo;
+      sitio.set(0, -1, 0).applyQuaternion(raiz.quaternion);
+      const cruza = sitio.x * (i ? 1 : -1);
+      const pon = (musculo: string, v: number) => (this.fuerza[`${musculo}_${s}` as Musculo] = clamp(v, 0, 1));
+      pon('dobla', sube(codo, 0.5, 1.9) * 0.85 + empeño * 0.45);
+      pon('estira', sube(estira, 2, 9) + empeño * 0.75 * (1 - sube(codo, 0.4, 1.4)) + 0.6 * sube(-sitio.z, 0.35, 0.8));
+      pon('hombro', sube(sitio.y, -0.85, 0.1) * 0.9 + empeño * 0.35);
+      pon('pecho', sube(cruza + 0.5 * Math.max(sitio.z, 0), 0.05, 0.75) * 0.8 + empeño * 0.5);
+    });
+    this.fuerza.vientre = clamp(empeño + sube(Math.abs(this.piezas.cintura.rotation.x) + Math.abs(this.piezas.cintura.rotation.y), 0.25, 0.8) * 0.5, 0, 1);
+    this.expresion.tensar(dt, this.fuerza);
+  }
+
+  /** La cara que pone, lo que le falta el aire y con cuánta fuerza pega (de 0 a 1), y a dónde mira. */
+  expresar(dt: number, animo: Animo, cansa: number, empeño: number, mira?: THREE.Vector3) {
+    this.tensar(dt, empeño);
+    this.expresion.actualizar(dt, animo, cansa, this.cabeza.matrixWorld, mira);
+  }
+
   /** Va la última en el muñeco: para entonces sus piezas ya están en su sitio. */
   override updateMatrixWorld(fuerza?: boolean) {
     super.updateMatrixWorld(fuerza);
     for (const mover of this.mueve) mover();
+  }
+
+  /** Puntos repartidos por lo que puede tocar el suelo: cabeza, tronco, vaqueros y zapatos. Las manos, no: se apoyan solas. */
+  private tactos?: { malla: THREE.SkinnedMesh; cuales: number[] }[];
+
+  /** La altura de lo que más cuelga. Las piezas del muñeco tienen que estar ya en su sitio. */
+  bajo() {
+    this.updateMatrixWorld(true);
+    this.tactos ??= (this.children as THREE.SkinnedMesh[])
+      .filter((m) => /^cabeza_[12]$|body|shoes|vaqueros/.test(m.name))
+      .map((malla) => {
+        const { position, skinIndex, skinWeight } = malla.geometry.attributes;
+        const salto = Math.ceil(position.count / 160);
+        const cuales: number[] = [];
+        for (let i = 0; i < position.count; i += salto) {
+          let brazo = 0;
+          for (let j = 0; j < 4; j++) if (/mano|dedo|antebrazo/.test(this.huesos[skinIndex.getComponent(i, j)].name)) brazo += skinWeight.getComponent(i, j);
+          if (brazo < 0.3) cuales.push(i);
+        }
+        return { malla, cuales };
+      });
+    let bajo = Infinity;
+    for (const { malla, cuales } of this.tactos)
+      for (const i of cuales) bajo = Math.min(bajo, malla.applyBoneTransform(i, sitio.fromBufferAttribute(malla.geometry.attributes.position as THREE.BufferAttribute, i)).applyMatrix4(malla.matrixWorld).y);
+    return bajo;
   }
 
   destellar(r: number, g: number, b: number) {

@@ -64,6 +64,8 @@ const MAGIA = { dura: 0.17, recarga: 0.9, alcance: 16, junto: 1.8, espalda: 1.9,
 /** Altura a la que se queda, como mucho, si se usa en el aire contra alguien que está en el suelo. */
 const SOBREVUELO = 0.9;
 
+/** Desde esta `gala`, al pegar grita; por debajo, aprieta los dientes. */
+const GRITA = 0.85;
 /** Bola de fuego: segundos hasta cargarla del todo, lo que dura el gesto y en qué momento sale de la mano. */
 const FUEGO = { carga: 0.9, gesto: 0.46, sale: 0.1, alcance: 24, recula: 2.6 };
 /** Saca la espada si hay alguien a estos metros, o a estos si ya sabe de él; y la guarda tras estos segundos sin peligro. */
@@ -210,6 +212,12 @@ export class Jugador implements Luchador {
   /** El tajo que está dando, si está dando alguno. */
   get tajo() {
     return this.actual;
+  }
+
+  /** Aún está subiendo sobre la espada clavada. */
+  get alzandose() {
+    const pivote = this.tajo?.pivote;
+    return !!pivote && this.tiempo < pivote.sube[1];
   }
 
   /** La hoja hace daño en este momento. */
@@ -889,6 +897,36 @@ export class Jugador implements Luchador {
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
     });
     if (this.estado === 'esquiva' && !this.brinco) this.muneco.apoyar();
+    this.expresar(dt);
+  }
+
+  /** De 0 a 1, lo que le falta el aire; y si ha peleado desde la última vez que se quedó tranquilo. */
+  private cansa = 0;
+  private peleado = false;
+  private readonly mirado = new THREE.Vector3();
+
+  private expresar(dt: number) {
+    const { tajo, estado } = this;
+    if (tajo) this.peleado = true;
+    const seCansa = tajo || estado === 'esquiva' || estado === 'choque' ? 0.16 : this.corriendo > AGACHADO.corre ? 0.07 : -0.1;
+    this.cansa = THREE.MathUtils.clamp(this.cansa + seCansa * dt, 0, 1);
+    const pega = tajo && this.tiempo < tajo.encadena;
+    const fuerte = pega && ((tajo.gala ?? 0) >= GRITA || (tajo.cierre && this.tiempo >= tajo.cierre.desde));
+    const duele = estado === 'herido' || estado === 'vuelo' || estado === 'suelo' || this.vida <= 0;
+    // Al quedarse solo tras una pelea, media sonrisa.
+    const contento = this.peleado && this.enCalma > 0.5 && this.enCalma < 3;
+    if (this.enCalma >= 3) this.peleado = false;
+    const animo = duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'esquiva' ? 'aprieta' : contento ? 'contento' : this.enCalma === 0 ? 'alerta' : 'calma';
+    const quien = this.fijado ?? this.masCerca();
+    // En el pulso de espadas, a tope; en los tajos, más cuanto más fuertes.
+    const empeño = estado === 'choque' ? 1 : pega ? 0.6 + 0.4 * (tajo.gala ?? 0) : this.carga > 0 ? 0.5 : duele ? 0.35 : 0;
+    this.muneco.expresar(dt, animo, this.cansa, empeño, quien && this.mirado.copy(quien.grupo.position).setY(quien.grupo.position.y + 1.6 * quien.grupo.scale.y));
+  }
+
+  /** El enemigo en pie más cercano, si está a la vista. */
+  private masCerca() {
+    const lejos = (e: Luchador) => e.grupo.position.distanceTo(this.grupo.position);
+    return this.enemigos.filter((e) => e.vida > 0 && lejos(e) < 14).sort((a, b) => lejos(a) - lejos(b))[0];
   }
 
   /** Lo que sale agachado de la voltereta. */

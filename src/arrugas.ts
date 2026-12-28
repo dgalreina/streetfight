@@ -42,7 +42,7 @@ export function plegar(malla: THREE.SkinnedMesh) {
 }
 
 /** A cada vértice, el primero que está en su mismo sitio: el dibujo los parte en las costuras. */
-function juntar(p: THREE.BufferAttribute) {
+export function juntar(p: THREE.BufferAttribute) {
   const vistos = new Map<string, number>();
   return Uint32Array.from({ length: p.count }, (_, i) => {
     const clave = `${Math.round(p.getX(i) * 8e3)},${Math.round(p.getY(i) * 8e3)},${Math.round(p.getZ(i) * 8e3)}`;
@@ -52,7 +52,7 @@ function juntar(p: THREE.BufferAttribute) {
   });
 }
 
-function normales(p: ArrayLike<number>, mas: ArrayLike<number> | undefined, caras: ArrayLike<number>, iguales: Uint32Array) {
+export function normales(p: ArrayLike<number>, mas: ArrayLike<number> | undefined, caras: ArrayLike<number>, iguales: Uint32Array) {
   const n = new Float32Array(p.length);
   const v = (i: number) => p[i] + (mas ? mas[i] : 0);
   for (let f = 0; f < caras.length; f += 3) {

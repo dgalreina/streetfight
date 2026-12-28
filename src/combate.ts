@@ -44,6 +44,8 @@ export interface Luchador {
   /** El tajo que está dando, y si la hoja hace daño en este momento. */
   readonly tajo?: Tajo;
   readonly cortando: boolean;
+  /** Aún se está alzando sobre la espada: no deja luz, que se quedaría colgada en el aire durante la pausa del golpe. */
+  readonly alzandose?: boolean;
   /** Cuántos tajos ha empezado. */
   readonly ataques: number;
   hoja(base: THREE.Vector3, punta: THREE.Vector3): void;
@@ -163,7 +165,7 @@ class Filo {
       alEmpezar();
     }
     const corta = this.dueno.cortando;
-    this.estela.actualizar(corta, this.base, this.punta, dt);
+    this.estela.actualizar(corta && !this.dueno.alzandose, this.base, this.punta, dt);
     if (!corta || dt === 0) return;
     this.cortaba = true;
     for (const rival of this.rivales) {

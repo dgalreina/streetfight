@@ -660,9 +660,9 @@ def heredar_pesos(paño, P, cuerpo, vueltas, lados=None):
     return {k: sale[:, j] for j, k in enumerate(nombres)}
 
 
-def apuntar(paño, reposo, caidas, pesos, mats, posturas, calma):
+def apuntar(paño, reposo, caidas, pesos, mats, posturas, calma, quieto=None):
     """Guarda en cada vértice lo que cambia la tela en cada postura, ya sin el movimiento de los huesos. En los ejes del juego.
-    `calma`, de 0 a 1: dónde se quedan solo los cambios amplios."""
+    `calma`, de 0 a 1: dónde se quedan solo los cambios amplios; `quieto`, dónde no cambia nada."""
     paño.data.vertices.foreach_set("co", reposo.astype(np.float32).ravel())
     paño.data.update()
     for k, (nombre, angulos) in enumerate(posturas.items()):
@@ -670,6 +670,8 @@ def apuntar(paño, reposo, caidas, pesos, mats, posturas, calma):
         _, M = posar(reposo, pesos, mats(*angulos))
         d = np.linalg.solve(M[:, :, :3], (P - M[:, :, 3])[..., None])[..., 0] - reposo
         d += (difuminar(paño.data, d, 60) - d) * calma[:, None]
+        if quieto is not None:
+            d *= 1 - quieto[:, None]
         largo = np.linalg.norm(d, axis=1, keepdims=True)
         print("ARRUGAS", paño.name, nombre, f"media {largo.mean():.4f} mayor {largo.max():.4f}")
         d *= np.minimum(1, 0.2 / np.maximum(largo, 1e-6))
