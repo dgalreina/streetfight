@@ -20,6 +20,8 @@ const TENSA = 16;
 const AFLOJA = 5;
 /** Lo que se exagera el bulto que trae el modelo, para que se vea desde la cámara de juego. */
 const ABULTA = 1.4;
+/** El pecho, vestido, casi no abulta: con la camiseta ajustada parecía un globo. */
+const PECHO_VESTIDO = 0.2;
 
 /** En el mismo orden que en Blender. */
 const GESTOS = ['parpadea', 'ceño', 'aprieta', 'grita', 'duele', 'jadea', 'sonrie', 'guiña', 'lengua'] as const;
@@ -149,7 +151,13 @@ export function gesticular(malla: THREE.SkinnedMesh) {
       gestos.push(g.getAttribute(`_gesto${k}`) as THREE.BufferAttribute);
       g.deleteAttribute(`_gesto${k}`);
     }
-    if (/^cabeza|body/.test(malla.name)) {
+    // La camiseta lleva los de la piel y, detrás, sus arrugas (arrugas.ts).
+    g.userData.gestos = gestos.length;
+    for (let k = 0; g.getAttribute(`_caida${k}`); k++) {
+      gestos.push(g.getAttribute(`_caida${k}`) as THREE.BufferAttribute);
+      g.deleteAttribute(`_caida${k}`);
+    }
+    if (/^cabeza|body|camiseta/.test(malla.name)) {
       const reposo = g.getAttribute('position') as THREE.BufferAttribute;
       const iguales = juntar(reposo);
       const recta = normales(reposo.array, undefined, g.index!.array, iguales);
@@ -158,7 +166,7 @@ export function gesticular(malla: THREE.SkinnedMesh) {
     // En la postura de victoria el brazo se tuerce tanto que la luz de la piel ya viene calculada (`_luz`; blender/esculpir_victoria.py).
     const luz = g.getAttribute('_luz') as THREE.BufferAttribute | undefined;
     if (luz && g.morphAttributes.normal) {
-      const suya = g.morphAttributes.normal[gestos.length - 1];
+      const suya = g.morphAttributes.normal[(g.userData.gestos as number) - 1];
       for (let i = 0; i < luz.count; i++) if (luz.getX(i) || luz.getY(i) || luz.getZ(i)) suya.setXYZ(i, luz.getX(i), luz.getY(i), luz.getZ(i));
     }
     if (luz) g.deleteAttribute('_luz');
@@ -188,8 +196,8 @@ export class Expresion {
 
   constructor(mallas: THREE.SkinnedMesh[]) {
     this.ojos = mallas.filter((m) => m.name === 'ojos');
-    this.cara = mallas.filter((m) => m.morphTargetInfluences?.length === GESTOS.length && !/body|^vello/.test(m.name));
-    this.tronco = mallas.filter((m) => m.morphTargetInfluences && /body|^vello/.test(m.name));
+    this.cara = mallas.filter((m) => m.morphTargetInfluences?.length === GESTOS.length && !/body|^vello|camiseta/.test(m.name));
+    this.tronco = mallas.filter((m) => m.morphTargetInfluences && /body|^vello|camiseta/.test(m.name));
   }
 
   /** Lo que hace fuerza cada músculo, de 0 a 1. */
@@ -198,14 +206,15 @@ export class Expresion {
       const antes = this.tension[k] ?? 0;
       this.tension[k] = THREE.MathUtils.damp(antes, fuerza[k], fuerza[k] > antes ? TENSA : AFLOJA, dt);
     }
+    const vestido = this.tronco.some((m) => m.name === 'camiseta' && m.visible);
     for (const m of this.tronco) {
       const suyos = MUSCULOS(m.name);
       // Celebrando, todos van ya esculpidos en la postura, menos los del brazo izquierdo y el vientre.
-      suyos.forEach((k, i) => (m.morphTargetInfluences![i + 1] = ABULTA * this.tension[k]! * (/^(dobla|estira|hombro)_i|vientre/.test(k) ? 1 : 1 - victoria)));
+      suyos.forEach((k, i) => (m.morphTargetInfluences![i + 1] = ABULTA * (vestido && k.startsWith('pecho') ? PECHO_VESTIDO : 1) * this.tension[k]! * (/^(dobla|estira|hombro)_i|vientre/.test(k) ? 1 : 1 - victoria)));
       // Las dos posturas de victoria ya traen los suyos.
       CADA_PLIEGUE.forEach((k, i) => (m.morphTargetInfluences![suyos.length + 1 + i] = pliegues[k] * (1 - (k.endsWith('_i') ? pulgar : victoria))));
       if (/body/.test(m.name)) alzados.value.set(Math.max(pliegues.axila_i, 0), Math.max(pliegues.axila_d, victoria));
-      const [primera, ultima] = [suyos.length + CADA_PLIEGUE.length + 1, m.morphTargetInfluences!.length - 1];
+      const [primera, ultima] = [suyos.length + CADA_PLIEGUE.length + 1, (m.geometry.userData.gestos as number) - 1];
       if (primera < ultima) m.morphTargetInfluences![primera] = pulgar;
       if (primera <= ultima) m.morphTargetInfluences![ultima] = victoria;
     }

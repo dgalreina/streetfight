@@ -7,7 +7,7 @@ import { leerCamara } from './entrada';
 const ABERTURA = 50;
 const TIRON = 20;
 const SENSIBILIDAD = 0.005;
-const ALTURA_MIRADA = 1.4;
+const ALTURA_MIRADA = 1.46;
 /** Muy cerca, por falta de sitio, mira más abajo: si no, tirado en el suelo no se le ve. Y los planos cortos no acercan de `cerca`. */
 const ACORRALADO = { mira: 0.7, desde: 2.4, hasta: 1.4, sube: 10, cerca: 3 };
 const INCLINACION = { min: -0.25, max: 1.3 };

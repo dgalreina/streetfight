@@ -10,8 +10,8 @@ import type { Golpe } from './combate';
 import { Enemigo } from './enemigo';
 import { DEL_PATRON, type Tajo } from './tajos';
 
-/** La primera oleada en que viene (la segunda, de momento, para probarlo: lo suyo era la quinta), y cada cuántas vuelve. */
-export const ESTRENO = 2;
+/** La primera oleada en que viene, y cada cuántas vuelve. */
+export const ESTRENO = 5;
 const CADA = 5;
 /** Cuántas veces ha venido ya, contando la de esta oleada. */
 export const visitas = (oleada: number) => Math.max(0, Math.floor((oleada - ESTRENO) / CADA) + 1);

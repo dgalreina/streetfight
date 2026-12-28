@@ -93,25 +93,21 @@ export function doblarPierna(malla: THREE.SkinnedMesh, lado: 0 | 1, pelvis: THRE
   if (!cuanto) return;
   const [sube, dobla] = angulos(pelvis, muslo, pierna);
   let suma = 0;
-  // Cada postura pesa más cuanto más cerca; en la suya, solo ella.
-  PIERNAS.forEach(([s, d], k) => (suma += pesos[k] = 1 / (((sube - s) ** 2 + (dobla - d) ** 2) ** 1.25 + 1)));
+  // Cada postura pesa más cuanto más cerca. Sin escalones: si pasa de una a otra de golpe, la tela tiembla.
+  PIERNAS.forEach(([s, d], k) => (suma += pesos[k] = 1 / ((sube - s) ** 2 + (dobla - d) ** 2 + 60)));
   for (let k = 1; k < PIERNAS.length; k++) cuanto[(k - 1) * 2 + lado] = pesos[k] / suma;
 }
 
 const mira = new THREE.Vector3();
 
-/** El tronco: girado a un lado u otro, encorvado, echado atrás y con los brazos en alto. */
-export function doblarTorso(malla: THREE.SkinnedMesh, pelvis: THREE.Matrix4, pecho: THREE.Matrix4, brazos: readonly THREE.Matrix4[]) {
+/** El tronco: girado a un lado u otro, encorvado y echado atrás. Las arrugas van detrás de lo que mueven los músculos. */
+export function doblarTorso(malla: THREE.SkinnedMesh, pelvis: THREE.Matrix4, pecho: THREE.Matrix4) {
   const cuanto = malla.morphTargetInfluences;
   if (!cuanto) return;
   mira.set(0, 0, 1).transformDirection(giro.copy(pelvis).invert().multiply(pecho));
   const vuelve = Math.atan2(mira.x, mira.z) * THREE.MathUtils.RAD2DEG;
   const cae = Math.asin(THREE.MathUtils.clamp(-mira.y, -1, 1)) * THREE.MathUtils.RAD2DEG;
   const entre = (v: number) => THREE.MathUtils.clamp(v, 0, 1.15);
-  let alto = 0;
-  for (const b of brazos) {
-    baja.set(0, -1, 0).transformDirection(giro.copy(pecho).invert().multiply(b));
-    alto += entre((Math.acos(THREE.MathUtils.clamp(-baja.y, -1, 1)) * THREE.MathUtils.RAD2DEG - 45) / 85) / 2;
-  }
-  [entre(vuelve / 38), entre(-vuelve / 38), entre(cae / 45), entre(-cae / 22), alto].forEach((v, k) => (cuanto[k] = v));
+  const primera = (malla.geometry.userData.gestos as number | undefined) ?? 0;
+  [entre(vuelve / 38), entre(-vuelve / 38), entre(cae / 45), entre(-cae / 22)].forEach((v, k) => (cuanto[primera + k] = v));
 }

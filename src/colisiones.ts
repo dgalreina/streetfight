@@ -43,7 +43,7 @@ export function dentroDeBloque(bloques: readonly Bloque[], p: Punto, margen = 0)
 
 /** Desnivel que se sube o baja andando, sin saltar. */
 export const ESCALON = 0.35;
-const ALTURA_CUERPO = 1.65;
+const ALTURA_CUERPO = 1.73;
 const TRAMO_MAXIMO = 0.1;
 
 /** Altura del suelo bajo un punto: la calle o lo que haya encima. */

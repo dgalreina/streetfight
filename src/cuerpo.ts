@@ -148,12 +148,27 @@ function avivar(original: THREE.MeshStandardMaterial): Material {
       Object.assign(material, { transparent: true, depthWrite: true, forceSinglePass: true });
       // Y va perdiendo el brillo hasta quedar igual de mate. La altura sobre la costura, como `raya_del_cuello` en blender/luchador.py.
       const { x, y, z } = positionGeometry;
-      const sobre = y.sub(1.512).add(z.mul(0.25)).sub(x.abs().sub(0.055).max(0).mul(1.5)).sub(smoothstep(0.045, 0, z).mul(0.021));
+      const sobre = y.sub(1.592).add(z.mul(0.25)).sub(x.abs().sub(0.055).max(0).mul(1.5)).sub(smoothstep(0.045, 0, z).mul(0.021));
       (material as MaterialPiel).roughnessNode = mix(MATE, original.name === 'cara' ? arrugar(material as MaterialPiel) : materialRoughness, smoothstep(...BRILLA, sobre));
       (material as MaterialPiel).maskShadowNode = vertexColor().a.greaterThan(0.99); // Y esa franja no da sombra a la que tiene debajo.
     }
   }
   return material;
+}
+
+/** Pone al final las caras que tapa la camiseta (`_tapa`, de blender/camiseta.py): con ella puesta no se dibujan, y así no asoma la piel. */
+function apartar(g: THREE.BufferGeometry) {
+  const tapa = g.getAttribute('_tapa');
+  if (!tapa) return;
+  const caras = g.index!.array;
+  const [ve, esconde]: number[][] = [[], []];
+  for (let f = 0; f < caras.length; f += 3) {
+    const tres = [caras[f], caras[f + 1], caras[f + 2]];
+    (tres.every((i) => tapa.getX(i) > 0.5) ? esconde : ve).push(...tres);
+  }
+  g.setIndex([...ve, ...esconde]);
+  g.deleteAttribute('_tapa');
+  g.userData.ve = ve.length;
 }
 
 export class Cuerpo extends THREE.Group {
@@ -176,14 +191,16 @@ export class Cuerpo extends THREE.Group {
       malla.castShadow = malla.receiveShadow = true;
       malla.frustumCulled = false;
       if (!gesticular(malla)) plegar(malla);
+      apartar(malla.geometry);
       malla.bind(esqueleto, new THREE.Matrix4());
       this.add(malla);
     }
     this.materiales.push(...vistos.values());
     this.expresion = new Expresion(this.children as THREE.SkinnedMesh[]);
     this.cabeza = piezas.cuello;
+    this.vestir(true);
 
-    for (const prenda of this.children.filter((m) => m.name === 'camiseta' || m.name === 'correa') as THREE.SkinnedMesh[]) this.mueve.push(() => doblarTorso(prenda, piezas.pelvis.matrixWorld, piezas.pecho.matrixWorld, piezas.brazos.map((b) => b.raiz.matrixWorld)));
+    for (const prenda of this.children.filter((m) => m.name === 'camiseta' || m.name === 'correa') as THREE.SkinnedMesh[]) this.mueve.push(() => doblarTorso(prenda, piezas.pelvis.matrixWorld, piezas.pecho.matrixWorld));
 
     const hueso = new Map(this.huesos.map((h) => [h.name, h.matrixWorld]));
     const igual = (nombre: string, pieza: THREE.Object3D) => this.mueve.push(() => hueso.get(nombre)?.copy(pieza.matrixWorld));
@@ -261,6 +278,7 @@ export class Cuerpo extends THREE.Group {
       // Los muslos cuelgan de la cadera, no de la pelvis.
       igual(`muslo_${s}`, pierna.raiz);
       tuerce(`musloS_${s}`, pierna.raiz, () => giro.copy(pierna.raiz.quaternion), 0);
+      if (hueso.has(`musloM_${s}`)) media(`musloM_${s}`, 'pelvis', `musloS_${s}`);
       igual(`pierna_${s}`, pierna.medio);
       igual(`pie_${s}`, pierna.punta);
       const vaqueros = this.children.find((m) => m.name === 'vaqueros') as THREE.SkinnedMesh | undefined;
@@ -274,6 +292,15 @@ export class Cuerpo extends THREE.Group {
         hueso.get(`punta_${s}`)?.multiplyMatrices(pie, local.compose(punteras[i], giro.set(-Math.sin(dobla / 2), 0, 0, Math.cos(dobla / 2)), IGUAL));
       });
     });
+  }
+
+  /** Le pone o le quita la camiseta. */
+  vestir(puesta: boolean) {
+    for (const m of this.children as THREE.SkinnedMesh[]) {
+      if (m.name === 'camiseta') m.visible = puesta;
+      const ve = m.geometry.userData.ve as number | undefined;
+      if (ve !== undefined) m.geometry.setDrawRange(0, puesta ? ve : Infinity);
+    }
   }
 
   /** Cuánto está en la postura de victoria, de 0 a 1. */
@@ -319,14 +346,14 @@ export class Cuerpo extends THREE.Group {
     for (const mover of this.mueve) mover();
   }
 
-  /** Puntos repartidos por lo que puede tocar el suelo: cabeza, tronco, vaqueros y zapatos. Las manos, no: se apoyan solas. */
+  /** Puntos repartidos por lo que puede tocar el suelo: cabeza, tronco, vaqueros y botas. Las manos, no: se apoyan solas. */
   private tactos?: { malla: THREE.SkinnedMesh; cuales: number[] }[];
 
   /** La altura de lo que más cuelga. Las piezas del muñeco tienen que estar ya en su sitio. */
   bajo() {
     this.updateMatrixWorld(true);
     this.tactos ??= (this.children as THREE.SkinnedMesh[])
-      .filter((m) => /^cabeza_[12]$|body|shoes|vaqueros/.test(m.name))
+      .filter((m) => /^cabeza_[12]$|body|botas|vaqueros/.test(m.name))
       .map((malla) => {
         const { position, skinIndex, skinWeight } = malla.geometry.attributes;
         const salto = Math.ceil(position.count / 160);

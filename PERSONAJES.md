@@ -12,7 +12,14 @@ hechas con OpenAI (frente, espalda, perfil y tres cuartos), que no se suben.
 - **Cuerpo** (`cuerpo/`): malla, piel y relieve ya calculados a partir de las láminas: primero el contorno en todas las vistas y luego el músculo, sin mover el bulto.
   A la piel hay que quitarle las sombras de la lámina, o se suman a las del juego y todo parece más hinchado.
 - **Vello**: pintado en la piel; en 3D solo asoma en el contorno (`avivar`, en cuerpo.ts), porque de frente se ve a puntos.
-- **Ropa** (`sastre.py`, `caidas/`): ya caída sobre el cuerpo.
+- **Camiseta** (`camiseta.py`): pieza aparte sobre el cuerpo entero (`vestir`, en cuerpo.ts, la quita; `_tapa` es la piel que no se dibuja debajo). Va tensa por delante y mete la carne hasta 9 mm (`tensar`), como en la lámina: ceñida a cada hueco, el pecho parecía un globo; y los brazos tiran poco del tronco (`soltar_carne`), que al abrirlos se ensanchaba hasta 13 cm (lo señaló el usuario el 29-12-2026). Se corta bajo el cinturón (`RECORTA`): más larga, asomaba por la ingle en las patadas. En el pantalón, un hueso que gira la mitad (`musloM`, `mediar_ingle`) reparte el estirón de la entrepierna. Sigue a la
+  carne en el pecho y los tirantes, pero en la sisa se queda con las costillas (`apartarse`, con `sisas.py`): si sigue al brazo, al levantarlo se estira. En la celebración resbala hacia abajo (`baja`), como en `v_con.png`, y lleva su propia luz (`_luz`).
+- **Vaqueros** (`sastre.py`, `caidas/`): la tela se deja caer en varias posturas, pero de pie llevan la forma y el dibujo calcados de las láminas
+  (`calcar_vaqueros.py`). Lo que cambia en cada postura se cuenta desde esa forma; si no, el muslo se infla.
+- **Cuero** (`cuero.py`): cinturón con hebilla y trabillas, y botas, hechos por código con las medidas de las láminas; un solo dibujo para todo. Los zapatos de MPFB
+  solo sirven para que caiga el pantalón: luego se cambian por las botas, que apartan el bajo por donde lo tocarían (`apartar_bajos`).
+- El cuerpo sube 8 cm al final del montaje (`SUBE`; mide 1,88 m). Lo que se saque del juego viene ya subido: hay que restárselo antes de usarlo en
+  Blender. `sisas.py` lo hace; a `esculpir_dobleces.py`, `esculpir_victoria.py` y `calcar_piel.py` les falta.
 - Comparar siempre lámina y juego con la misma cámara, lejos y con teleobjetivo (5 m): de cerca engorda los brazos y encoge la cabeza.
 
 ## Resumen

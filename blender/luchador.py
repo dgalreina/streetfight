@@ -18,6 +18,8 @@ from mathutils.kdtree import KDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cara
 import protagonista as base
+import camiseta
+import cuero
 import sastre
 import vestuario as v
 
@@ -52,8 +54,8 @@ CEJAS = "eyebrow012"
 
 
 CALZADO = "shoes03"
-VERDE = (0.030, 0.085, 0.072)
-VAQUERO = (0.024, 0.038, 0.075)
+VAQUERO = (0.030, 0.030, 0.037)
+TALLO = 1.005  # Hasta dónde baja el cuerpo por dentro del pantalón.
 
 # --- El esqueleto del juego ---------------------------------------------------
 # Todo lo de aquí va en los ejes del juego: metros, Y arriba, mira hacia +Z y su izquierda es +X.
@@ -65,7 +67,10 @@ DEDOS = ("Index", "Middle", "Ring", "Pinky", "Thumb")
 # Las articulaciones del muñeco, de pie: ver las medidas de src/muneco.ts.
 CADERA, CINTURA, PECHO, CUELLO = 0.94, 1.06, 1.19, 1.51
 HOMBRO, CLAVICULA, ALTO_HOMBRO = 0.215, 0.045, 1.41
-BRAZO, ANTEBRAZO, INGLE, MUSLO, PANTORRILLA = 0.29, 0.26, 0.095, 0.44, 0.42
+BRAZO, ANTEBRAZO, INGLE, MUSLO, PANTORRILLA = 0.29, 0.26, 0.095, 0.48, 0.46
+# El cuerpo se esculpió con las piernas más cortas y todas las alturas de estos guiones cuentan desde aquel suelo: el de ahora está más abajo, y al
+# acabar sube todo eso (`montar`). Lo que se vuelca del juego (esculpir_*.py, calcar_piel.py) trae ya la subida, y allí se resta.
+SUBE = sastre.SUBE
 
 
 # Los huesos en que se reparte lo que se tuercen brazo y antebrazo, y cuánto lleva cada uno; `brazo` y `antebrazo` aparte.
@@ -156,6 +161,7 @@ def esqueleto(rig):
         va = np.array((signo * INGLE, CADERA, 0.0))
         largo = MUSLO / np.linalg.norm(rodilla - ingle)
         poner("musloS_" + s, "pelvis", ingle, va, torcer(a, recto, 0), largo)
+        poner("musloM_" + s, "pelvis", ingle, va, torcer(a, recto, 0), largo)  # Gira la mitad (ver `mediar_ingle`).
         poner("muslo_" + s, "pelvis", ingle, va, a, largo)
         va = va - a[:, 1] * MUSLO
         poner("pierna_" + s, "muslo_" + s, rodilla, va, b, PANTORRILLA / np.linalg.norm(tobillo - rodilla))
@@ -257,6 +263,10 @@ def montar(huesos, objetos):
     datos = bpy.data.armatures.new("esqueleto")
     rig = bpy.data.objects.new("esqueleto", datos)
     bpy.context.scene.collection.objects.link(rig)
+    for o in objetos:
+        o.data.transform(Matrix.Translation((0, 0, SUBE)))
+    for h in huesos.values():
+        h["va"] = h["va"] + (0, SUBE, 0)
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.mode_set(mode="EDIT")
     a_blender = lambda p: Vector((p[0], -p[2], p[1]))
@@ -301,6 +311,7 @@ def agrandar_cabeza(objetos, huesos):
 
 
 # Las manos de MPFB se quedan pequeñas para las de las láminas: cuánto crecen, y lo gordos que son de más los dedos y el pulgar, que es más corto.
+MUNECA_GORDA = 0.12  # Lo que crece de canto.
 MANO_GRANDE, DEDO_GORDO, PULGAR_GORDO, PULGAR_CORTO = 1.17, 1.08, 1.14, 0.9
 ANCHO_NUDILLO = 0.0009
 NUDILLO = 0.0036  # Lo que abultan, por fuera, donde se dobla cada dedo.
@@ -350,6 +361,20 @@ def agrandar_manos(objetos, huesos):
         huesos[k]["va"] = va
 
 
+def engordar_munecas(objetos, huesos):
+    """De canto, la muñeca se quedaba en 47 mm: tan fina que parecía de otro."""
+    for o in objetos:
+        P = np.array([al_juego(w.co) for w in o.data.vertices])
+        pesos = sastre.pesos_de(o)
+        for s, _, _ in LADOS_JUEGO:
+            suyo = np.clip(sum((w for k, w in pesos.items() if k.endswith("_" + s) and k.startswith(("antebrazo", "mano"))), np.zeros(len(P))), 0, 1)
+            G, q = huesos["antebrazo_" + s]["giro"], P - huesos["mano_" + s]["va"]
+            largo, canto = q @ G[:, 1], G[:, 0]
+            P += (suyo * MUNECA_GORDA * np.exp(-((largo - 0.012) / np.where(largo > 0.012, 0.075, 0.045)) ** 2) * (q @ canto))[:, None] * canto
+        o.data.vertices.foreach_set("co", np.stack((P[:, 0], -P[:, 2], P[:, 1]), 1).astype(np.float32).ravel())
+        o.data.update()
+
+
 def ablandar_nudillos(cuerpo, veces=8):
     """Los pesos de la mano, más repartidos: si no, al levantar el pulgar la piel de su base se arruga como un papel."""
     pesos = sastre.pesos_de(cuerpo)
@@ -391,6 +416,9 @@ def escalonar(W, nombres, X, huesos):
     return np.stack(list(col.values()), 1), list(col)
 
 
+SUAVE_INGLE = 60
+
+
 def a_la_pelvis(pesos, cuanto):
     """La cintura se queda con la pelvis: si la arrastra el muslo, en las patadas la pretina se arruga y asoma la cadera."""
     for s in "id":
@@ -398,6 +426,34 @@ def a_la_pelvis(pesos, cuanto):
             if k in pesos:
                 pesos["pelvis"] = pesos["pelvis"] + pesos[k] * cuanto
                 pesos[k] = pesos[k] * (1 - cuanto)
+
+
+def mediar_ingle(paño, pesos, P):
+    """De la cadera al muslo se pasa poco a poco y por un hueso que gira la mitad: en las patadas, todo el estirón se lo llevaban unos centímetros de
+    tela y la entrepierna quedaba como chicle."""
+    zona = (rampa(sastre.TIRO - 0.10, sastre.TIRO, P[:, 2]) * rampa(sastre.TALLE - 0.03, sastre.TALLE - 0.10, P[:, 2]))[:, None]
+    e = np.array([a.vertices[:] for a in paño.data.edges])
+    cuantos = np.maximum(np.bincount(e.ravel(), minlength=len(P)), 1)[:, None]
+    nombres = list(pesos)
+    W = np.stack([pesos[k] for k in nombres], 1)
+    for _ in range(SUAVE_INGLE):
+        media = np.stack([np.bincount(e[:, 0], w[e[:, 1]], len(P)) + np.bincount(e[:, 1], w[e[:, 0]], len(P)) for w in W.T], 1) / cuantos
+        W += 0.6 * zona * (media - W)
+    pesos = {k: W[:, i] for i, k in enumerate(nombres)}
+    for s in "id":
+        suyos = [k for k in ("muslo_" + s, "musloS_" + s) if k in pesos]
+        muslo = sum(pesos[k] for k in suyos)
+        suma = muslo + pesos["pelvis"]
+        t = muslo / np.maximum(suma, 1e-6)
+        medio = np.minimum(1 - np.abs(2 * t - 1), np.minimum(t, 1 - t) * 2)
+        pesos["musloM_" + s] = suma * medio
+        for k in suyos:
+            pesos[k] = pesos[k] * np.clip(2 * t - 1, 0, 1) / np.maximum(t, 1e-6)
+        pesos["pelvis"] = pesos["pelvis"] * np.clip(1 - 2 * t, 0, 1) / np.maximum(1 - t, 1e-6)
+    W = np.stack(list(pesos.values()), 1)
+    W = np.where(W >= np.sort(W, 1)[:, -4][:, None], W, 0)
+    W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+    return {k: W[:, i] for i, k in enumerate(pesos)}
 
 
 def mediar(W, nombres):
@@ -447,7 +503,7 @@ def esculpir(cuerpo, huesos):
     q = np.load(os.path.join(FIGURA, "cuerpo.npz"))
     X, F, uv, W = q["X"], q["F"], q["UV"], q["W"].astype(np.float64)
     pesos = dict(zip([str(k) for k in q["nombres"]], W.T))
-    a_la_pelvis(pesos, rampa(sastre.TALLE - 0.10, sastre.TALLE - 0.04, X[:, 1]))
+    a_la_pelvis(pesos, rampa(TALLO - 0.10, TALLO - 0.04, X[:, 1]))
     W = ablandar_hombro(np.stack(list(pesos.values()), 1), X, F)
     W, nombres = mediar(*escalonar(W, list(pesos), X, huesos))
     malla = bpy.data.meshes.new(cuerpo.data.name)
@@ -518,6 +574,11 @@ MUSCULOS = {
     "vello-pecho": ("pecho_i", "pecho_d", "vientre", "codo_i", "codo_d", "axila_i", "axila_d", "victoria"),
     "vello-brazos": ("dobla_i", "dobla_d", "estira_i", "estira_d", "hombro_i", "hombro_d", "codo_i", "codo_d", "axila_i", "axila_d", "victoria_i", "victoria"),
 }
+
+
+def gestos_de(objeto):
+    """Los músculos y posturas que lleva esa malla, en el orden de sus `_gesto1`, `_gesto2`…"""
+    return MUSCULOS.get(objeto.name.split(".")[0], MUSCULOS["cuerpo"])
 
 
 REBAJA = dict(hombro=0.014, triceps=0.009)  # Metros que se les quita: en reposo eran una bola.
@@ -626,6 +687,16 @@ def tensar(cuerpo, pelos, huesos):
     suyos = [suyos.find(p)[1] for p in P]
     for k in ("codo_i", "codo_d", "axila_i", "axila_d"):
         mueve[k] = pliegues[k][suyos].astype(float)
+    # El hoyo entre el hombro y el pecho se rellena con el brazo bajado; al levantarlo, esas formas lo dejan como estaba.
+    liso, relleno = difundir(P, 60), np.zeros_like(P)
+    for s, _, signo in LADOS_JUEGO:
+        cerca_ = np.exp(-(np.linalg.norm(P - HOYO * (signo, 1, 1), axis=1) / HOYO_ANCHO) ** 2)
+        sube = difundir((np.maximum(((liso - P) * N).sum(1), 0) * cerca_ * HOYO_LLENA)[:, None] * N, 3)
+        print("ARRUGAS hoyo del hombro", s, f"{np.linalg.norm(sube, axis=1).max() * 1000:.1f} mm")
+        relleno += sube
+        mueve["axila_" + s] = mueve["axila_" + s] - sube
+        gloria = "victoria_i" if s == "i" else "victoria"
+        mueve[gloria] = mueve[gloria] - sube
     # Hacia dónde mira ahí la piel: calculado en reposo, con lo que se tuerce el brazo, la luz sale mal.
     luz = q["L"][[c[1] for c in cerca]].astype(float)
     luz = np.where(np.linalg.norm(luz, axis=1, keepdims=True) > 0.5, luz - N, 0)
@@ -643,6 +714,10 @@ def tensar(cuerpo, pelos, huesos):
             o.data.attributes.new(f"_gesto{k + 1}", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", d.astype(np.float32).ravel())
             if o is cuerpo:
                 print("MUSCULO", musculo, f"{np.linalg.norm(d, axis=1).max() * 1000:.1f} mm")
+        for i, d in enumerate(relleno[debajo]):
+            if d.any():
+                o.data.vertices[i].co += Vector((d[0], -d[2], d[1]))
+        o.data.update()
 
 
 def lisa_de(ruta, dato=False):
@@ -652,12 +727,40 @@ def lisa_de(ruta, dato=False):
     return im
 
 
+# Donde se juntan hombro, pecho y brazo: el hoyo en la malla (la izquierda) y la sombra que traía pintada la piel, en los dos lados del dibujo.
+HOYO, HOYO_ANCHO, HOYO_LLENA = np.array((0.236, 1.336, 0.055)), 0.042, 3.5
+SOMBRA_HOMBRO = ((0.8652, 0.6699), (0.4031, 0.6692))
+
+
+def aclarar_hombros(px):
+    """Quita la sombra pintada sin tocar poros ni vello: con el hundimiento de la carne, parecía un agujero."""
+    alto, ancho = px.shape[:2]
+
+    def borroso(a, radio):
+        for _ in range(3):
+            for eje in (0, 1):
+                b = np.cumsum(np.pad(a, [(radio + 1, radio) if k == eje else (0, 0) for k in range(a.ndim)], mode="edge"), eje)
+                n = a.shape[eje]
+                a = (np.take(b, np.arange(n) + 2 * radio + 1, eje) - np.take(b, np.arange(n), eje)) / (2 * radio + 1)
+        return a
+
+    for u, v in SOMBRA_HOMBRO:
+        x, y, r = int(u * ancho), int((1 - v) * alto), int(ancho * 0.075)
+        zona = px[y - r:y + r, x - r:x + r, :3]
+        gy, gx = np.mgrid[-r:r, -r:r] / ancho
+        peso = np.exp(-(((gx / 0.024) ** 2 + (gy / 0.026) ** 2) ** 1.5))[..., None]
+        gana = borroso(zona * (1 - peso), int(ancho * 0.014)) / np.maximum(borroso(1 - peso, int(ancho * 0.014)), 1e-3) / np.maximum(borroso(zona.astype(float), int(ancho * 0.0035)), 0.02)
+        print("SOMBRA hombro, se aclara", gana[r, r].round(2))
+        zona *= (1 + peso * (np.clip(gana, 0.95, 1.8) - 1)).astype(np.float32)
+
+
 def piel_del_cuerpo(tono=(1, 1, 1)):
     """`tono`: lo que hay que aclararla para que case con la del cuello de la cara."""
     im = lisa_de(os.path.join(FIGURA, "piel.jpg"))
     px = np.empty(len(im.pixels), np.float32)
     im.pixels.foreach_get(px)
     px = px.reshape(-1, 4)
+    aclarar_hombros(px.reshape(im.size[1], im.size[0], 4))
     px[:, :3] = np.clip(px[:, :3] * np.array(tono, np.float32) ** (1 / 2.2), 0, 1)
     nueva = bpy.data.images.new("piel", *im.size)
     nueva.pixels.foreach_set(px.ravel())
@@ -786,7 +889,7 @@ def unir_cuello(cuerpo, cabeza, menton, pelos):
             pie, normal, _, _ = piel.find_nearest(w.co)
             w.co = w.co.lerp(pie + normal * 0.0007, k)
     alisar_nuca(bm, pelos)
-    cortar(bm, lambda p: raya_del_cuello(p) + FUNDE)
+    camiseta.recortar(bm, lambda p: raya_del_cuello(p) + FUNDE)
     bm.to_mesh(cabeza.data)
     bm.free()
     bm = bmesh.new()
@@ -797,10 +900,10 @@ def unir_cuello(cuerpo, cabeza, menton, pelos):
         p = w.co
         hunde = 0.006 * v.suave(0.001, 0.012, raya_del_cuello(p)) if p.z > 1.40 and abs(p.x) < 0.14 else 0
         if abs(p.x) < 0.33:  # Dentro del vaquero.
-            hunde = max(hunde, 0.014 * v.suave(sastre.TALLE + 0.004 + 0.02 * v.suave(-0.05, 0.08, p.y), sastre.TALLE - 0.025, p.z))
+            hunde = max(hunde, 0.014 * v.suave(TALLO + 0.004 + 0.02 * v.suave(-0.05, 0.08, p.y), TALLO - 0.025, p.z))
         w.co -= w.normal * hunde
     # Lo que tapa el vaquero se quita: en las patadas, la cadera se saldría por la tela.
-    sobra = lambda f, p: f.loops[0][capa].uv.x < 0 or raya_del_cuello(p) > 0.016 and abs(p.x) < 0.14 or p.z < sastre.TALLE - (0.03 if abs(p.x) < 0.09 else 0.004) and abs(p.x) < 0.24
+    sobra = lambda f, p: f.loops[0][capa].uv.x < 0 or raya_del_cuello(p) > 0.016 and abs(p.x) < 0.14 or p.z < TALLO - (0.03 if abs(p.x) < 0.09 else 0.004) and abs(p.x) < 0.24
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if sobra(f, f.calc_center_median())], context="FACES")
     bm.to_mesh(cuerpo.data)
     bm.free()
@@ -1031,55 +1134,6 @@ def vello(cuerpo, cuantos=(6500, 5200)):
 # --- Ropa -------------------------------------------------------------------
 
 
-def cortar(bm, campo):
-    """Deja solo donde `campo(p)` es positivo, con el borde justo en la línea en que vale cero."""
-    valor = {w: campo(w.co) for w in bm.verts}
-    nuevos = []
-    for arista in list(bm.edges):
-        p, q = arista.verts
-        if (valor[p] > 0) != (valor[q] > 0) and valor[p] != valor[q]:
-            _, w = bmesh.utils.edge_split(arista, p, min(max(valor[p] / (valor[p] - valor[q]), 0.02), 0.98))
-            valor[w] = 0.0
-            nuevos.append(w)
-    bmesh.ops.connect_verts(bm, verts=nuevos)
-    fuera = [f for f in bm.faces if sum(campo(w.co) for w in f.verts if valor.get(w) != 0.0) < 0]
-    bmesh.ops.delete(bm, geom=fuera, context="FACES")
-
-
-def prenda(cuerpo, nombre, campo, material, vueltas, holgura, cortes=1):
-    """Copia el trozo de cuerpo donde `campo(p)` es positivo, lo alisa y lo separa de la piel."""
-    objeto = cuerpo.copy()
-    objeto.data = cuerpo.data.copy()
-    objeto.name = objeto.data.name = nombre
-    bpy.context.scene.collection.objects.link(objeto)
-    piel = v.arbol(cuerpo)
-    bm = bmesh.new()
-    bm.from_mesh(objeto.data)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if campo(f.calc_center_median()) < -0.04], context="FACES")
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cortes, use_grid_fill=True, smooth=0.3)
-    for _ in range(vueltas):
-        bmesh.ops.smooth_vert(bm, verts=[w for w in bm.verts if not w.is_boundary], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    cortar(bm, campo)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.0011)
-    bm.normal_update()
-    for w in bm.verts:
-        w.co += w.normal * holgura(w.co)
-    for _ in range(2):
-        for w in bm.verts:
-            pie, normal, _, _ = piel.find_nearest(w.co)
-            falta = 0.004 - (w.co - pie).dot(normal)
-            if falta > 0:
-                w.co += normal * falta
-    for f in bm.faces:
-        f.smooth = True
-        f.material_index = 0
-    objeto.data.materials.clear()
-    objeto.data.materials.append(material)
-    bm.to_mesh(objeto.data)
-    bm.free()
-    return objeto
-
-
 def cinta(cuerpo, nombre, material, ancho=0.042):
     """Una tira de cuero recta alrededor del tronco: del hombro derecho al costado izquierdo, por delante y por detrás."""
     piel = v.arbol(cuerpo)
@@ -1124,7 +1178,6 @@ def engrosar(objeto, grueso):
         bpy.ops.object.modifier_apply(modifier="grueso")
 
 
-BAJO_CAMISETA = 1.06
 CAIDAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "caidas")
 
 
@@ -1154,22 +1207,38 @@ def vaqueros(cuerpo, zapatos, huesos, repetir):
     piernas = trozo(cuerpo, lambda p: p.z < 1.2 and abs(p.x) < 0.3)
     P, tela, caras, uv, datos = sastre.patron_vaqueros(piernas, huesos)
     paño = sastre.malla_de("vaqueros", P, caras)
+    if "vaqueros" in repetir:  # Para calcar_vaqueros.py.
+        np.savez_compressed(os.path.join(CAIDAS, "vaqueros-patron.npz"), P=P.astype(np.float32), caras=np.array(caras, np.int32), panel=datos["panel"].astype(np.int16), n=datos["n"], arriba=datos["arriba"], abajo=datos["abajo"], medidas=(sastre.TIRO, sastre.TALLE, sastre.BAJO),
+                            eje=np.array([[huesos[k + "_i"]["va"][i] for i in (0, 1, 2)] for k in ("muslo", "pierna", "pie")]))
     X = sastre.POSTURAS
     # De pie, se sienta y vuelve a levantarse (de ahí las marcas de rodillas e ingles); luego, cada postura.
-    rodaje = [((0, 0, 0), 12, None), ((60, 75, 6), 3, None), ((0, 30, 0), 0, None), ((0, 0, 0), 22, "pie"), (X["media"], 14, "media"), (X["sentado"], 14, "sentado"), ((60, 60, 7), 0, None),
+    rodaje = [((0, 0, 0), 12, None), ((60, 75, 6), 3, None), ((0, 30, 0), 0, None), ((0, 0, 0), 34, "pie"), (X["media"], 14, "media"), (X["sentado"], 14, "sentado"), ((60, 60, 7), 0, None),
               (X["patada"], 14, "patada"), ((40, 30, 5), 0, None), ((0, 10, 3), 4, None), (X["talon"], 14, "talon"), ((0, 10, 3), 2, None), (X["atras"], 14, "atras")]
     fijo = sastre.suave(sastre.TALLE - sastre.PRETINA - 0.004, sastre.TALLE - sastre.PRETINA + 0.006, P[:, 2])
+    sujeto = fijo.copy()
+    sujeto[datos["bajo"]] = 1  # El bajo, a la bota.
     mats = lambda *a: sastre.matrices(huesos, *a)
-    bpy.ops.mesh.primitive_plane_add(size=3)
+    bpy.ops.mesh.primitive_plane_add(size=3, location=(0, 0, -SUBE))
     suelo = bpy.context.object
-    caidas = guardadas("vaqueros", repetir, lambda: sastre.ensayar(paño, tela, fijo, (piernas, zapatos, suelo), rodaje, mats))
+    caidas = guardadas("vaqueros", repetir, lambda: sastre.ensayar(paño, datos["rizo"], sujeto, (piernas, zapatos, suelo), rodaje, mats, sigue=sastre.heredar_pesos(paño, P, cuerpo, 24, lados=sastre.TIRO - 0.03), tension_stiffness=40, compression_stiffness=40, shear_stiffness=18, bending_stiffness=1.8))
     for o in (piernas, suelo):
         bpy.data.objects.remove(o, do_unlink=True)
-    sastre.poner_uv(paño, uv)
-    caidas = sastre.afinar(paño, {k: sastre.limar(paño.data, sastre.alisar(paño.data, p, 2), 12) for k, p in caidas.items()})
+    caidas = {k: sastre.limar(paño.data, sastre.alisar(paño.data, p, 2), 12) for k, p in caidas.items()}
     reposo = caidas["pie"]
     pesos = sastre.heredar_pesos(paño, reposo, cuerpo, 24, lados=sastre.TIRO - 0.03)
-    a_la_pelvis(pesos, rampa(sastre.TALLE - 0.12, sastre.TALLE - 0.045, reposo[:, 2]))
+    # Cada pernera, a su pierna: al caer, la tela cruza por el centro y el sitio engaña.
+    de = {k: np.zeros(len(P)) for k in (1, -1)}
+    for cara, puntos in zip(caras, datos["panel"]):
+        for k, (l, _, j, _) in zip(cara, puntos):
+            if j > datos["arriba"] + 1:
+                de[int(l)][k] = 1
+    for k in [k for k in pesos if k.endswith("_i")]:
+        otro = k[:-2] + "_d"
+        if otro in pesos:
+            a, b = pesos[k], pesos[otro]
+            pesos[k], pesos[otro] = np.where(de[1] > 0, a + b, np.where(de[-1] > 0, 0, a)), np.where(de[-1] > 0, a + b, np.where(de[1] > 0, 0, b))
+    a_la_pelvis(pesos, rampa(sastre.TALLE - 0.17, sastre.TALLE - 0.045, reposo[:, 2]))
+    pesos = mediar_ingle(paño, pesos, reposo)
     paño.vertex_groups.clear()
     for k, w in pesos.items():
         cuales = np.nonzero(w > 0.002)[0]
@@ -1178,157 +1247,18 @@ def vaqueros(cuerpo, zapatos, huesos, repetir):
             for i in cuales:
                 grupo.add([int(i)], float(w[i]), "REPLACE")
     # Junto a la pretina, sin pliegues bruscos.
-    sastre.apuntar(paño, reposo, caidas, pesos, mats, X, sastre.suave(sastre.TALLE - 0.12, sastre.TALLE - 0.05, reposo[:, 2]), sastre.suave(sastre.TALLE - 0.085, sastre.TALLE - 0.04, reposo[:, 2]))
-    color, relieve = sastre.dibujo_vaquero(datos, VAQUERO)
-    paño.data.materials.append(sastre.tejido("vaquero", sastre.imagen("vaquero", color), sastre.imagen("vaquero-relieve", relieve, False), 0.86))
-    sastre.sombrear(paño, reposo)
-    sastre.dobladillo(paño, 0.0022, 0.012)
-    return paño
-
-
-def camiseta_caida(cuerpo, campo, borde, huesos, repetir):
-    color, relieve = sastre.dibujo_punto(VERDE)
-    mat = sastre.tejido("algodon", sastre.imagen("algodon", color), sastre.imagen("algodon-relieve", relieve, False), 0.9, 0.6)
-    # Suelta por el vientre y ajustada en el pecho y los hombros.
-    paño = prenda(cuerpo, "camiseta", campo, mat, 26, lambda p: 0.006 + 0.012 * v.suave(1.30, 1.16, p.z), cortes=2)
-    bm = bmesh.new()
-    bm.from_mesh(paño.data)
-    # Solo el trozo grande, sin caras rotas: si no, no la rehace.
-    bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    bmesh.ops.dissolve_degenerate(bm, dist=0.0008, edges=bm.edges[:])
-    for _ in range(4):  # Ni aristas con más de dos caras, ni puntos en que solo se tocan dos picos.
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if any(len(e.link_faces) > 2 for e in f.edges)], context="FACES")
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if any(sum(e.is_boundary for e in w.link_edges) > 2 for w in f.verts)], context="FACES")
-    trozos, vistos = [], set()
-    for f in bm.faces:
-        if f in vistos:
-            continue
-        isla, cola = [], [f]
-        vistos.add(f)
-        while cola:
-            g = cola.pop()
-            isla.append(g)
-            for e in g.edges:
-                for h in e.link_faces:
-                    if h not in vistos:
-                        vistos.add(h)
-                        cola.append(h)
-        trozos.append(isla)
-    trozos.sort(key=len)
-    print("CUADROS trozos", [len(i) for i in trozos], flush=True)
-    bmesh.ops.delete(bm, geom=[f for i in trozos[:-1] for f in i], context="FACES")
-    bmesh.ops.delete(bm, geom=[w for w in bm.verts if not w.link_faces], context="VERTS")
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    bm.to_mesh(paño.data)
-    bm.free()
-    antes = len(paño.data.polygons)
-    # La malla del cuerpo tiene remolinos en el pecho y la tela los copiaría: se rehace en cuadros iguales. Se guarda, porque
-    # el menor cambio en el cuello da otros cuadros y las caídas guardadas ya no valdrían.
-    ruta = os.path.join(CAIDAS, "camiseta-cuadros.npz")
-    if "camiseta" in repetir or not os.path.exists(ruta):
-        bpy.ops.object.select_all(action="DESELECT")
-        paño.select_set(True)
-        bpy.context.view_layer.objects.active = paño
-        bpy.ops.object.quadriflow_remesh(use_mesh_symmetry=False, use_preserve_boundary=True, use_preserve_sharp=False, mode="FACES", target_faces=5200, seed=1)
-        if len(paño.data.polygons) == antes:
-            raise RuntimeError("No se ha podido rehacer la malla de la camiseta")
-        limpio = sastre.limar(paño.data, np.array([w.co[:] for w in paño.data.vertices]))
-        caras = np.array([(*f.vertices, -1)[:4] for f in paño.data.polygons], np.int32)
-        np.savez_compressed(ruta, puntos=limpio.astype(np.float32), caras=caras)
-    guardado = np.load(ruta)
-    malla = bpy.data.meshes.new("camiseta")
-    malla.from_pydata(guardado["puntos"].tolist(), [], [[int(i) for i in f if i >= 0] for f in guardado["caras"]])
-    paño.data = malla
-    paño.data.shade_smooth()
-    paño.data.materials.clear()
-    paño.data.materials.append(mat)
-    print("CUADROS camiseta", len(paño.data.polygons), flush=True)
-    P = np.array([w.co[:] for w in paño.data.vertices])
-    paño.vertex_groups.clear()
-    sobra = 1 + 0.055 * sastre.suave(1.36, 1.2, P[:, 2])
-    tela = np.column_stack((P[:, 0] * sobra, P[:, 1] * sobra, 1.40 + (P[:, 2] - 1.40) * np.where(P[:, 2] < 1.40, 1.06, 1)))
-    X = sastre.POSTURAS_TORSO
-    rodaje = [((0, 0, 0), 10, None), ((18, 25, 0), 2, None), ((-18, 0, 20), 2, None), ((0, 0, 0), 20, "pie"), (X["giro_i"], 14, "giro_i"), ((0, 0, 0), 2, None), (X["giro_d"], 14, "giro_d"), ((0, 0, 0), 2, None),
-              (X["delante"], 14, "delante"), (X["detras"], 14, "detras"), ((0, 0, 0), 2, None), (X["brazos"], 16, "brazos")]
-    fijo = np.maximum(sastre.suave(1.41, 1.46, P[:, 2]), 0.7 * np.array([v.suave(0.02, 0.0, borde(Vector(p))) for p in P]))
-    mats = lambda *a: sastre.matrices_torso(huesos, *a)
-    tronco = trozo(cuerpo, lambda p: 0.9 < p.z < 1.56 and abs(p.x) < 0.42)
-    # Lo sujeto se mueve con el cuerpo: por eso lleva ya sus pesos.
-    caidas = guardadas("camiseta", repetir, lambda: sastre.ensayar(paño, tela, fijo, (tronco,), rodaje, mats, sigue=sastre.heredar_pesos(paño, P, cuerpo, 6), bending_stiffness=0.6, mass=0.2))
-    paño.vertex_groups.clear()
-    bpy.data.objects.remove(tronco, do_unlink=True)
-    cose = sastre.afinar(paño, {"corte": P, **{k: sastre.limar(paño.data, sastre.sin_pellizcos(paño.data, sastre.alisar(paño.data, p, 2), 1.28)) for k, p in caidas.items()}})
-    P, caidas = cose.pop("corte"), cose
-    reposo = caidas["pie"]
-    pesos = sastre.heredar_pesos(paño, reposo, cuerpo, 10)
-    # Ribete en el cuello y las sisas.
+    # De pie no se queda como ha caído, sino con la forma y la tela calcadas de las láminas (calcar_vaqueros.py). En cada postura, el bulto es
+    # el de la caída, contado desde esa forma: sumado a ella, el muslo se inflaba.
+    calco = np.load(os.path.join(FIGURA, "vaqueros.npz"))
+    reposo = calco["forma"].astype(float)
+    sastre.apuntar(paño, reposo, caidas, pesos, mats, X, np.maximum(0.8, sastre.suave(sastre.TALLE - 0.12, sastre.TALLE - 0.05, reposo[:, 2])), sastre.suave(sastre.TALLE - 0.085, sastre.TALLE - 0.04, reposo[:, 2]))
     paño.data.vertices.foreach_set("co", reposo.astype(np.float32).ravel())
     paño.data.update()
-    normal = np.array([n.vector[:] for n in paño.data.vertex_normals])
-    realce = 0.0011 * np.array([v.suave(0.013, 0.010, borde(Vector(p))) for p in P])[:, None]
-    reposo = reposo + normal * realce
-    caidas = {k: p + normal * realce for k, p in caidas.items()}
-    sastre.apuntar(paño, reposo, caidas, pesos, mats, X, 0.8 * sastre.suave(BAJO_CAMISETA + 0.04, BAJO_CAMISETA, reposo[:, 2]))
-    sastre.uv_torso(paño)
-    sastre.sombrear(paño, reposo)
-    entera = paño.data.copy()
-    sastre.dobladillo(paño, 0.0018, 0.008)
-    lisa = bpy.data.objects.new("lisa", entera)
-    return lisa, reposo
-
-
-def vestir(cuerpo, zapatos, huesos, repetir=(), cabeza=None):
-    """Camiseta corta sin mangas, vaqueros anchos y la correa de la espada, ya con las medidas del muñeco."""
-    a_blender = lambda p: Vector((p[0], -p[2], p[1]))
-    hombro = a_blender(huesos["brazo_i"]["va"])
-    brazo = (a_blender(huesos["antebrazo_i"]["va"]) - hombro).normalized()
-
-    def ribete(p):
-        """Lo que falta para la sisa o el escote."""
-        q = Vector((abs(p.x), p.y, p.z)) - hombro
-        a_lo_largo = q.dot(brazo)
-        manga = max(0.08 - a_lo_largo, (q - brazo * a_lo_largo).length - 0.10)
-        sisa = float(np.interp(p.z, (1.24, 1.265, 1.29, 1.33, 1.38, 1.5), (0.32, 0.245, 0.2, 0.172, 0.157, 0.15))) - abs(p.x)
-        # Escote redondo, más bajo por delante que por la nuca.
-        escote = math.hypot(p.x, min(p.z - 1.515 - 0.2 * p.y, 0)) - 0.083
-        # El tope, para no coger la barbilla; por los hombros pasa entera de delante a detrás.
-        return min(1.5 + 0.6 * min(p.y, 0) + 0.09 * v.suave(0.066, 0.088, abs(p.x)) - p.z, manga, sisa, escote)
-
-    def camiseta(p):
-        return min(p.z - BAJO_CAMISETA, ribete(p))
-
-    def correa(p):
-        """La que sujeta la espada: del hombro derecho al costado izquierdo, por delante y por detrás."""
-        return min(camiseta(p) + 0.01, 0.021 - abs(0.794 * p.x + 0.607 * p.z - 0.819))
-
-    cuero = v.material("cuero", rugosidad=0.6, color=(0.045, 0.024, 0.014))
-    lisa, reposo = camiseta_caida(cuerpo, camiseta, ribete, huesos, repetir)
-    tira = cinta(cuerpo, "correa", cuero)
-    P = sastre.seguir(tira, np.array([w.co[:] for w in tira.data.vertices]), lisa, reposo, 0.0055)
-    tira.data.vertices.foreach_set("co", P.astype(np.float32).ravel())
-    tira.data.update()
-    sastre.heredar_pesos(tira, P, cuerpo, 8)
-    engrosar(tira, 0.0035)
-    bpy.data.objects.remove(lisa, do_unlink=True)
-    vaqueros(cuerpo, zapatos, huesos, repetir)
-    # La piel que tapa la ropa se borra, menos la que queda junto al borde; el cuerpo y la cabeza se solapan ahí debajo.
-    cuello = lambda p: math.hypot(p.x, min(p.z - 1.515 - 0.2 * p.y, 0)) - 0.083
-    tapada = lambda p: p.z < 0.95 and abs(p.x) < 0.33 or camiseta(p) > 0.03
-    for piel, sobra in ((cuerpo, lambda p: tapada(p) or cuello(p) < 0.012 and p.z > 1.445), (cabeza, lambda p: cuello(p) > 0.026)):
-        bm = bmesh.new()
-        bm.from_mesh(piel.data)
-        # Y la que queda bajo el borde se hunde un poco, para que no asome al doblarse.
-        bm.normal_update()
-        for w in bm.verts:
-            p = w.co
-            cintura = v.suave(sastre.TALLE + 0.004 + 0.02 * v.suave(-0.05, 0.08, p.y), sastre.TALLE - 0.025, p.z) if abs(p.x) < 0.33 else 0
-            hunde = 0.014 * max(v.suave(0.0, 0.022, camiseta(p)), cintura)
-            if piel is cuerpo and p.z > 1.36 and abs(p.x) < 0.13:  # Donde se monta el cuello de la cabeza, el cuerpo va por debajo.
-                hunde = max(hunde, 0.006 * v.suave(0.027, 0.014, cuello(p)))
-            w.co -= w.normal * hunde
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if sobra(f.calc_center_median())], context="FACES")
-        bm.to_mesh(piel.data)
-        bm.free()
+    paño.data.uv_layers.new(name="UVMap").data.foreach_set("uv", calco["uv"].ravel())
+    paño.data.materials.append(sastre.tejido("vaquero", lisa_de(os.path.join(FIGURA, "vaqueros.jpg")), lisa_de(os.path.join(FIGURA, "vaqueros-relieve.jpg"), True), 0.88))
+    sastre.sombrear(paño, reposo, 0.25)
+    sastre.dobladillo(paño, 0.0022, 0.012)
+    return paño
 
 
 # ---------------------------------------------------------------------------
@@ -1375,8 +1305,13 @@ def main():
         del o["tira"]
     ablandar_nudillos(cuerpo)
     agrandar_manos([cuerpo, *pelos], huesos)
+    engordar_munecas([cuerpo, *pelos], huesos)
     respirar([cuerpo, *pelos])
     tensar(cuerpo, pelos, huesos)
+    puesta = camiseta.hacer(cuerpo, pelos, huesos, trozo, args.telas.split(","), gestos_de)
+    pantalon = next(o for o in bpy.data.objects if o.name == "vaqueros")
+    sastre.ceñir(pantalon, puesta)
+    cuero.hacer(pantalon, zapatos)  # Los zapatos solo sirven para que caiga el pantalón: aquí se cambian por las botas.
     bpy.data.objects.remove(viejo, do_unlink=True)
     for o in list(bpy.data.objects):
         if o.type not in ("MESH",):

@@ -8,9 +8,9 @@ import { andar, correr, vuelo, type Andar } from './andares';
 
 const { lerp, smoothstep, damp, clamp } = THREE.MathUtils;
 
-/** Medidas en metros. En total, 1,80 m. */
-const MUSLO = 0.44;
-const PANTORRILLA = 0.42;
+/** Medidas en metros. En total, 1,88 m. */
+const MUSLO = 0.48;
+const PANTORRILLA = 0.46;
 const TOBILLO = 0.08;
 const CADERA = MUSLO + PANTORRILLA + TOBILLO;
 const BRAZO = 0.29;
@@ -774,13 +774,15 @@ export class Muneco {
     else if (entero > 0.001) this.llevarMano(izquierdo, zx, zy, zz, entero, CODO_IZQUIERDO);
     if (this.pulgar > 0.001) this.llevarMano(izquierdo, ...VICTORIA.otra, this.pulgar, VICTORIA.codoOtra);
     this.sinDescoyuntar(izquierdo);
+    // Con los brazos colgando se ve medio dorso de las manos, no el canto.
+    const cuelga = 0.6 * (prota ? 1 : 0) * (1 - Math.min(1, chulo)) * (1 - listo) * (1 - corta) * (1 - c * marcha) * (1 - sigilo) * (1 - this.aire) * (1 - ovillo);
     // El escudo mira siempre al frente; caído, acompaña al brazo.
     if (this.escudo?.visible) this.orientarMano(izquierdo, 0.05, 0, 0, false);
     else {
       // Con la magia enseña la palma: la muñeca se echa atrás.
       const caida = listo * (1 - corta) * (1 - c) * firme;
       const palma = magia * (1 - this.agarra);
-      izquierdo.punta.rotation.set(lerp(lerp(-0.12 + 0.2 * chulo, 0.42, caida), -1.05, palma), lerp(-0.85 * caida - 0.9 * chulo, -1.45, palma), lerp(0.1 * (1 - magia), -1, magia * this.agarra));
+      izquierdo.punta.rotation.set(lerp(lerp(-0.12 + 0.2 * chulo, 0.42, caida), -1.05, palma), lerp(-0.85 * caida - 0.9 * chulo - cuelga, -1.45, palma), lerp(0.1 * (1 - magia), -1, magia * this.agarra));
       if (this.pulgar > 0.001) this.enseñarPulgar(izquierdo, this.pulgar);
     }
     // Agarrada a la hoja, por debajo de la derecha.
@@ -829,7 +831,7 @@ export class Muneco {
       derecho.punta.quaternion.slerp(this.giroClavicula, smoothstep(sacada, a[0], b[0])).slerp(this.giroHombro, 1 - sacando);
     }
     const floja = 1 - smoothstep(sacada, 0.28, 0.4);
-    if (floja > 0) derecho.punta.quaternion.slerp(this.giroMano.setFromEuler(this.vueltaPierna.set(-0.12 + 0.2 * chulo, 0.9 * chulo, -0.1, 'XYZ')), floja);
+    if (floja > 0) derecho.punta.quaternion.slerp(this.giroMano.setFromEuler(this.vueltaPierna.set(-0.12 + 0.2 * chulo, 0.9 * chulo + cuelga, -0.1, 'XYZ')), floja);
     this.empunar(diestra, 1 - floja);
     const hincada = pivote ? smoothstep(tajo.tiempo, pivote.clava - 0.07, pivote.clava - 0.01) * (1 - smoothstep(tajo.tiempo, pivote.suelta, pivote.suelta + 0.1)) : 0;
     if (hincada > 0) {

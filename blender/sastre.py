@@ -8,7 +8,8 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-TIRO, TALLE, BAJO = 0.785, 1.005, 0.040  # Alturas de la entrepierna, la cintura y el bajo.
+SUBE = 0.08  # Ver luchador.py.
+TIRO, TALLE, BAJO = 0.764, 1.053, 0.045 - SUBE  # Alturas de la entrepierna, la cintura y el bajo.
 PRETINA = 0.038
 
 
@@ -30,15 +31,27 @@ def malla_de(nombre, puntos, caras):
 # --- El patrón de los vaqueros ---------------------------------------------------
 
 
-def patron_vaqueros(maniqui, huesos, celda=0.010):
+def rizo(lado, a, z):
+    """La tela de sobra: lo que entra y sale el paño, en pliegues que rodean la pierna, para que tenga más largo del que ocupa. De ahí parte la caída, que
+    los acomoda. Apretados sobre la bota y sueltos hacia la rodilla, como en la lámina; `a`, el ángulo desde la costura de fuera, por delante."""
+    cuesta = float(np.interp(z, (BAJO + 0.075, BAJO + 0.105, 0.17, 0.30, 0.45, 0.72), (0.0, 1.3, 1.15, 0.62, 0.45, 0.0)))  # Lo empinado de cada pliegue.
+    ancho = float(np.interp(z, (BAJO, 0.12, 0.35, 0.7), (0.086, 0.105, 0.150, 0.19)))
+    tramo = np.linspace(BAJO, z, 12)
+    vueltas = np.trapezoid(1 / np.interp(tramo, (BAJO, 0.12, 0.35, 0.7), (0.086, 0.105, 0.150, 0.19)), tramo)
+    fase = 2 * math.pi * vueltas + 1.5 * math.sin(a + 0.7 * lado) + 0.9 * math.sin(2 * a + 1.1 - 0.8 * lado) + (0.8 if lado > 0 else 2.6)
+    return cuesta * ancho / (2 * math.pi) * (math.sin(fase) + 0.45)
+
+
+def patron_vaqueros(maniqui, huesos, celda=0.0112):
     """Cuatro paños (delante y detrás de cada pierna), cada uno una rejilla, cosidos entre sí. Devuelve los puntos, los mismos con la
     tela a su largo de verdad, las caras y, de cada esquina, su sitio en el paño: metros desde la costura de fuera y altura."""
     arbol = BVHTree.FromPolygons([w.co.copy() for w in maniqui.data.vertices], [p.vertices[:] for p in maniqui.data.polygons])
     hueso = [np.array(huesos[k + "_i"]["va"]) for k in ("muslo", "pierna", "pie")]
     alto = np.array([h[1] for h in hueso][::-1])
     eje = lambda z: (np.interp(z, alto, [h[0] for h in hueso][::-1]), np.interp(z, alto, [-h[2] for h in hueso][::-1]))
-    n = round(0.34 / celda)
+    n = round(0.37 / celda)
     arriba, abajo = round((TALLE - TIRO) / celda), round((TIRO - BAJO) * 1.05 / celda)
+    rizados, panel = [], []
     puntos, telas, indice, caras, sitios = [], [], {}, [], []
     lista = {}
 
@@ -63,11 +76,12 @@ def patron_vaqueros(maniqui, huesos, celda=0.010):
         ex, ey = eje(min(z, TIRO))
         abre = float(suave(0, 1, t ** 0.7))
         cx, cy = ex * (1 - abre), ey * (1 - abre) + 0.0 * abre
-        rx = 0.170 * abre + (1 - abre) * (ex - 0.002 if z > TIRO - 0.001 else np.interp(z, (0.05, 0.45, TIRO), (0.086, 0.093, ex - 0.004)))
-        ry = 0.128 * abre + (1 - abre) * np.interp(z, (0.05, 0.45, TIRO), (0.090, 0.098, 0.118))
+        rx = 0.170 * abre + (1 - abre) * (ex - 0.002 if z > TIRO - 0.001 else np.interp(z, (BAJO, 0.04, 0.41, TIRO), (0.070, 0.092, 0.093, ex - 0.004)))
+        ry = 0.128 * abre + (1 - abre) * np.interp(z, (BAJO, 0.04, 0.41, TIRO), (0.088, 0.112, 0.112, 0.124))
+        fuera = 0.170 * abre + (1 - abre) * np.interp(z, (BAJO, 0.04, 0.41, TIRO), (0.076, 0.122, 0.126, 0.126))  # Por fuera, mucho más ancho que la pierna.
         fin = math.acos(max(-1.0, -cx / rx)) if j <= arriba else math.pi
         a = q * fin
-        d = Vector((rx * math.cos(a), -ry * math.sin(a) * cara, 0))
+        d = Vector(((fuera if math.cos(a) > 0 else rx) * math.cos(a), -ry * math.sin(a) * cara, 0))
         r = d.length
         toca = arbol.ray_cast(Vector((cx, cy, z)), d.normalized(), 0.4)
         piel = toca[3] if toca[0] else 0
@@ -79,9 +93,15 @@ def patron_vaqueros(maniqui, huesos, celda=0.010):
         else:
             p.x = max(p.x, 0.002)
         p.x *= lado
+        # El bajo se apoya en la bota: más alto por delante que por el talón.
+        baja = float(suave(0.16, BAJO, z))
+        p.z += baja * (0.028 + 0.030 * math.sin(a) * cara)
+        riza = p + d.normalized() * rizo(lado, a * cara, p.z)
+        riza.x = max(riza.x * lado, 0.002) * lado if i != n or j > arriba else 0
+        rizados.append(riza)
         largo = p.copy()
-        if z < 0.42:  # Tela de sobra, que se amontona sobre el zapato.
-            largo.z = 0.42 - (0.42 - z) * 1.27
+        if z < 0.36:  # Tela de sobra, que se amontona sobre la bota.
+            largo.z = 0.36 - (0.36 - z) * 1.32
         lista[clave] = len(puntos)
         puntos.append(p)
         telas.append(largo)
@@ -96,6 +116,7 @@ def patron_vaqueros(maniqui, huesos, celda=0.010):
                         c = c[::-1]
                     caras.append([punto(lado, cara, *e) for e in c])
                     sitios.append([(cara, e[0], e[1]) for e in c])
+                    panel.append([(lado, cara, *e) for e in c])
     # Metros sobre el paño: por la fila, lo que mide la tela; de alto, por la costura de fuera.
     P = np.array([tuple(p) for p in telas])
     metros = {}
@@ -107,7 +128,7 @@ def patron_vaqueros(maniqui, huesos, celda=0.010):
         h = np.where(np.arange(len(fila))[:, None] <= arriba, (TALLE - TIRO) * (z[:1] - z) / (z[:1] - TIRO), TALLE - z)
         metros[cara] = (s, h)
     uv = [[(metros[c][0][j, i], metros[c][1][j, i], c) for c, j, i in cara] for cara in sitios]
-    datos = dict(n=n, arriba=arriba, abajo=abajo, metros=metros, punto=dict(lista))
+    datos = dict(panel=np.array(panel), rizo=np.array([tuple(p) for p in rizados]), bajo=[k for (_, _, j, _), k in lista.items() if j >= arriba + abajo - 3], n=n, arriba=arriba, abajo=abajo, metros=metros, punto=dict(lista))
     return np.array([tuple(p) for p in puntos]), P, caras, uv, datos
 
 
@@ -132,6 +153,8 @@ def matrices(huesos, sube, dobla, abre):
         M = gira("y", -signo * abre) @ gira("x", -sube)
         salto = ingle - M @ ingle
         sale["muslo_" + s] = sale["musloS_" + s] = (M, salto)
+        medio = gira("y", -signo * abre / 2) @ gira("x", -sube / 2)
+        sale["musloM_" + s] = (medio, ingle - medio @ ingle)
         N = M @ gira("x", dobla)
         sale["pierna_" + s] = sale["pie_" + s] = sale["punta_" + s] = (N, M @ rodilla + salto - N @ rodilla)
     return sale
@@ -201,6 +224,9 @@ def animar(objeto, posturas, cuadros):
             p.interpolation = "LINEAR"
 
 
+CRECE = 14
+
+
 def caer(paño, fijo, cuadros, tela=None, avisa=None, **ajustes):
     """Simula y devuelve dónde queda cada punto en cada uno de esos `cuadros`. `fijo`: de 0 a 1, cuánto se sujeta al cuerpo."""
     g = paño.vertex_groups.new(name="sujeta")
@@ -212,7 +238,10 @@ def caer(paño, fijo, cuadros, tela=None, avisa=None, **ajustes):
             paño.shape_key_add(name="base")
         clave = paño.shape_key_add(name="tela")
         clave.data.foreach_set("co", np.asarray(tela, np.float32).ravel())
-        clave.value = 0
+        # Blender no hace caso de `rest_shape_key`: la tela crece hasta su largo de verdad en los primeros cuadros, mientras cae.
+        for f, valor in ((1, 0.0), (CRECE, 1.0)):
+            clave.value = valor
+            clave.keyframe_insert("value", frame=f)
     mod = paño.modifiers.new("tela", "CLOTH")
     s = mod.settings
     s.quality, s.mass, s.air_damping = 8, 0.45, 1.0
@@ -221,7 +250,7 @@ def caer(paño, fijo, cuadros, tela=None, avisa=None, **ajustes):
     s.tension_damping = s.compression_damping = 8
     s.vertex_group_mass, s.pin_stiffness = "sujeta", 30
     if tela is not None:
-        s.rest_shape_key = clave
+        s.use_dynamic_mesh = True
     for k, valor in ajustes.items():
         setattr(s, k, valor)
     c = mod.collision_settings
@@ -370,8 +399,8 @@ def alisar(malla, p, veces, fuerza=0.5):
 
 # --- El dibujo de la tela vaquera ---------------------------------------------------
 
-ESCALA_DIBUJO, ANCHO_DIBUJO, ALTO_DIBUJO = 2700, 2048, 3072  # Puntos por metro. Las dos piernas comparten dibujo.
-DETRAS = 0.385  # Dónde empieza el paño de detrás.
+ESCALA_DIBUJO, ANCHO_DIBUJO, ALTO_DIBUJO = 2400, 2048, 3072  # Puntos por metro. Las dos piernas comparten dibujo.
+DETRAS = 0.432  # Dónde empieza el paño de detrás.
 
 
 def ruido(alto, ancho, celdas_y, celdas_x, azar):
@@ -411,7 +440,7 @@ def dibujo_vaquero(datos, fondo):
     def pespunte(d, a_lo_largo, donde):
         """Hilo a esa distancia de la línea, a puntadas de 3,4 mm."""
         puntada = np.clip(1.25 - np.abs(((a_lo_largo / 0.0034) % 1) - 0.5) * 2.9, 0, 1)
-        k = np.clip(1.35 - np.abs(d) / 0.00055, 0, 1) * puntada * donde
+        k = np.clip(1.4 - np.abs(d) / 0.0008, 0, 1) * puntada * donde
         hilo[:] = np.maximum(hilo, k)
         alto[:] += np.clip(1 - np.abs(d) / 0.0016, 0, 1) * -0.00030 * donde
         alto[:] += k * 0.00035
@@ -468,23 +497,27 @@ def dibujo_vaquero(datos, fondo):
 
     # Desgaste: muslo y rodilla por delante, el asiento por detrás; más donde la tela roza.
     nube = ruido(A, W, 190, 150, azar) * 0.6 + ruido(A, W, 60, 50, azar) * 0.4
-    muslo = np.exp(-((medio - 0.47) / 0.24) ** 2) * (np.exp(-((y - 0.36) / 0.20) ** 2) * 0.75 + np.exp(-((y - 0.60) / 0.10) ** 2) * 0.55)
+    muslo = np.exp(-((medio - 0.47) / 0.24) ** 2) * (np.exp(-((y - 0.36) / 0.20) ** 2) * 0.75 + np.exp(-((y - 0.64) / 0.10) ** 2) * 0.55)
     asiento = np.exp(-((medio - 0.55) / 0.26) ** 2) * np.exp(-((y - 0.26) / 0.09) ** 2) * 0.55 + np.exp(-((medio - 0.5) / 0.3) ** 2) * np.exp(-((y - 0.8) / 0.2) ** 2) * 0.22
     gasto = np.where(detras, asiento, muslo) * (0.85 + 0.4 * nube)
     # Bigotes: rayas claras que salen de la ingle.
     for k, (sube, abre) in enumerate(((0.165, -0.02), (0.195, 0.10), (0.232, 0.22), (0.275, 0.30))):
         linea = y - sube - abre * otra - 0.25 * otra ** 2
-        gasto += ~detras * np.exp(-(linea / 0.0055) ** 2) * suave(0.24, 0.10, otra) * suave(0.0, 0.03, otra) * (0.20 - 0.02 * k)
+        gasto += ~detras * np.exp(-(linea / 0.0055) ** 2) * suave(0.24, 0.10, otra) * suave(0.0, 0.03, otra) * (0.13 - 0.015 * k)
     # Sarga: la trama clara asoma en diagonal; los hilos, desiguales a lo largo.
     sarga = np.sin((x + y) * 2 * math.pi * ESCALA_DIBUJO / 3.7 / math.sqrt(2) * math.sqrt(2))
     veta = ruido(A, W, 260, 2.2, azar) * 0.6 + ruido(A, W, 70, 1.3, azar) * 0.4
     grano = azar.normal(0, 1, (A, W)).astype(np.float32)
+    # Lavado a la piedra: hebras claras, cortas y torcidas, sobre todo a lo largo.
+    hebra = np.zeros((A, W), np.float32)
+    for cy, cx, k in ((9, 3.2, 1.0), (4, 7, 0.7), (16, 4.5, 0.8)):
+        hebra = np.maximum(hebra, k * suave(0.13, 0.0, np.abs(ruido(A, W, cy, cx, azar))) * suave(-0.25, 0.45, ruido(A, W, cy * 2.6, cx * 3.1, azar)))
     fondo = np.array(fondo, np.float32)
-    claro = np.array((0.42, 0.50, 0.60), np.float32)
-    k = np.clip(0.030 + 0.045 * sarga + 0.055 * veta + 0.020 * grano + 0.42 * gasto + 0.22 * np.clip(roce, 0, 1.4) * (0.75 + 0.5 * veta + 0.3 * nube), 0, 0.9)[..., None]
+    claro = np.array((0.270, 0.268, 0.290), np.float32)
+    k = np.clip(0.030 + 0.045 * sarga + 0.055 * veta + 0.020 * grano + 0.40 * hebra * (0.7 + 0.5 * nube) + 0.24 * gasto + 0.34 * np.clip(roce, 0, 1.4) * (0.75 + 0.5 * veta + 0.3 * nube), 0, 0.9)[..., None]
     rgb = fondo * (1 - k) + claro * k
     rgb *= (1 + 0.10 * nube + 0.10 * veta)[..., None]
-    ocre = np.array((0.46, 0.22, 0.065), np.float32)
+    ocre = np.array((0.44, 0.23, 0.095), np.float32)
     rgb = rgb * (1 - hilo[..., None] * 0.9) + ocre * hilo[..., None] * 0.9 * (1 + 0.15 * grano[..., None])
     alto += 0.00007 * sarga + 0.00004 * veta
     alto += azar.normal(0, 0.00001, alto.shape)
@@ -677,6 +710,51 @@ def apuntar(paño, reposo, caidas, pesos, mats, posturas, calma, quieto=None):
         d *= np.minimum(1, 0.2 / np.maximum(largo, 1e-6))
         capa = paño.data.attributes.new(f"_caida{k}", "FLOAT_VECTOR", "POINT")
         capa.data.foreach_set("vector", np.stack((d[:, 0], d[:, 2], -d[:, 1]), 1).astype(np.float32).ravel())
+
+
+def ceñir(paño, debajo, aire=0.0045):
+    """La pretina, pegada por fuera de la camiseta; más abajo, solo se aparta lo que la tocaría. El grueso del dobladillo se mueve con ella."""
+    P = np.array([w.co[:] for w in paño.data.vertices])
+    arbol = BVHTree.FromPolygons([w.co.copy() for w in debajo.data.vertices], [f.vertices[:] for f in debajo.data.polygons])
+    medio = np.array((0.0, 0.03))
+    altos = np.linspace(TALLE - 0.25, TALLE + 0.035, 29)
+    rumbos = np.linspace(-math.pi, math.pi, 97)
+
+    def radios(arbol, z):
+        sale = []
+        for a in rumbos:
+            d = Vector((math.sin(a), -math.cos(a), 0))
+            toca = arbol.ray_cast(Vector((*medio, z)) + d * 0.4, -d, 0.4)
+            sale.append(0.4 - toca[3] if toca[0] else np.nan)
+        return np.array(sale)
+
+    suyo = BVHTree.FromPolygons([Vector(p) for p in P], [f.vertices[:] for f in paño.data.polygons])
+    dentro, fuera = (np.stack([radios(t, z) for z in altos]) for t in (arbol, suyo))
+    for t in (dentro, fuera):
+        for i in range(1, len(altos)):  # Por encima del borde no hay tela: lo de más abajo.
+            t[i] = np.where(np.isnan(t[i]), t[i - 1], t[i])
+        for i in range(len(altos) - 2, -1, -1):  # Y por debajo de donde acaba la camiseta, lo de más arriba.
+            t[i] = np.where(np.isnan(t[i]), t[i + 1], t[i])
+    # Un aro recto, el justo para lo que más abulta la camiseta ahí; por debajo, el pantalón no entra más que él.
+    aro = np.nanmax(dentro[(altos > TALLE - PRETINA - 0.004) & (altos < TALLE + 0.03)], 0) + aire
+    for _ in range(4):
+        aro[:-1] = (np.roll(aro[:-1], 1) + 2 * aro[:-1] + np.roll(aro[:-1], -1)) / 4
+    aro[-1] = aro[0]
+    # Y de ahí a la cadera, en línea seguida: ni escalón en el vientre ni repisa detrás.
+    baja = np.clip((altos - altos[0]) / (TALLE - PRETINA - altos[0]), 0, 1)[:, None]
+    falta = np.maximum(fuera[0] * (1 - baja) + aro[None] * baja, np.where(altos[:, None] > TALLE - 0.12, dentro + aire, 0)) - fuera
+    a = np.arctan2(P[:, 0], -(P[:, 1] - medio[1]))
+    fila = np.clip((P[:, 2] - altos[0]) / (altos[1] - altos[0]), 0, len(altos) - 1.001)
+    k = fila.astype(int)
+    col = np.clip((a + math.pi) / (2 * math.pi) * (len(rumbos) - 1), 0, len(rumbos) - 1.001)
+    c = col.astype(int)
+    f, g = fila - k, col - c
+    pide = (falta[k, c] * (1 - g) + falta[k, c + 1] * g) * (1 - f) + (falta[k + 1, c] * (1 - g) + falta[k + 1, c + 1] * g) * f
+    mueve = pide * suave(TALLE - 0.25, TALLE - 0.15, P[:, 2])
+    P[:, :2] += np.stack((np.sin(a), -np.cos(a)), 1) * mueve[:, None]
+    paño.data.vertices.foreach_set("co", P.astype(np.float32).ravel())
+    paño.data.update()
+    print("ARRUGAS pretina, se mueve", mueve.min().round(4), mueve.max().round(4), "en", P[mueve.argmax()].round(3))
 
 
 def sombrear(paño, P, fuerza=0.42):
