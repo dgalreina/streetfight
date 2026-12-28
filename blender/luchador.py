@@ -300,6 +300,83 @@ def agrandar_cabeza(objetos, huesos):
         o.data.update()
 
 
+# Las manos de MPFB se quedan pequeñas para las de las láminas: cuánto crecen, y lo gordos que son de más los dedos y el pulgar, que es más corto.
+MANO_GRANDE, DEDO_GORDO, PULGAR_GORDO, PULGAR_CORTO = 1.17, 1.08, 1.14, 0.9
+ANCHO_NUDILLO = 0.0009
+NUDILLO = 0.0036  # Lo que abultan, por fuera, donde se dobla cada dedo.
+
+
+def agrandar_manos(objetos, huesos):
+    """La carne de las manos con lo que lleva encima, y sus huesos, desde la muñeca."""
+    lleva = {}
+    for s, _, _ in LADOS_JUEGO:
+        for k in ["mano_" + s] + [f"dedo{d}{j}_{s}" for d in range(5) for j in range(3)]:
+            h = huesos[k]
+            pulgar, dedo = k.startswith("dedo4"), k.startswith("dedo")
+            largo = MANO_GRANDE * (PULGAR_CORTO if pulgar else 1)
+            grueso = MANO_GRANDE * (PULGAR_GORDO if pulgar else DEDO_GORDO if dedo else 1)
+            M = h["giro"] @ np.diag((grueso, largo, grueso)) @ h["giro"].T
+            va = h["va"]
+            if dedo:
+                antes, A, luego = lleva[h["padre"]]
+                va = luego + A @ (h["va"] - antes)
+            lleva[k] = (h["va"], M, va)
+    for o in objetos:
+        P = np.array([al_juego(w.co) for w in o.data.vertices])
+        nuevo = P.copy()
+        for k, w in sastre.pesos_de(o).items():
+            if k in lleva:
+                antes, M, va = lleva[k]
+                nuevo += w[:, None] * ((P - antes) @ M.T + va - P)
+        pesos = sastre.pesos_de(o)
+        for s, _, signo in LADOS_JUEGO:
+            suyo = [sum(pesos.get(f"dedo{d}{j}_{s}", np.zeros(len(P))) for j in range(3)) for d in range(4)]
+            for d in range(4):
+                for j, alto in ((0, 1.25), (1, 1.0), (2, 0.5)):
+                    h = huesos[f"dedo{d}{j}_{s}"]
+                    fuera = h["giro"][:, 0] * signo  # El dorso: la palma mira al cuerpo.
+                    q = nuevo - lleva[f"dedo{d}{j}_{s}"][2]
+                    cerca = np.exp(-((q @ h["giro"][:, 1] / 0.0065) ** 2) - (q @ h["giro"][:, 2] / 0.0075) ** 2) * (np.abs(q @ fuera - 0.008) < 0.02)
+                    nuevo += (NUDILLO * alto * cerca * rampa(0.0, 0.007, q @ fuera))[:, None] * fuera
+                    if j:  # El dedo, más ancho en cada nudillo que entre ellos.
+                        eje = h["giro"][:, 1]
+                        ronda = q - (q @ eje)[:, None] * eje
+                        lejos = np.linalg.norm(ronda, axis=1)
+                        hincha = ANCHO_NUDILLO * (np.exp(-((q @ eje / 0.005) ** 2)) - 0.8 * np.exp(-(((q @ eje + 0.012) / 0.006) ** 2)))
+                        nuevo += (hincha * suyo[d] * (lejos < 0.016) / np.maximum(lejos, 1e-4))[:, None] * ronda
+        o.data.vertices.foreach_set("co", np.stack((nuevo[:, 0], -nuevo[:, 2], nuevo[:, 1]), 1).astype(np.float32).ravel())
+        o.data.update()
+    for k, (_, _, va) in lleva.items():
+        huesos[k]["va"] = va
+
+
+def ablandar_nudillos(cuerpo, veces=8):
+    """Los pesos de la mano, más repartidos: si no, al levantar el pulgar la piel de su base se arruga como un papel."""
+    pesos = sastre.pesos_de(cuerpo)
+    nombres = [k for k in pesos if k.startswith(("mano", "dedo"))]
+    W = np.stack([pesos[k] for k in nombres], 1)
+    n = len(W)
+    lados = np.array([e.vertices[:] for e in cuerpo.data.edges])
+    vecinos = np.maximum(np.bincount(lados.ravel(), minlength=n), 1)[:, None]
+    toca = W.sum(1) > 0.999
+    pulgar = sum(W[:, i] for i, k in enumerate(nombres) if k.startswith("dedo4")) > 0.02
+    for v in range(veces * 3):
+        media = np.stack([np.bincount(lados[:, 0], a[lados[:, 1]], n) + np.bincount(lados[:, 1], a[lados[:, 0]], n) for a in W.T], 1) / vecinos
+        aqui = toca & (pulgar | (v < veces))
+        W[aqui] = 0.4 * W[aqui] + 0.6 * media[aqui]
+        pulgar = pulgar | (W[:, [i for i, k in enumerate(nombres) if k.startswith("dedo4")]].sum(1) > 0.02)
+    corte = np.sort(W, 1)[:, -4][:, None]
+    W = np.where(W >= corte, W, 0)
+    W[toca] /= W[toca].sum(1, keepdims=True)
+    for i, k in enumerate(nombres):
+        g = cuerpo.vertex_groups[k]
+        for v in np.nonzero(toca)[0]:
+            if W[v, i] > 0.002:
+                g.add([int(v)], float(W[v, i]), "REPLACE")
+            elif pesos[k][v] > 0:
+                g.remove([int(v)])
+
+
 def escalonar(W, nombres, X, huesos):
     """El peso del brazo y el del antebrazo, repartidos a lo largo entre los huesos que se tuercen cada vez más."""
     col = {k: W[:, i] for i, k in enumerate(nombres)}
@@ -347,13 +424,32 @@ def mediar(W, nombres):
     return W / np.maximum(W.sum(1, keepdims=True), 1e-9), salen
 
 
+def ablandar_hombro(W, X, F, veces=70):
+    """Del tronco al brazo se pasa más poco a poco: con el brazo en alto, el hombro hacía un pico y la axila una arruga dura."""
+    lados = np.unique(np.sort(np.concatenate([F[:, [i, (i + 1) % F.shape[1]]] for i in range(F.shape[1])]), 1), axis=0)
+    lados = lados[lados[:, 0] != lados[:, 1]]
+    n = len(X)
+    vecinos = np.maximum(np.bincount(lados.ravel(), minlength=n), 1)
+    lejos = np.sqrt((np.abs(X[:, 0]) - 0.20) ** 2 + (X[:, 1] - 1.37) ** 2 + X[:, 2] ** 2)
+    detras = 1 - rampa(-0.05, 0.01, X[:, 2])  # Por la espalda, más ancho: con el codo atrás se abría un hoyo junto al omóplato.
+    cuanto = 0.6 * (1 - rampa(0.11, 0.18, lejos - 0.035 * detras))
+    usados = np.nonzero(W[cuanto > 0].max(0) > 0)[0]
+    for _ in range(veces):
+        for k in usados:
+            w = W[:, k]
+            media = (np.bincount(lados[:, 0], w[lados[:, 1]], n) + np.bincount(lados[:, 1], w[lados[:, 0]], n)) / vecinos
+            W[:, k] = w + cuanto * (media - w)
+    return W
+
+
 def esculpir(cuerpo, huesos):
     """Cambia la malla de MPFB por la esculpida, que ya está en las medidas del muñeco, con su piel."""
     q = np.load(os.path.join(FIGURA, "cuerpo.npz"))
     X, F, uv, W = q["X"], q["F"], q["UV"], q["W"].astype(np.float64)
     pesos = dict(zip([str(k) for k in q["nombres"]], W.T))
     a_la_pelvis(pesos, rampa(sastre.TALLE - 0.10, sastre.TALLE - 0.04, X[:, 1]))
-    W, nombres = mediar(*escalonar(np.stack(list(pesos.values()), 1), list(pesos), X, huesos))
+    W = ablandar_hombro(np.stack(list(pesos.values()), 1), X, F)
+    W, nombres = mediar(*escalonar(W, list(pesos), X, huesos))
     malla = bpy.data.meshes.new(cuerpo.data.name)
     malla.from_pydata(np.stack((X[:, 0], -X[:, 2], X[:, 1]), 1).tolist(), [], F.tolist())
     # Alguna cara del cuello se quedó sin dibujo: el color de la que tiene al lado.
@@ -371,7 +467,33 @@ def esculpir(cuerpo, huesos):
             grupo = cuerpo.vertex_groups.new(name=str(k))
             for w in cuales:
                 grupo.add([int(w)], float(W[w, i]), "REPLACE")
+    afinar(cuerpo, huesos["brazo_d"])
     return cuerpo
+
+
+AFINA = 0.0065  # Los lados más cortos no se parten: en los pezones y las clavículas salían miles de triángulos de más.
+
+
+def afinar(cuerpo, brazo):
+    """Más malla en los hombros, los brazos y el costado: es donde se esculpe la postura de victoria."""
+    bm = bmesh.new()
+    bm.from_mesh(cuerpo.data)
+    lado = np.sign(brazo["va"][0])
+
+    def dentro(co):
+        p = np.array(al_juego(co))
+        p[0] = lado * abs(p[0])
+        largo = -(p - brazo["va"]) @ brazo["giro"][:, 1]
+        lejos = np.linalg.norm(p - brazo["va"])
+        costillas = 0.04 < abs(p[0]) < 0.22 and 1.05 < p[1] < 1.35 and p[2] > -0.05
+        return p[0] * brazo["va"][0] > 0.005 and (costillas or lejos < 0.19 or (0 < largo < BRAZO * 1.02 and np.linalg.norm(p - brazo["va"] + brazo["giro"][:, 1] * largo) < 0.11))
+
+    cuales = {w for w in bm.verts if dentro(w.co)}
+    bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.verts[0] in cuales and e.verts[1] in cuales and e.calc_length() > AFINA], cuts=1, use_grid_fill=True, smooth=0.6)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bm.to_mesh(cuerpo.data)
+    bm.free()
+    print("AFINA", len(cuales), "->", len(cuerpo.data.vertices))
 
 
 def respirar(objetos):
@@ -392,10 +514,45 @@ def respirar(objetos):
 
 # Lo que lleva cada malla, detrás de la respiración y en el mismo orden que MUSCULOS, en src/expresion.ts.
 MUSCULOS = {
-    "cuerpo": ("dobla_i", "dobla_d", "estira_i", "estira_d", "hombro_i", "hombro_d", "pecho_i", "pecho_d", "vientre"),
-    "vello-pecho": ("pecho_i", "pecho_d", "vientre"),
-    "vello-brazos": ("dobla_i", "dobla_d", "estira_i", "estira_d", "hombro_i", "hombro_d"),
+    "cuerpo": ("dobla_i", "dobla_d", "estira_i", "estira_d", "hombro_i", "hombro_d", "pecho_i", "pecho_d", "vientre", "codo_i", "codo_d", "axila_i", "axila_d", "victoria_i", "victoria"),
+    "vello-pecho": ("pecho_i", "pecho_d", "vientre", "codo_i", "codo_d", "axila_i", "axila_d", "victoria"),
+    "vello-brazos": ("dobla_i", "dobla_d", "estira_i", "estira_d", "hombro_i", "hombro_d", "codo_i", "codo_d", "axila_i", "axila_d", "victoria_i", "victoria"),
 }
+
+
+REBAJA = dict(hombro=0.014, triceps=0.009)  # Metros que se les quita: en reposo eran una bola.
+
+
+def rebajar(cuerpo, huesos):
+    """El hombro y el tríceps, menos hinchados y con el surco entre los dos más suave, igual en los dos lados."""
+    malla = cuerpo.data
+    n = len(malla.vertices)
+    P = np.array([al_juego(w.co) for w in malla.vertices])
+    N = np.array([al_juego(q.vector) for q in malla.vertex_normals])
+    lados = np.array([e.vertices[:] for e in malla.edges])
+    vecinos = np.maximum(np.bincount(lados.ravel(), minlength=n), 1)[:, None]
+
+    def difundir(a, veces):
+        for _ in range(veces):
+            a = 0.4 * a + 0.6 * np.stack([np.bincount(lados[:, 0], a[lados[:, 1], k], n) + np.bincount(lados[:, 1], a[lados[:, 0], k], n) for k in range(a.shape[1])], 1) / vecinos
+        return a
+
+    lisa, quita, alisa = difundir(P, 30), np.zeros(n), np.zeros(n)
+    for s, _, signo in LADOS_JUEGO:
+        alto = huesos["brazo_" + s]
+        q = (P - alto["va"]) @ alto["giro"]
+        t, ang = -q[:, 1] / BRAZO, np.arctan2(q[:, 0] * signo, q[:, 2])
+        fuera = rampa(0.12, 0.17, P[:, 0] * signo)
+        d = np.linalg.norm(P - (alto["va"] + np.array((signo * 0.03, -0.035, 0.0))), axis=1)
+        bola = np.exp(-((d / 0.08) ** 2)) * fuera
+        atras = np.maximum(np.cos(np.abs(ang) - 2.3), 0) * np.exp(-(((t - 0.5) / 0.2) ** 2)) * fuera * (np.linalg.norm(q[:, [0, 2]], axis=1) < 0.12)
+        quita += REBAJA["hombro"] * bola + REBAJA["triceps"] * atras
+        alisa += 0.5 * np.clip(1.4 * bola + 0.7 * atras, 0, 1)
+    mueve = difundir((lisa - P) * np.clip(alisa, 0, 0.5)[:, None] - N * quita[:, None], 4)
+    P += mueve
+    malla.vertices.foreach_set("co", np.column_stack((P[:, 0], -P[:, 2], P[:, 1])).astype(np.float32).ravel())
+    malla.update()
+    print("REBAJA", f"{np.linalg.norm(mueve, axis=1).max() * 1000:.1f} mm")
 
 
 def tensar(cuerpo, pelos, huesos):
@@ -430,7 +587,7 @@ def tensar(cuerpo, pelos, huesos):
         fuerza["dobla_" + s] = biceps * (0.0125 * monte(t, 0.55, 0.19) - 0.003 * monte(t, 0.9, 0.09)) + 0.9 * marca * biceps
         cabezas = monte(np.abs(np.abs(ang) - 2.45), 0, 0.42) + 0.35 * detras
         triceps = suyo * detras ** 0.6
-        fuerza["estira_" + s] = triceps * (0.0085 * cabezas * monte(t, 0.45, 0.17) - 0.0025 * monte(t, 0.8, 0.09)) + 1.1 * marca * triceps
+        fuerza["estira_" + s] = triceps * (0.0055 * cabezas * monte(t, 0.45, 0.17) - 0.0025 * monte(t, 0.8, 0.09)) + 1.1 * marca * triceps
         bajo = huesos["antebrazo_" + s]
         q = (P - bajo["va"]) @ bajo["giro"]
         t = -q[:, 1] / ANTEBRAZO
@@ -439,12 +596,41 @@ def tensar(cuerpo, pelos, huesos):
         # El hombro: la bola, hacia donde mira la piel, y el surco que la separa del brazo.
         d = np.linalg.norm(P - (alto["va"] + np.array((signo * 0.03, -0.035, 0.0))), axis=1)
         bola = monte(d, 0.0, 0.085) * salto(0.12, 0.17, x)
-        fuerza["hombro_" + s] = bola * 0.0065 + 1.2 * marca * np.clip(bola * 1.6, 0, 1)
+        fuerza["hombro_" + s] = bola * 0.003 + 0.8 * marca * np.clip(bola * 1.6, 0, 1)
+        # Y la axila, que al levantar el brazo se hunde entre el pectoral y el dorsal.
+        d = P - np.array((signo * AXILA[0], AXILA[2], -AXILA[1]))
+        fuerza["hombro_" + s] -= HUNDE_AXILA * np.exp(-((d / (0.03, 0.032, 0.03)) ** 2).sum(1))
         pecho = monte(x, 0.092, 0.075) * monte(P[:, 1], 1.325, 0.075) * salto(0.02, 0.07, P[:, 2]) * salto(-0.004, 0.02, x)
         fuerza["pecho_" + s] = pecho * 0.0085 + 1.1 * marca * np.clip(pecho * 1.7, 0, 1)
     vientre = monte(P[:, 1], 1.12, 0.10) * salto(0.17, 0.10, np.abs(P[:, 0])) * salto(0.0, 0.05, P[:, 2])
     fuerza["vientre"] = -0.004 * vientre + 1.6 * marca * vientre
     mueve = {k: difundir((N * f[:, None]), 2) for k, f in fuerza.items()}
+
+    # El hombro y el brazo derechos esculpidos para la postura de victoria (ver esculpir_victoria.py): va en reposo, como lo demás.
+    q = np.load(os.path.join(FIGURA, "victoria.npz"))
+    suya = KDTree(len(q["X"]))
+    for i, p in enumerate(q["X"]):
+        suya.insert(p, i)
+    suya.balance()
+    cerca = [suya.find(p) for p in P]
+    # El brazo del pulgar, aparte: sube a otro ritmo.
+    suyo = q["IZ"][[c[1] for c in cerca]].astype(float)[:, None]
+    esculpido = q["D"][[c[1] for c in cerca]].astype(float)
+    mueve["victoria_i"], mueve["victoria"] = esculpido * suyo, esculpido * (1 - suyo)
+    # Lo que hay que corregir en los pliegues del codo y de la axila (ver esculpir_dobleces.py).
+    pliegues = np.load(os.path.join(FIGURA, "dobleces.npz"))
+    suyos = KDTree(len(pliegues["X"]))
+    for i, p in enumerate(pliegues["X"]):
+        suyos.insert(p, i)
+    suyos.balance()
+    suyos = [suyos.find(p)[1] for p in P]
+    for k in ("codo_i", "codo_d", "axila_i", "axila_d"):
+        mueve[k] = pliegues[k][suyos].astype(float)
+    # Hacia dónde mira ahí la piel: calculado en reposo, con lo que se tuerce el brazo, la luz sale mal.
+    luz = q["L"][[c[1] for c in cerca]].astype(float)
+    luz = np.where(np.linalg.norm(luz, axis=1, keepdims=True) > 0.5, luz - N, 0)
+    malla.attributes.new("_luz", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", luz.astype(np.float32).ravel())
+    print("VICTORIA", f"{np.linalg.norm(mueve['victoria'], axis=1).max() * 1000:.1f} mm; encaja a {max(c[2] for c in cerca) * 1000:.2f} mm")
 
     piel = KDTree(n)
     for i, w in enumerate(malla.vertices):
@@ -762,17 +948,17 @@ def casar_tono(cuerpo, cabeza):
         o.data.color_attributes.active_color = capa
 
 
+# En la axila es más largo y espeso, y la piel no lo lleva pintado: dónde está la derecha (en los ejes de Blender), lo que ocupa y cuántos.
+AXILA = (0.211, -0.021, 1.306)
+
+
+HUNDE_AXILA = 0.004
+
+
 def vello(cuerpo, cuantos=(6500, 5200)):
     """Pelo suelto encima del que ya lleva pintada la piel, y donde lo lleva: es el que asoma en el contorno. Pecho y vientre, y brazos."""
     malla = cuerpo.data
     im = next(n for n in malla.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
-    px = np.empty(len(im.pixels), np.float32)
-    im.pixels.foreach_get(px)
-    luz = px.reshape(im.size[1], im.size[0], -1)[..., :3].mean(-1)
-    luz = luz[: luz.shape[0] // 4 * 4, : luz.shape[1] // 4 * 4]
-    # Lo pintado es fino y oscuro: cuánto se aparta de su alrededor.
-    fino = np.maximum(cara.borroso(luz, 14) - luz, 0) / np.maximum(cara.borroso(luz, 14), 0.05)
-    mapa = cara.borroso(np.clip(fino * 5 - 0.35, 0, 1).astype(np.float32), 16)
     azar = np.random.default_rng(21)
     malla.calc_loop_triangles()
     P = np.array([w.co[:] for w in malla.vertices])
@@ -783,6 +969,13 @@ def vello(cuerpo, cuantos=(6500, 5200)):
     malla.uv_layers.active.data.foreach_get("uv", uv)
     U = uv.reshape(-1, 2)[L]
     area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1)
+    px = np.empty(len(im.pixels), np.float32)
+    im.pixels.foreach_get(px)
+    luz = px.reshape(im.size[1], im.size[0], -1)[..., :3].mean(-1)
+    luz = luz[: luz.shape[0] // 4 * 4, : luz.shape[1] // 4 * 4]
+    # Lo pintado es fino y oscuro: cuánto se aparta de su alrededor.
+    fino = np.maximum(cara.borroso(luz, 14) - luz, 0) / np.maximum(cara.borroso(luz, 14), 0.05)
+    mapa = cara.borroso(np.clip(fino * 5 - 0.35, 0, 1).astype(np.float32), 16)
     suyos = sastre.pesos_de(cuerpo)
     nombres = [k for k in suyos if suyos[k].max() > 0]
     W = np.stack([suyos[k] for k in nombres], 1)
@@ -800,6 +993,9 @@ def vello(cuerpo, cuantos=(6500, 5200)):
         deja = lambda v_: (v_[T[i]] * b).sum(1)
         sitio = (deja(brazo) > 0.5) if cual else (deja(brazo) < 0.35)
         d = np.clip((d - 0.05) / 0.30, 0, 1) * sitio * (deja(mano) < 0.3)
+        # En la axila solo el pintado: al subir el brazo, los sueltos se estiran.
+        Q = (P[T[i]] * b[..., None]).sum(1)
+        d[np.linalg.norm(np.column_stack((abs(Q[:, 0]), Q[:, 1:])) - AXILA, axis=1) < 0.095] = 0
         if d.max() <= 0:
             continue
         k = azar.choice(len(i), min(n, int((d > 0).sum())), replace=False, p=d / d.sum())
@@ -814,7 +1010,7 @@ def vello(cuerpo, cuantos=(6500, 5200)):
             rumbo = np.column_stack((lado * (0.9 - 1.3 * vientre), np.zeros(len(R)), np.clip((z - 1.33) * 7, -0.9, 0.8) * (1 - vientre) - 0.8 * vientre))
         rumbo = rumbo + n_ * azar.uniform(0.05, 0.6, (len(R), 1)) + azar.normal(0, 0.32, (len(R), 3))
         largo = (azar.uniform(0.010, 0.018, len(R)) if cual else azar.uniform(0.013, 0.026, len(R))) * (0.65 + 0.35 * d)
-        o = cara.peinar("vello-brazos" if cual else "vello-pecho", R, n_, rumbo, largo, 0.0017 if cual else 0.0019, 0.5, mat, azar, 4, riza=0.75 if not cual else 0.45, redondo=0.4, canas=1.0)  # De un solo pelo cada una, como las canas; el color se lo da el juego.
+        o = cara.peinar(("vello-pecho", "vello-brazos")[cual], R, n_, rumbo, largo, (0.0019, 0.0017)[cual], 0.5, mat, azar, 4, riza=(0.75, 0.45)[cual], redondo=0.4, canas=1.0)  # De un solo pelo cada una, como las canas; el color se lo da el juego.
         o.vertex_groups.clear()
         por = (W[T[i]] * b[..., None]).sum(1)
         corte = np.sort(por, 1)[:, -4][:, None]
@@ -1171,11 +1367,14 @@ def main():
     agrandar_cabeza(de_cabeza, huesos)
     vaqueros(cuerpo, zapatos, huesos, args.telas.split(","))
     esculpir(cuerpo, huesos)
+    rebajar(cuerpo, huesos)
     cuerpo.data.materials.append(piel_del_cuerpo(TONO_CUERPO))
     unir_cuello(cuerpo, cabeza, cabeza.data.vertices[punta].co.z, [o for o in de_cabeza if "tira" in o])
     pelos = vello(cuerpo)
     for o in pelos:
         del o["tira"]
+    ablandar_nudillos(cuerpo)
+    agrandar_manos([cuerpo, *pelos], huesos)
     respirar([cuerpo, *pelos])
     tensar(cuerpo, pelos, huesos)
     bpy.data.objects.remove(viejo, do_unlink=True)

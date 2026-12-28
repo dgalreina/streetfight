@@ -8,7 +8,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { doblarPierna, doblarTorso, plegar } from './arrugas';
 import { bajar } from './carga';
-import { type Animo, Expresion, gesticular, type Musculo } from './expresion';
+import { type Animo, arrugar, esconderAxila, Expresion, gesticular, type Musculo, type Pliegue } from './expresion';
 import type { Mano } from './manos';
 import { MaterialPelo, MaterialPiel } from './vivo';
 
@@ -82,9 +82,17 @@ function torcer(giro: THREE.Quaternion, cuanto: number) {
 const CLAREA = 1.5;
 /** Qué parte de lo que se tuercen el brazo y la muñeca lleva cada hueso, de arriba abajo (también en luchador.py). */
 const REPARTE = { brazo: { brazoS: 0.2, brazoT: 0.47, brazoU: 0.73 }, antebrazo: { antebrazoT: 0.33, antebrazoU: 0.67 } };
+/** Desde dónde se mide lo que se tuerce el brazo izquierdo: por delante, a media altura. Desde el brazo colgando, al subir el codo salía casi media vuelta que no era. */
+const A_MEDIAS = new THREE.Vector3(0.4, 0, 1).normalize();
+/** Con el brazo en alto, cuánto más se queda el hombro, y entre qué alturas del codo (de -1, colgando, a 1). */
+const EN_ALTO = { hombro: 0.35, desde: -0.1, hasta: 0.5 };
+/** En la postura de victoria, lo que se gira la carne del brazo derecho para que se le vea el bíceps, como en la lámina (radianes). */
+const ENSEÑA = { brazoS: 0.5, brazoT: 0.9, brazoU: 1.2 };
 /** Lo más que se le deja torcido un brazo, y lo que se desenrosca por fotograma si se pasa (radianes). */
 const ENROSCA = 4;
 const DESENROSCA = 0.45;
+/** Al torcer la muñeca: pasado `codo`, parte de lo que se tuerce se lo queda el codo: todo en el antebrazo, la carne se estruja. */
+const MUÑECA = { codo: 1.3, cede: 0.45 };
 
 /** Lo que se tuerce sobre su eje, sin saltar de media vuelta a menos media: sigue por donde iba. */
 class Vuelta {
@@ -106,7 +114,7 @@ const BRILLA = [0.005, 0.085] as const;
 
 /** La piel deja pasar algo de luz y el pelo brilla a lo largo. Lo demás se queda como viene. */
 function avivar(original: THREE.MeshStandardMaterial): Material {
-  const pelo = original.name === 'pelo' || original.name === 'vello';
+  const pelo = original.name === 'pelo' || original.name.startsWith('vello');
   if (original.name === 'ojo') {
     // A la sombra de la ceja, el marrón se vería negro.
     const ojo = original.clone();
@@ -122,25 +130,26 @@ function avivar(original: THREE.MeshStandardMaterial): Material {
   THREE.MeshStandardMaterial.prototype.copy.call(material, original);
   if (pelo) {
     // Recortado y no transparente: así no hay que ordenar miles de mechones. Los bordes los suaviza el antidentado.
-    Object.assign(material, { transparent: false, depthWrite: true, alphaTest: original.name === 'vello' ? 0.2 : 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
+    Object.assign(material, { transparent: false, depthWrite: true, alphaTest: original.name.startsWith('vello') ? 0.2 : 0.35, alphaToCoverage: true, side: THREE.DoubleSide });
     // La luz, la de la piel de debajo, se mire la tira por donde se mire.
     material.normalNode = normalViewGeometry;
     material.map!.anisotropy = 4;
+    if (original.name.startsWith('vello')) material.color.setRGB(0.05, 0.032, 0.024);
     if (original.name === 'vello') {
       // De frente ya lo lleva pintado la piel, y encima se vería a puntos: solo asoma en el contorno.
-      material.color.setRGB(0.05, 0.032, 0.024);
       material.opacityNode = smoothstep(0.5, 0.12, normalViewGeometry.dot(positionViewDirection).abs());
     }
   } else {
     // La luz de la calle lo deja oscuro y rojizo: con esto se acerca a la piel de las láminas.
-    material.color.setRGB(1.32, 1.42, 1.46).multiplyScalar(CLAREA);
+    material.color.setRGB(1.38, 1.33, 1.52).multiplyScalar(CLAREA);
+    if (original.name.startsWith('piel-cuerpo')) esconderAxila(material as MaterialPiel);
     // El cuello de la cabeza se funde con el del cuerpo: su transparencia viene con el color de cada vértice.
     if (original.name.startsWith('cara')) {
       Object.assign(material, { transparent: true, depthWrite: true, forceSinglePass: true });
       // Y va perdiendo el brillo hasta quedar igual de mate. La altura sobre la costura, como `raya_del_cuello` en blender/luchador.py.
       const { x, y, z } = positionGeometry;
       const sobre = y.sub(1.512).add(z.mul(0.25)).sub(x.abs().sub(0.055).max(0).mul(1.5)).sub(smoothstep(0.045, 0, z).mul(0.021));
-      (material as MaterialPiel).roughnessNode = mix(MATE, materialRoughness, smoothstep(...BRILLA, sobre));
+      (material as MaterialPiel).roughnessNode = mix(MATE, original.name === 'cara' ? arrugar(material as MaterialPiel) : materialRoughness, smoothstep(...BRILLA, sobre));
       (material as MaterialPiel).maskShadowNode = vertexColor().a.greaterThan(0.99); // Y esa franja no da sombra a la que tiene debajo.
     }
   }
@@ -209,29 +218,38 @@ export class Cuerpo extends THREE.Group {
       const codo = new THREE.Quaternion();
       igual(`hombro_${s}`, brazo.hombro!);
       igual(`brazo_${s}`, brazo.raiz);
+      const deMedias = A_MEDIAS.clone().setX(A_MEDIAS.x * (i ? -1 : 1));
+      const enReposo = (n: string) => new THREE.Quaternion().setFromRotationMatrix(inversas[nombres.indexOf(n)].clone().invert());
+      const nace = enReposo(`hombro_${s}`).invert().multiply(enReposo(`brazo_${s}`));
+      const base = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0).applyQuaternion(nace), deMedias).multiply(nace);
       const [delBrazo, deLaMano] = [new Vuelta(), new Vuelta()];
       this.mueve.push(() => {
-        const vuelta = delBrazo.seguir(brazo.raiz.quaternion);
-        torcer(codo.copy(brazo.raiz.quaternion), 0);
-        for (const [nombre, parte] of Object.entries(REPARTE.brazo)) {
-          local.compose(brazo.raiz.position, giro.copy(codo).multiply(r.setFromAxisAngle(EJE, vuelta * parte)), IGUAL);
+        codo.setFromUnitVectors(deMedias, sitio.set(0, -1, 0).applyQuaternion(brazo.raiz.quaternion)).multiply(base);
+        const vuelta = delBrazo.seguir(q.copy(codo).invert().multiply(brazo.raiz.quaternion));
+        // Con el brazo en alto, lo que se tuerce se lo queda el hombro: el bíceps y el tríceps van rectos.
+        const alza = EN_ALTO.hombro * THREE.MathUtils.smoothstep(sitio.set(0, -1, 0).applyQuaternion(brazo.raiz.quaternion).y, EN_ALTO.desde, EN_ALTO.hasta);
+        // Primero se gira la carne y luego, ya con el brazo arriba, entra lo esculpido: a la vez, a medio camino se pellizcaba.
+        const gana = i ? THREE.MathUtils.smoothstep(this.victoria, 0, 0.75) : 0;
+        for (const [nombre, normal] of Object.entries(REPARTE.brazo)) {
+          const parte = normal + (1 - normal) * alza * (1 - gana);
+          local.compose(brazo.raiz.position, giro.copy(codo).multiply(r.setFromAxisAngle(EJE, vuelta * parte + ENSEÑA[nombre as keyof typeof ENSEÑA] * gana)), IGUAL);
           hueso.get(`${nombre}_${s}`)?.multiplyMatrices(brazo.raiz.parent!.matrixWorld, local);
         }
       });
       media(`brazoM_${s}`, `hombro_${s}`, `brazoS_${s}`);
-      igual(`antebrazo_${s}`, brazo.medio);
-      media(`antebrazoM_${s}`, `brazo_${s}`, `antebrazo_${s}`);
       // La parte de la muñeca se tuerce con la mano, pero no se dobla con ella.
       this.mueve.push(() => {
         const vuelta = deLaMano.seguir(brazo.punta.quaternion);
-        for (const [nombre, parte] of Object.entries(REPARTE.antebrazo)) {
-          local.compose(brazo.medio.position, codo.copy(brazo.medio.quaternion).multiply(r.setFromAxisAngle(EJE, vuelta * parte)), IGUAL);
+        const cede = Math.sign(vuelta) * MUÑECA.cede * Math.max(0, Math.abs(vuelta) - MUÑECA.codo);
+        for (const [nombre, parte] of [['antebrazo', 0] as const, ...Object.entries(REPARTE.antebrazo)]) {
+          local.compose(brazo.medio.position, codo.copy(brazo.medio.quaternion).multiply(r.setFromAxisAngle(EJE, THREE.MathUtils.lerp(cede, vuelta, parte))), IGUAL);
           hueso.get(`${nombre}_${s}`)?.multiplyMatrices(brazo.raiz.matrixWorld, local);
         }
         r.set(0, brazo.punta.quaternion.y, 0, brazo.punta.quaternion.w).normalize();
         local.compose(brazo.medio.position, codo.copy(brazo.medio.quaternion).multiply(r), IGUAL);
         hueso.get(`antebrazoG_${s}`)?.multiplyMatrices(brazo.raiz.matrixWorld, local);
       });
+      media(`antebrazoM_${s}`, `brazo_${s}`, `antebrazo_${s}`);
       igual(`mano_${s}`, mano.malla);
       this.mueve.push(() => {
         mano.doblar((k, j, g) => {
@@ -258,7 +276,12 @@ export class Cuerpo extends THREE.Group {
     });
   }
 
+  /** Cuánto está en la postura de victoria, de 0 a 1. */
+  victoria = 0;
+  /** Y cuánto tiene arriba el pulgar de la izquierda. */
+  pulgar = 0;
   private readonly fuerza = {} as Record<Musculo, number>;
+  private readonly pliegues = {} as Record<Pliegue, number>;
   /** Lo que tenía estirado cada codo: el tríceps trabaja al estirarlo de golpe. */
   private readonly codos = [0, 0];
 
@@ -271,6 +294,8 @@ export class Cuerpo extends THREE.Group {
       const estira = dt > 0 ? (this.codos[i] - codo) / dt : 0;
       this.codos[i] = codo;
       sitio.set(0, -1, 0).applyQuaternion(raiz.quaternion);
+      this.pliegues[`codo_${s}` as Pliegue] = sube(codo, 0.7, 1.75);
+      this.pliegues[`axila_${s}` as Pliegue] = sube(sitio.y, -0.9, -0.3);
       const cruza = sitio.x * (i ? 1 : -1);
       const pon = (musculo: string, v: number) => (this.fuerza[`${musculo}_${s}` as Musculo] = clamp(v, 0, 1));
       pon('dobla', sube(codo, 0.5, 1.9) * 0.85 + empeño * 0.45);
@@ -279,7 +304,7 @@ export class Cuerpo extends THREE.Group {
       pon('pecho', sube(cruza + 0.5 * Math.max(sitio.z, 0), 0.05, 0.75) * 0.8 + empeño * 0.5);
     });
     this.fuerza.vientre = clamp(empeño + sube(Math.abs(this.piezas.cintura.rotation.x) + Math.abs(this.piezas.cintura.rotation.y), 0.25, 0.8) * 0.5, 0, 1);
-    this.expresion.tensar(dt, this.fuerza);
+    this.expresion.tensar(dt, this.fuerza, this.pliegues, THREE.MathUtils.smoothstep(this.victoria, 0.4, 1), this.pulgar);
   }
 
   /** La cara que pone, lo que le falta el aire y con cuánta fuerza pega (de 0 a 1), y a dónde mira. */

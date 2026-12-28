@@ -72,6 +72,8 @@ export interface Toma {
   /** Campo de visión y ladeo de la imagen. */
   abre?: number;
   ladea?: number;
+  /** Con el móvil en vertical, a qué distancia se queda y cuánto abre de más, si no vale lo de siempre. */
+  vertical?: { minimo: number; abre: number };
 }
 
 /** Los planos, por orden de importancia: uno no corta a otro que valga más. */
@@ -81,6 +83,7 @@ export const TOMAS = {
   parada: { entra: 0, dura: 0.42, sale: 0.35, distancia: 3.1, lado: 1.05, inclinacion: 0.02, altura: 1.02, entre: 0.5, abre: 44, ladea: 0.07 },
   remate: { entra: 0.12, dura: 1.3, sale: 0.45, distancia: 2.7, lado: 1.2, inclinacion: 0.05, altura: 1.15, entre: 0.5, abre: 42, ladea: -0.05 },
   ultimo: { entra: 0.06, dura: 0.95, sale: 0.6, distancia: 3.6, lado: 0.9, inclinacion: 0.02, altura: 1.05, entre: 0.5, abre: 46, ladea: 0.06 },
+  victoria: { entra: 0.75, dura: 9, sale: 0.8, distancia: 1.7, lado: 0.12, inclinacion: -0.02, altura: 1.52, entre: 0, abre: 36, vertical: { minimo: 2.35, abre: 13 } },
   choque: { entra: 0, dura: 9, sale: 0.35, distancia: 3.4, lado: 1.2, inclinacion: -0.02, altura: 0.98, entre: 0.5, abre: 42, ladea: 0.08 },
 } satisfies { [nombre: string]: Toma };
 const ORDEN = Object.keys(TOMAS);
@@ -266,7 +269,7 @@ export class CamaraOrbital {
     if (this.toma && this.tiempoToma >= this.toma.dura + this.toma.sale) this.toma = undefined;
     const { toma } = this;
     const peso = this.pesoToma();
-    const abertura = THREE.MathUtils.lerp(ABERTURA + TIRON * this.tiron, (toma?.abre ?? ABERTURA) + (toma?.lado !== undefined && this.estrecho ? ESTRECHO.abre : 0), peso);
+    const abertura = THREE.MathUtils.lerp(ABERTURA + TIRON * this.tiron, (toma?.abre ?? ABERTURA) + (toma?.lado !== undefined && this.estrecho ? (toma.vertical?.abre ?? ESTRECHO.abre) : 0), peso);
     if (Math.abs(abertura - this.camara.fov) > 0.01) {
       this.camara.fov = abertura;
       this.camara.updateProjectionMatrix();
@@ -332,7 +335,7 @@ export class CamaraOrbital {
       apartarDeParedes(this.mirada, MARGEN + 0.05);
     }
     const falta = deLado ? Math.atan2(Math.sin(this.giroToma - this.giro), Math.cos(this.giroToma - this.giro)) : 0;
-    const distancia = lerp(this.distancia, deLado ? Math.max(toma.distancia, this.estrecho ? ESTRECHO.minimo : 0) : Math.max(this.distancia * toma.distancia, Math.min(this.distancia, ACORRALADO.cerca)), peso);
+    const distancia = lerp(this.distancia, deLado ? Math.max(toma.distancia, this.estrecho ? (toma.vertical?.minimo ?? ESTRECHO.minimo) : 0) : Math.max(this.distancia * toma.distancia, Math.min(this.distancia, ACORRALADO.cerca)), peso);
     const libre = this.probar(lerp(inclinacion, toma.inclinacion ?? inclinacion, peso), this.giro + falta * peso, distancia);
     this.camara.position.copy(this.mirada).addScaledVector(this.direccion, libre);
     this.camara.lookAt(this.mirada);

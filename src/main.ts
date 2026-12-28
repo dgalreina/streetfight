@@ -98,7 +98,16 @@ const portada = new Portada(() => marcador.oleada(cuadrilla.oleada));
 cuadrilla.alEmpezar = (oleada) => {
   if (!portada.abierta) marcador.oleada(oleada);
 };
-cuadrilla.alVencer = () => jugador.curar(DESCANSO);
+cuadrilla.alVencer = () => {
+  jugador.curar(DESCANSO);
+  jugador.celebrar();
+};
+cuadrilla.esperar = () => jugador.celebra;
+jugador.alCelebrar = (rumbo) => {
+  const { x, y, z } = jugador.grupo.position;
+  camara.enfocar('victoria', jugador.grupo.position, new THREE.Vector3(x - Math.sin(rumbo), y, z - Math.cos(rumbo)));
+};
+jugador.alAcabarVictoria = () => camara.desenfocar();
 cuadrilla.mando.rival = cuadrilla.presa = jugador;
 cuadrilla.reiniciar(jugador.grupo.position);
 const { sigilo } = cuadrilla;

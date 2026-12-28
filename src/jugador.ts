@@ -66,6 +66,13 @@ const SOBREVUELO = 0.9;
 
 /** Desde esta `gala`, al pegar grita; por debajo, aprieta los dientes. */
 const GRITA = 0.85;
+/**
+ * La postura de victoria, al acabar con la oleada: lo que espera desde que cae el último, lo que dura, cuándo guiña el ojo, desde cuándo
+ * se corta si se pulsa algo, lo más que espera si está en el aire o a mitad de un golpe, y cuánto se ladea para que se vea la axila.
+ */
+const VICTORIA = { espera: 1, dura: 4, guiña: 1.05, corta: 0.5, caduca: 3.5, ladea: 0.3 };
+/** Las caras que pone al quedarse solo sin haber celebrado nada, por turno. */
+const GANA = ['contento', 'guiño', 'pícaro'] as const;
 /** Bola de fuego: segundos hasta cargarla del todo, lo que dura el gesto y en qué momento sale de la mano. */
 const FUEGO = { carga: 0.9, gesto: 0.46, sale: 0.1, alcance: 24, recula: 2.6 };
 /** Saca la espada si hay alguien a estos metros, o a estos si ya sabe de él; y la guarda tras estos segundos sin peligro. */
@@ -123,7 +130,7 @@ const RESPIRO = { golpe: 0.55, caida: 0.7 };
 export class Jugador implements Luchador {
   readonly vidaMaxima = VIDA;
   vida = VIDA;
-  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' | 'magia' | 'choque' = 'libre';
+  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' | 'magia' | 'choque' | 'victoria' = 'libre';
   /** Avisan de que ha dado contra el suelo (con qué velocidad) y de que esquiva. */
   alCaer?: (fuerza: number) => void;
   alEsquivar?: () => void;
@@ -367,6 +374,7 @@ export class Jugador implements Luchador {
     this.enSuelo = true;
     this.agachado = this.armado = this.doblado = false;
     this.enCalma = this.pirueta = Infinity;
+    this.ganada = undefined;
     this.contra = 0;
     this.clavado = false;
     this.respiro = 1;
@@ -784,6 +792,37 @@ export class Jugador implements Luchador {
     return p && Math.hypot(p.x - x, p.z - z) < DISTANCIA ? 0 : rapidez * Math.exp(-9 * (this.tiempo - desde));
   }
 
+  /** Ha caído el último: en cuanto pueda, lo celebra. */
+  celebrar() {
+    this.ganada = 0;
+  }
+
+  /** Está celebrándolo, o a punto. */
+  get celebra() {
+    return this.ganada !== undefined || this.estado === 'victoria';
+  }
+
+  /** Se planta de cara a la cámara. Pulsar cualquier botón lo corta. */
+  private festejar(dt: number) {
+    if (this.estado === 'victoria') {
+      const pulsa = this.reloj > VICTORIA.corta && [this.desdeAtaque, this.desdeEsquiva, this.desdeMagia, this.desdePulsacion].includes(0);
+      if (this.reloj < VICTORIA.dura && !pulsa) return;
+      this.peleado = false;
+      this.pasar('libre');
+      this.alAcabarVictoria?.();
+    } else if (this.ganada !== undefined) {
+      this.ganada += dt;
+      if (this.ganada > VICTORIA.caduca || this.vida <= 0) this.ganada = undefined;
+      else if (this.ganada > VICTORIA.espera && this.estado === 'libre' && this.enSuelo && !this.tajo && this.gesto >= FUEGO.gesto && this.carga === 0) {
+        this.ganada = undefined;
+        this.rumboVictoria = this.giroCamara + VICTORIA.ladea;
+        this.desdeAtaque = this.desdeEsquiva = this.desdeMagia = this.desdePulsacion = Infinity;
+        this.pasar('victoria');
+        this.alCelebrar?.(this.giroCamara);
+      }
+    }
+  }
+
   private giroCamara = 0;
 
   actualizar(giroCamara: number, dt: number) {
@@ -834,6 +873,7 @@ export class Jugador implements Luchador {
       this.sinSuelo = this.desdePulsacion = Infinity;
     }
 
+    this.festejar(dt);
     this.pirueta += dt;
     if (this.enSuelo || this.estado !== 'libre') this.pirueta = Infinity;
     if (this.enSuelo) this.doblado = false;
@@ -859,12 +899,13 @@ export class Jugador implements Luchador {
     const cara = this.caraAlFijado();
     const vuela = this.estado === 'vuelo' && this.velocidad.lengthSq() > 0.1;
     const brinca = this.estado === 'esquiva' && this.brinco;
-    if (this.tajo || brinca || vuela || lanza || (libre && (this.pedida.lengthSq() > 0 || cara))) {
-      const rumbo = this.tajo || brinca ? this.rumboTajo : vuela ? Math.atan2(this.velocidad.x * this.boca, this.velocidad.z * this.boca) : lanza ? this.rumboFuego : cara ? cara.rumbo : Math.atan2(this.pedida.x, this.pedida.z);
+    const festeja = this.estado === 'victoria';
+    if (this.tajo || brinca || vuela || lanza || festeja || (libre && (this.pedida.lengthSq() > 0 || cara))) {
+      const rumbo = this.tajo || brinca ? this.rumboTajo : vuela ? Math.atan2(this.velocidad.x * this.boca, this.velocidad.z * this.boca) : lanza ? this.rumboFuego : festeja ? this.rumboVictoria : cara ? cara.rumbo : Math.atan2(this.pedida.x, this.pedida.z);
       const actual = this.grupo.rotation.y;
       // Diferencia llevada a [-π, π] para girar siempre por el lado corto.
       const diferencia = Math.atan2(Math.sin(rumbo - actual), Math.cos(rumbo - actual));
-      const vuelta = diferencia * (1 - Math.exp((this.tajo || brinca ? -28 : -14) * dt));
+      const vuelta = diferencia * (1 - Math.exp((this.tajo || brinca ? -28 : festeja ? -7 : -14) * dt));
       this.grupo.rotation.y = actual + vuelta;
       if (dt > 0) giro = vuelta / dt;
     }
@@ -889,7 +930,8 @@ export class Jugador implements Luchador {
       mano: lanza ? posturaEn(LANZA_FUEGO, this.gesto) : this.carga > 0 ? posturaEn(CARGA_FUEGO, this.carga) : undefined,
       fuerza: lanza ? this.fuerzaFuego : this.carga,
       guardia: libre && this.enSuelo && this.armado ? 1 : 0,
-      porte: this.armado ? 'mano' : 'espalda',
+      porte: this.armado && !festeja ? 'mano' : 'espalda',
+      victoria: festeja ? { tiempo: this.reloj } : undefined,
       sigilo: this.enSuelo ? this.encogido / AGACHADO.baja : 0,
       pirueta: this.pirueta < DOBLE.dura ? Math.max(0.001, this.pirueta / DOBLE.dura) : 0,
       brinca: this.estado === 'esquiva' && this.brinco,
@@ -903,6 +945,13 @@ export class Jugador implements Luchador {
   /** De 0 a 1, lo que le falta el aire; y si ha peleado desde la última vez que se quedó tranquilo. */
   private cansa = 0;
   private peleado = false;
+  /** Segundos desde que cayó el último, si aún no lo ha celebrado. */
+  private ganada?: number;
+  private rumboVictoria = 0;
+  /** Se planta a celebrarlo mirando hacia ahí, y acaba. */
+  alCelebrar?: (rumbo: number) => void;
+  alAcabarVictoria?: () => void;
+  private gana = 0;
   private readonly mirado = new THREE.Vector3();
 
   private expresar(dt: number) {
@@ -913,14 +962,21 @@ export class Jugador implements Luchador {
     const pega = tajo && this.tiempo < tajo.encadena;
     const fuerte = pega && ((tajo.gala ?? 0) >= GRITA || (tajo.cierre && this.tiempo >= tajo.cierre.desde));
     const duele = estado === 'herido' || estado === 'vuelo' || estado === 'suelo' || this.vida <= 0;
-    // Al quedarse solo tras una pelea, media sonrisa.
+    // Al quedarse solo tras una pelea, sonríe; cada vez, de una manera.
     const contento = this.peleado && this.enCalma > 0.5 && this.enCalma < 3;
-    if (this.enCalma >= 3) this.peleado = false;
-    const animo = duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'esquiva' ? 'aprieta' : contento ? 'contento' : this.enCalma === 0 ? 'alerta' : 'calma';
+    if (this.enCalma >= 3) {
+      this.peleado = false;
+      this.gana++;
+    }
+    const festeja = this.estado === 'victoria';
+    const animo = festeja ? (this.reloj > VICTORIA.guiña ? 'pícaro' : 'calma') : duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'esquiva' ? 'aprieta' : contento ? GANA[this.gana % GANA.length] : this.enCalma === 0 ? 'alerta' : 'calma';
     const quien = this.fijado ?? this.masCerca();
     // En el pulso de espadas, a tope; en los tajos, más cuanto más fuertes.
     const empeño = estado === 'choque' ? 1 : pega ? 0.6 + 0.4 * (tajo.gala ?? 0) : this.carga > 0 ? 0.5 : duele ? 0.35 : 0;
-    this.muneco.expresar(dt, animo, this.cansa, empeño, quien && this.mirado.copy(quien.grupo.position).setY(quien.grupo.position.y + 1.6 * quien.grupo.scale.y));
+    // Celebrando, mira a la cámara.
+    const { x, y, z } = this.grupo.position;
+    if (festeja) this.mirado.set(x + 4 * Math.sin(this.rumboVictoria - VICTORIA.ladea), y + 1.62, z + 4 * Math.cos(this.rumboVictoria - VICTORIA.ladea));
+    this.muneco.expresar(dt, animo, festeja ? 0 : this.cansa, empeño, festeja ? this.mirado : quien && this.mirado.copy(quien.grupo.position).setY(quien.grupo.position.y + 1.6 * quien.grupo.scale.y));
   }
 
   /** El enemigo en pie más cercano, si está a la vista. */

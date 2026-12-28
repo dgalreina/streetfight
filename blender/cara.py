@@ -13,6 +13,7 @@ import vestuario as v
 
 CARPETA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cabeza")
 CARA, NUCA, BOCA, CUENCAS, ENCIAS, DIENTES = (0, 9230), (9230, 11144), (11144, 13226), (13226, 14034), (14034, 17006), (17006, 21496)
+ARRIBA, ABAJO = (17039, 19247), (19247, 21451)  # Los puntos de los dientes de cada lado.
 OJOS = (21451, 23021)  # Dónde empiezan los 770 puntos de cada globo.
 PESTANAS = (25351, 26035)  # Y los 684 de cada tira de pestañas.
 EXPOSICION = np.array((0.86, 0.80, 0.74))  # De la luz de la lámina al color de la piel.
@@ -21,12 +22,14 @@ EXPOSICION = np.array((0.86, 0.80, 0.74))  # De la luz de la lámina al color de
 # Los gestos que usa el juego, en el orden de src/expresion.ts: mezclas de los de ICT. Sin lado (_L, _R), los dos.
 GESTOS = (
     {"eyeBlink": 1.0},  # parpadea
-    {"browDown": 0.75, "eyeSquint": 0.35, "noseSneer": 0.12},  # ceño
-    {"browDown": 0.9, "eyeSquint": 0.7, "noseSneer": 0.65, "mouthUpperUp": 0.55, "mouthLowerDown": 0.65, "mouthStretch": 0.55, "cheekSquint": 0.6},  # aprieta los dientes
-    {"jawOpen": 0.62, "browDown": 0.85, "eyeSquint": 0.45, "noseSneer": 0.6, "mouthUpperUp": 0.45, "mouthLowerDown": 0.4, "mouthStretch": 0.35, "cheekSquint": 0.4},  # grita
-    {"jawOpen": 0.16, "eyeSquint": 1.0, "eyeBlink": 0.55, "browInnerUp": 0.35, "browDown": 0.5, "mouthStretch": 0.8, "mouthUpperUp": 0.35, "cheekSquint": 0.9, "noseSneer": 0.4},  # le duele
+    {"browDown": 1.15, "eyeSquint": 0.35, "noseSneer": 0.25, "mouthPress": 0.5, "mouthFrown": 0.25},  # ceño
+    {"browDown": 1.05, "eyeSquint": 0.6, "noseSneer": 0.45, "mouthUpperUp": 0.6, "mouthLowerDown": 0.65, "mouthStretch": 0.55, "cheekSquint": 0.3},  # aprieta los dientes
+    {"jawOpen": 0.62, "browDown": 1.0, "eyeSquint": 0.4, "noseSneer": 0.45, "mouthUpperUp": 0.45, "mouthLowerDown": 0.4, "mouthStretch": 0.35, "cheekSquint": 0.25},  # grita
+    {"jawOpen": 0.16, "eyeSquint": 1.0, "eyeBlink": 0.55, "browInnerUp": 1.15, "browDown": 0.45, "mouthStretch": 0.8, "mouthUpperUp": 0.4, "cheekSquint": 0.4, "noseSneer": 0.3},  # le duele
     {"jawOpen": 0.17, "mouthFunnel": 0.18},  # jadea
     {"mouthSmile_L": 0.75, "mouthSmile_R": 0.2, "cheekSquint_L": 0.4, "browOuterUp_R": 0.45, "eyeSquint": 0.2},  # media sonrisa
+    {"eyeBlink_L": 1.0, "eyeSquint_L": 0.5, "cheekSquint_L": 0.45, "browDown_L": 0.5, "browOuterUp_R": 0.35},  # guiña el izquierdo
+    {"jawOpen": 0.37, "mouthSmile_L": 0.7, "mouthSmile_R": 0.45, "mouthUpperUp": 0.12, "browOuterUp_R": 0.3, "LENGUA": 1.0},  # saca la lengua y se la muerde
 )
 MIRA = math.radians(18)  # Lo más que se van los ojos a un lado; arriba y abajo, lo mismo.
 AL_JUEGO = 0.945 * 1.21  # Lo que se encoge y se agranda después (ESCALA y CABEZA_GRANDE, en luchador.py).
@@ -280,11 +283,16 @@ class Molde:
         self.gestos = dict(zip(q["gestos"], q["D"].astype(np.float32)))
         self.oscuro = {"cara": q["oscuro_cara"] / 255.0, "nuca": q["oscuro_nuca"] / 255.0}
         lados = lambda k: (k,) if k in self.gestos else (k + "_L", k + "_R")
-        self.muecas = np.stack([sum(peso * self.gestos[g] for k, peso in mezcla.items() for g in lados(k)) for mezcla in GESTOS]) / 100 * AL_JUEGO
+        self.muecas = np.stack([sum(peso * self.gestos[g] for k, peso in mezcla.items() if k != "LENGUA" for g in lados(k)) for mezcla in GESTOS]) / 100 * AL_JUEGO
         X = q["X"].astype(np.float64)
         # La oreja, del tamaño de la de la lámina: crece hacia atrás y algo hacia arriba y hacia abajo, y donde nace no se mueve.
         fuera = rostro.suave(7.25, 7.95, abs(X[:, 0])) * (abs(X[:, 1] - 0.4) < 4) * (X[:, 2] < 0.2) * (X[:, 2] > -3.6) * (np.arange(len(X)) < 11248)
         X = X + np.stack((0 * fuera, 0.10 * fuera * (X[:, 1] - 0.6), -0.30 * fuera * np.clip(-X[:, 2], 0, None)), 1)
+
+        # Los dientes venían un centímetro por detrás de los labios: de lado se veía el hueco.
+        i, delante = np.arange(len(X)), rostro.suave(2.5, 6.5, X[:, 2])
+        X[:, 2] += delante * (0.68 * ((i >= ARRIBA[0]) & (i < ARRIBA[1])) + 0.84 * ((i >= ABAJO[0]) & (i < ABAJO[1])))
+        self.lengua = lengua(X, self.gestos["jawOpen"])
 
         X = np.stack((X[:, 0], -X[:, 2], X[:, 1]), 1) / 100
         # El cuello, centrado en el del cuerpo; los ojos, a su altura.
@@ -296,6 +304,7 @@ class Molde:
         atras = centro(C, alto) - centro(X[:11248], alto - sube)
         print(f"CABEZA sube {sube:.3f}, cuello atras {atras:.3f}, ojos del cuerpo {m.fondo(m.ojo.x, m.ojo.z):.3f} y suyos {X[self.lm[42]][1] + atras:.3f}")
         X += (0, atras, sube)
+        self.lengua["X"] = np.stack((self.lengua["X"][:, 0], -self.lengua["X"][:, 2], self.lengua["X"][:, 1]), 1) / 100 + (0, atras, sube)
         self.desplaza = (0, atras, sube)
         self.menton = menton + sube
         # El cuello se va posando en el del cuerpo, para que casen debajo de la camiseta.
@@ -347,6 +356,105 @@ class Molde:
             f = np.array([1 / (d + 1e-4) for _, _, d in cerca])
             D[:, j] = (self.muecas[:, [i for _, i, _ in cerca]] * f[None, :, None]).sum(1) / f.sum()
         apuntar_gestos(o.data, np.repeat(D, n, 1))
+
+
+def lengua(X, mandibula):
+    """La lengua, en los ejes y el tamaño de ICT (centímetros, mira a +Z): dónde descansa y cuánto se mueve en cada gesto. Va con la
+    mandíbula; y para sacarla, gorda y de comisura a comisura, se apoya en el labio de abajo y casi no lo pasa (28-12-2026: más
+    estrecha parecía la de un pollo)."""
+    n, m = 40, 32
+    t = 1 - (1 - np.linspace(0, 1, n)) ** 1.7  # Más juntos hacia la punta, que es lo que se ve.
+    f = 2 * math.pi * np.arange(m) / m
+
+    def forma(eje, ancho, grueso, cae, punta, hondo):
+        """`eje`: por dónde pasa, de atrás a la punta (x, y, z); `punta`: dónde empieza a redondearse; `hondo`: el surco."""
+        eje = np.array(eje, float)
+        paso = np.linspace(0, 1, len(eje))
+        C = np.stack([np.interp(t, paso, eje[:, k]) for k in range(3)], 1)
+        for _ in range(12):
+            C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4
+        va = np.gradient(C, axis=0)
+        va /= np.linalg.norm(va, axis=1)[:, None]
+        alto = np.cross(va, (1.0, 0, 0))
+        alto /= np.linalg.norm(alto, axis=1)[:, None]
+        punta = np.sqrt(np.clip(1 - np.clip((t - punta) / (1 - punta), 0, 1) ** 2.3, 0, 1))
+        w = np.interp(t, np.linspace(0, 1, len(ancho)), ancho) * np.maximum(punta, 0.02)
+        h = np.interp(t, np.linspace(0, 1, len(grueso)), grueso) * np.maximum(punta ** 0.55, 0.03)
+        c, s = np.cos(f), np.sin(f)
+        lado = np.sign(c) * abs(c) ** 0.85
+        P = C[:, None] + (w[:, None] * lado)[..., None] * np.array((1.0, 0, 0))
+        s = np.sign(s) * abs(s) ** 0.8
+        surco = hondo * np.exp(-(lado / 0.17) ** 2) * (s > 0) * (1 - 0.7 * t[:, None])
+        return (P + (h[:, None] * (s - surco - cae * lado ** 2))[..., None] * alto[:, None]).reshape(-1, 3)
+
+    quieta = forma([(0, -3.45, 2.2), (0, -3.05, 4.2), (0, -3.10, 6.0), (0, -3.42, 7.75)], (1.9, 1.85, 1.68, 1.4), (0.55, 0.5, 0.42, 0.28), -0.12, 0.74, 0.22)
+    fuera = forma([(0, -3.75, 3.0), (0, -3.55, 5.0), (0.03, -3.54, 7.0), (0.06, -3.60, 8.3), (0.08, -3.90, 8.98)], (1.7, 1.75, 2.0, 2.3, 2.32), (0.5, 0.46, 0.46, 0.58, 0.58), 0.06, 0.78, 0.05)
+    # Lo que baja la mandíbula, de lo que bajan los dientes de abajo.
+    a = X[ABAJO[0]:ABAJO[1]]
+    giro = np.linalg.lstsq(np.column_stack((a, np.ones(len(a)))), mandibula[ABAJO[0]:ABAJO[1]], rcond=None)[0]
+    baja = np.column_stack((quieta, np.ones(len(quieta)))) @ giro
+    D = [fuera - quieta if "LENGUA" in mezcla else 0.92 * mezcla.get("jawOpen", 0) * baja for mezcla in GESTOS]
+    caras = [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(n - 1) for j in range(m)]
+    caras += [tuple((n - 1) * m + j for j in range(m))]
+    return {"X": quieta, "D": np.stack(D), "F": caras, "t": np.repeat(t, m), "lado": np.tile(np.cos(f), n), "arriba": np.tile(np.sin(f), n)}
+
+
+def sombrear(o, valor):
+    """Lo oscuro que está cada vértice: la boca, cuanto más adentro, menos luz le llega."""
+    capa = o.data.color_attributes.new("tono", "FLOAT_COLOR", "POINT")
+    capa.data.foreach_set("color", np.column_stack((valor, np.ones(len(valor)))).astype(np.float32).ravel())
+    o.data.color_attributes.active_color = capa
+
+
+def poner_boca(molde):
+    """Dientes, encías y lengua."""
+    import bpy
+
+    encias = v.material("encias", rugosidad=0.42, color=(0.30, 0.075, 0.07))
+    dientes = v.material("dientes", rugosidad=0.34, color=(0.57, 0.455, 0.33))
+    o = de_cabeza(molde.malla("dentadura", (ENCIAS, DIENTES), (encias, dientes)))
+    P = np.array([w.co[:] for w in o.data.vertices])
+    frente = molde.X[ARRIBA[0]:ARRIBA[1], 1].min()
+    luz = lambda P: 0.10 + 0.90 * rostro.suave(0.034, 0.002, P[:, 1] - frente)
+    es_diente = np.zeros(len(P), bool)
+    for f in o.data.polygons:
+        if f.material_index == 1:
+            es_diente[list(f.vertices)] = True
+    tono = np.repeat(luz(P)[:, None], 3, 1)
+    # Junto a la encía el diente amarillea; abajo, algo más a la sombra.
+    borde = molde.X[ARRIBA[0]:ARRIBA[1], 2].min()
+    cuello = rostro.suave(0.002, 0.009, abs(P[:, 2] - borde))[:, None] * es_diente[:, None]
+    tono *= 1 - cuello * np.array((0.15, 0.27, 0.42))
+    tono[(P[:, 2] < borde + 0.0004) & es_diente] *= 0.86
+    sombrear(o, tono)
+
+    q = molde.lengua
+    malla = bpy.data.meshes.new("lengua")
+    malla.from_pydata(q["X"].tolist(), [], q["F"])
+    uv = np.column_stack((q["lado"] * 0.47 + 0.5, q["t"] * 0.96 + 0.02))
+    malla.uv_layers.new(name="UVMap").data.foreach_set("uv", np.array([uv[k] for f in malla.polygons for k in f.vertices], np.float32).ravel())
+    # Mate y rosada, con el granillo blanquecino de las papilas.
+    ruido = np.random.default_rng(5).normal(0, 1, (512, 512)).astype(np.float32)
+    grano = np.clip(borroso(ruido, 2.0) * 8.5 - 0.25, 0, 1)[..., None]
+    mancha = 1 + 0.9 * borroso(ruido, 14)[..., None] * 10 * 0.35
+    color = np.array((0.47, 0.165, 0.155)) * np.clip(mancha, 0.8, 1.2) * (1 - 0.32 * grano) + np.array((0.66, 0.38, 0.35)) * 0.32 * grano
+    carne = v.material("lengua", imagen("lengua", color), 0.6)
+    malla.materials.append(carne)
+    # Con su brillo, dentro de la boca reflejaban el cielo y se veían grises.
+    for mat, brilla in ((encias, 0.08), (dientes, 0.2), (carne, 0.1)):
+        mat.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = brilla
+    malla.shade_smooth()
+    malla.update()
+    centro = q["X"].mean(0)
+    if sum((f.center - Vector(centro)).dot(f.normal) for f in malla.polygons) < 0:
+        malla.flip_normals()
+    apuntar_gestos(malla, q["D"] / 100 * AL_JUEGO)
+    o = bpy.data.objects.new("lengua", malla)
+    bpy.context.scene.collection.objects.link(o)
+    azar = np.random.default_rng(8)
+    k = (0.12 + 0.88 * rostro.suave(0.35, 0.95, q["t"])) * azar.uniform(0.9, 1.05, len(q["t"])) * (1 - 0.10 * np.exp(-(q["lado"] / 0.2) ** 2))
+    sombrear(o, np.repeat(k[:, None], 3, 1))
+    de_cabeza(o)
 
 
 def pesar(objeto, cuerpo, menton):
@@ -661,10 +769,11 @@ def hacer(cuerpo):
     m = rostro.Medidas(cuerpo)
     molde = Molde(cuerpo, m)
     m.barbilla = molde.menton
-    interior = v.material("boca", rugosidad=0.35, color=(0.16, 0.035, 0.032))
+    interior = v.material("boca", rugosidad=0.35, color=(0.055, 0.012, 0.011))
+    interior.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.0
     cabeza = molde.malla("cabeza", (CARA, NUCA, BOCA, CUENCAS), (material_piel("cara", "cara.jpg", 1.0), material_piel("cara-nuca", "nuca.jpg", 0.8, 0.09), interior, interior))
     pesar(cabeza, cuerpo, molde.menton)
-    de_cabeza(molde.malla("dentadura", (ENCIAS, DIENTES), (v.material("encias", rugosidad=0.3, color=(0.32, 0.085, 0.08)), v.material("dientes", rugosidad=0.18, color=(0.58, 0.50, 0.40)))))
+    poner_boca(molde)
     poner_ojos(molde)
     poner_pelo(molde)
     for o in list(bpy.data.objects):

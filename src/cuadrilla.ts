@@ -72,6 +72,8 @@ export class Cuadrilla {
   /** Empieza una oleada; y ha caído el último de la anterior. */
   alEmpezar?: (oleada: number) => void;
   alVencer?: () => void;
+  /** Mientras diga que sí, la oleada siguiente no llega. */
+  esperar?: () => boolean;
   private turnos: Turno[] = [];
   /** El golpe que se ven venir, y los segundos que faltan para quitarse. */
   private viene?: { tajo: Tajo; falta: number };
@@ -131,7 +133,7 @@ export class Cuadrilla {
     // Se espera a que hayan desaparecido, porque son los mismos los que vuelven.
     if (!this.enemigos.every((e) => e.estado === 'fuera')) return;
     this.vuelta += dt;
-    if (this.vuelta < VUELTA) return;
+    if (this.vuelta < VUELTA || this.esperar?.()) return;
     this.oleada++;
     this.empezar(jugador);
   }
