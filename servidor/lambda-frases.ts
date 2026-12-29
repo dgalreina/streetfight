@@ -20,7 +20,7 @@ declare const awslambda: {
 };
 
 const LETRAS_MAXIMAS = 12_000;
-const { ORIGEN, CLAVE, CLAVE_VOZ, CLAVE_CHIRP } = process.env as Record<string, string>;
+const { ORIGEN, CLAVE, CLAVE_VOZ, CLAVE_CHIRP, CLAVE_ELEVEN } = process.env as Record<string, string>;
 
 export const handler = awslambda.streamifyResponse(async ({ requestContext, headers, body = '', isBase64Encoded }, salida) => {
   let abierta: Writable | undefined;
@@ -30,8 +30,9 @@ export const handler = awslambda.streamifyResponse(async ({ requestContext, head
     if (requestContext.http.method !== 'POST') throw new PeticionMala('Se espera un encargo');
     const texto = isBase64Encoded ? Buffer.from(body, 'base64').toString() : body;
     if (texto.length > LETRAS_MAXIMAS) throw new PeticionMala('Demasiado largo');
-    const [haiku, google, chirp] = await Promise.all([CLAVE, CLAVE_VOZ, CLAVE_CHIRP].map(leerClave));
-    for await (const entrega of inventar(JSON.parse(texto), { haiku, google, chirp }, new AbortController().signal)) {
+    // Sin la de ElevenLabs también hablan: con la voz de reserva.
+    const [haiku, google, chirp, eleven] = await Promise.all([...[CLAVE, CLAVE_VOZ, CLAVE_CHIRP].map(leerClave), leerClave(CLAVE_ELEVEN).catch(() => '')]);
+    for await (const entrega of inventar(JSON.parse(texto), { haiku, google, chirp, eleven }, new AbortController().signal)) {
       if ('gasto' in entrega && entrega.fallo) console.warn(entrega.fallo.slice(0, 300));
       (abierta ?? abrir(200)).write(`${JSON.stringify(entrega)}\n`);
     }

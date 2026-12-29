@@ -5,10 +5,12 @@ import { DE_ELLA, type DeElla, type Ocurrencia } from '../src/guion.ts';
 import { PeticionMala } from './mando.ts';
 import { alAzar, gastada, linea, palabras, reir } from './textos.ts';
 import type { Gasto } from './frases.ts';
-import { hablar, type Claves } from './voz.ts';
+import { recitar } from './chirp.ts';
+import { declamar } from './eleven.ts';
+import type { Claves } from './voz.ts';
 
-// Lo que dice la chica del látigo, que pelea sola y le habla al guerrero: se lo inventa Haiku, aparte de la banda, y siempre con la voz
-// que menos tarda.
+// Lo que dice la chica del látigo, que pelea sola y le habla al guerrero: se lo inventa Haiku, aparte de la banda, y con su propia voz,
+// de ElevenLabs (`eleven`, en voces/latigadora.json); si esa falla, con la de reserva de Google.
 
 const MODELO = 'claude-haiku-5-5';
 const RESPUESTA = 900;
@@ -89,7 +91,7 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
     { signal: corte },
   );
   if (respuesta.stop_reason !== 'end_turn') throw new Error(`Frases sin acabar: ${respuesta.stop_reason}`);
-  const gasto: Gasto = { entra: respuesta.usage.input_tokens, sale: respuesta.usage.output_tokens, voz: 0, buena: 0, chirp: 0 };
+  const gasto: Gasto = { entra: respuesta.usage.input_tokens, sale: respuesta.usage.output_tokens, voz: 0, buena: 0, chirp: 0, eleven: 0 };
   const { frases } = JSON.parse(respuesta.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as { frases: { encargo: number; texto: string }[] };
   const usadas = [...latigadora.ejemplos, ...dichas].map(palabras);
   const buenas = new Map<DeElla, string>();
@@ -103,8 +105,19 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
   let fallo: string | undefined;
   if (buenas.size) {
     try {
-      const { audios, modelo, gastado } = await hablar([...buenas.values()].map((texto) => ({ texto, actua: '' })), LATIGADORA, claves, corte, true);
-      gasto[modelo] += gastado;
+      const textos = [...buenas.values()];
+      let audios = textos.map(() => '');
+      if (claves.eleven) {
+        const suya = await declamar(textos, latigadora.eleven, claves.eleven, corte);
+        ({ audios, fallo } = suya);
+        gasto.eleven = suya.gastado;
+      }
+      const mudas = textos.flatMap((_, i) => (audios[i] ? [] : [i]));
+      if (mudas.length && !corte.aborted) {
+        const reserva = await recitar(mudas.map((i) => textos[i]), LATIGADORA, claves.chirp, corte);
+        gasto.chirp += reserva.gastado;
+        mudas.forEach((i, n) => (audios[i] = reserva.audios[n]));
+      }
       for (const [i, [momento, texto]] of [...buenas].entries()) if (audios[i]) yield { quien: LATIGADORA, momento, texto, audio: audios[i] };
     } catch (error) {
       fallo = error instanceof Error ? error.message : String(error);

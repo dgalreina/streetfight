@@ -80,9 +80,9 @@ export function mandoLocal(claves: Claves): Plugin {
             if (!respuesta.headersSent) respuesta.setHeader('Content-Type', 'application/x-ndjson');
             respuesta.write(`${JSON.stringify(entrega)}\n`);
             if ('gasto' in entrega) {
-              const { entra, sale, voz, buena, chirp } = entrega.gasto;
+              const { entra, sale, voz, buena, chirp, eleven } = entrega.gasto;
               gastado += (entra * PRECIO.entra + sale * PRECIO.sale + voz * PRECIO.voz + buena * PRECIO.buena + chirp * PRECIO.chirp) / 1e6;
-              logger.info(`Frases en ${pasa()} s${chirp ? ', con la voz de reserva' : ''} (van ${gastado.toFixed(4)} $)${entrega.fallo ? ` - alguna ha fallado: ${entrega.fallo}` : ''}`);
+              logger.info(`Frases en ${pasa()} s${chirp ? ', con la voz de reserva' : ''}${eleven ? `, ${eleven} créditos de ElevenLabs` : ''} (van ${gastado.toFixed(4)} $)${entrega.fallo ? ` - alguna ha fallado: ${entrega.fallo}` : ''}`);
             } else logger.info(`  ${pasa()} s ${entrega.quien} ${entrega.momento}: ${entrega.texto}${entrega.replica ? ` // ${entrega.replica.quien}: ${entrega.replica.texto}` : ''}`);
           }
           respuesta.end();

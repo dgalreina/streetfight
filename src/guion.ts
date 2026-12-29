@@ -392,8 +392,8 @@ export class Guion {
   private recibir(entrega: Ocurrencia | { gasto: Partial<Cuenta>; espera?: number }, desde: number, { rapida, presentes }: Encargo) {
     if ('gasto' in entrega) {
       apuntar(entrega.gasto);
-      const { voz, buena, chirp } = entrega.gasto;
-      const usadas = [voz && 'Gemini barata', buena && 'Gemini buena', chirp && 'Chirp (reserva)'].filter(Boolean);
+      const { voz, buena, chirp, eleven } = entrega.gasto;
+      const usadas = [voz && 'Gemini barata', buena && 'Gemini buena', chirp && 'Chirp (reserva)', eleven && 'ElevenLabs'].filter(Boolean);
       if (usadas.length) this.ultima = { voz: usadas.join(' + '), tarda: (performance.now() - desde) / 1000 };
       if (rapida) return false;
       // Google cuenta a los que hablan solo con la voz que actúa: con la de reserva se puede pedir de todos a la vez.

@@ -83,10 +83,11 @@ export class Ajustes {
           ${fila('Frases oídas', numero(ahora.frases), numero(total.frases))}
           ${fila('Tokens de voz', numero(ahora.voz + ahora.buena), numero(total.voz + total.buena))}
           ${fila('Letras, voz de reserva', numero(ahora.chirp), numero(total.chirp))}
+          ${fila('Créditos, voz de Xemini', numero(ahora.eleven), numero(total.eleven))}
           ${fila('Dinero', dinero(eurosVoz(ahora)), dinero(eurosVoz(total)))}
         </tbody>
       </table>
-      <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado: de la voz de reserva, Google regala el primer millón de letras al mes y aquí no se descuenta.</p>
+      <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado: de la voz de reserva, Google regala el primer millón de letras al mes y aquí no se descuenta; la de Xemini va con la cuota del mes y no está sumada.</p>
       <p><a href="https://ludicon.com/sparkjs/" target="_blank" rel="noopener">Powered by spark.js⚡️</a></p>`;
   }
 }

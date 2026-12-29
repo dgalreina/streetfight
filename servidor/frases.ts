@@ -248,6 +248,8 @@ export interface Gasto {
   buena: number;
   /** Letras dichas con la voz de reserva. */
   chirp: number;
+  /** Créditos de ElevenLabs. */
+  eleven?: number;
 }
 
 /** Se llama a sí mismo por su nombre: suena a que habla otro. */

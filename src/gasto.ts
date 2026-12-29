@@ -17,9 +17,11 @@ export interface Cuenta {
   buena: number;
   /** Letras dichas con la voz de reserva. */
   chirp: number;
+  /** Créditos de ElevenLabs, que van con la cuota del mes: no se pasan a dinero. */
+  eleven: number;
 }
 
-const CERO: Cuenta = { ordenes: 0, entra: 0, sale: 0, frases: 0, voz: 0, buena: 0, chirp: 0 };
+const CERO: Cuenta = { ordenes: 0, entra: 0, sale: 0, frases: 0, voz: 0, buena: 0, chirp: 0, eleven: 0 };
 
 function leer(): Cuenta {
   const cuenta = { ...CERO };

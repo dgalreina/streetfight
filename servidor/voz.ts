@@ -45,6 +45,8 @@ export interface Claves {
   google: string;
   /** La de la voz de reserva. */
   chirp: string;
+  /** La de ElevenLabs, solo para la chica del látigo; si falta, habla con la de reserva. */
+  eleven?: string;
 }
 
 export interface Papel {
