@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abrir, avanzar, fallar, paso } from './carga';
+import { abrir, fallar, paso } from './carga';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
 import { CARACTERES } from './caracteres';
@@ -20,15 +20,13 @@ import { Medidas } from './medidas';
 import { BOTON } from './palancas';
 import { ESTRENO } from './patron';
 import { Portada } from './portada';
+import { preparar, vigilar } from './preparar';
 import { bloques } from './obstaculos';
 import { Ladridos } from './ladridos';
 import { Sofi } from './sofi';
 
-const renderer = new THREE.WebGPURenderer({
-  antialias: true,
-  powerPreference: 'high-performance',
-  forceWebGL: new URLSearchParams(location.search).has('webgl'), // Para comparar las dos formas de dibujar en un mismo aparato.
-});
+const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
+vigilar(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -214,15 +212,8 @@ ajustes.alPatron = () => empezar(ESTRENO);
 
 await jugador.listo.catch((error) => fallar(error, true));
 paso('personaje');
-avanzar(0.92, 'Preparando la calle');
 // Lo que tarda la gráfica en prepararse, aquí y no al primer golpe de vista.
-await renderer.compileAsync(escena, camara.camara);
-paso('materiales');
-// Y las sombras, que se preparan al dibujar por primera vez.
-renderer.render(escena, camara.camara);
-paso('sombras');
-await (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
-paso('gráfica');
+await preparar(renderer, escena, camara.camara).catch((error) => fallar(error));
 
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {

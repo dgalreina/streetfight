@@ -7,7 +7,7 @@ import { materialRoughness, mix, normalViewGeometry, positionGeometry, positionV
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { doblarPierna, doblarTorso, plegar } from './arrugas';
-import { bajar } from './carga';
+import { anotar, bajar, empezarA } from './carga';
 import { type Animo, arrugar, esconderAxila, Expresion, gesticular, type Musculo, type Pliegue } from './expresion';
 import type { Mano } from './manos';
 import { MaterialPelo, MaterialPiel } from './vivo';
@@ -52,7 +52,12 @@ export async function cargarEspada(url: string) {
 /** Lo descarga una sola vez. */
 export function cargarCuerpo(url: string) {
   const lector = () => new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
-  return (modelo ??= bajar(url).then((datos) => lector().parseAsync(datos, '')).then(({ scene }) => {
+  return (modelo ??= bajar(url).then((datos) => {
+    empezarA('Montando el protagonista');
+    return lector().parseAsync(datos, '');
+  }).then(({ scene }) => {
+    anotar('Protagonista descomprimido');
+    empezarA('Vistiendo al protagonista');
     scene.updateMatrixWorld(true);
     let apuntado = '';
     const mallas: THREE.SkinnedMesh[] = [];

@@ -21,10 +21,11 @@ function grafica(renderer: THREE.WebGPURenderer) {
 const segundos = (s: number) => `${s.toFixed(1).replace('.', ',')} s`;
 
 function carga() {
-  const { total, descarga, megas, guardado, pasos } = tardanza;
+  const { total, descarga, megas, guardado, pasos, programas, fallos } = tardanza;
   if (!total) return 'Carga: aún cargando';
   const bajada = descarga ? ` · ${guardado ? 'ya guardado' : 'descarga'} ${segundos(descarga)} (${Math.round(megas)} MB)` : '';
-  return `Carga: ${segundos(total)}${bajada}\n  ${pasos.map(([nombre, s]) => `${nombre} ${s.toFixed(1).replace('.', ',')}`).join(' · ')}`;
+  const lentos = [...programas].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return `Carga: ${segundos(total)}${bajada}\n  ${pasos.map(([nombre, s]) => `${nombre} ${s.toFixed(1).replace('.', ',')}`).join(' · ')}\n  Lo más lento: ${lentos.map(([nombre, s]) => `${nombre} ${s.toFixed(1).replace('.', ',')}`).join(' · ')}${fallos.length ? `\n  ${fallos.length} fallos al cargar: ${fallos[0]}` : ''}`;
 }
 
 export class Medidas {
