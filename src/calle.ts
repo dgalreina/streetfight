@@ -140,6 +140,21 @@ export function libreHastaPared(p: Punto, dx: number, dz: number, maxima: number
   return libre;
 }
 
+/** La primera pared que hay entre los dos, a `margen` de ella: por dónde la corta (0 a 1) y su plano. */
+export function paredEntre(de: Punto, a: Punto, margen: number) {
+  let elegida: { t: number; nx: number; ny: number; nz: number; d: number } | undefined;
+  for (const w of paredes) {
+    if (lejos(de, w.a, w.largo + 4)) continue;
+    const [sale, llega] = [de, a].map((p) => (p.x - w.a.x) * w.nx + (p.z - w.a.z) * w.nz - margen);
+    if (llega >= 0 || sale < -margen) continue;
+    const t = Math.max(0, sale / (sale - llega));
+    if (elegida && t >= elegida.t) continue;
+    const alo = ((de.x + (a.x - de.x) * t - w.a.x) * (w.b.x - w.a.x) + (de.z + (a.z - de.z) * t - w.a.z) * (w.b.z - w.a.z)) / w.largo;
+    if (alo >= -margen && alo <= w.largo + margen) elegida = { t, nx: w.nx, ny: 0, nz: w.nz, d: w.a.x * w.nx + w.a.z * w.nz + margen };
+  }
+  return elegida;
+}
+
 /** No hay ninguna pared entre los dos. */
 export function seVen(p: Punto, q: Punto) {
   const cruz = (o: Punto, a: Punto, b: Punto) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);

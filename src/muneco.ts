@@ -4,6 +4,8 @@ import { MECHA, PATRON } from './caracteres';
 import { cargarCuerpo, cargarEspada, Cuerpo } from './cuerpo';
 import { Mano, PUNO, type Gesto } from './manos';
 import { posturaEn, type Tajo } from './tajos';
+import type { Bloque } from './colisiones';
+import { primerTope, type Frente } from './topes';
 import { andar, correr, vuelo, type Andar } from './andares';
 
 const { lerp, smoothstep, damp, clamp } = THREE.MathUtils;
@@ -222,6 +224,11 @@ function paso(fase: number, apoyo: number, zancada: number, c: number, prota: nu
     lerp(empuje, -0.25, smoothstep(s, 0.1, 0.9)) + 0.5 * c * arco,
   ];
 }
+
+/** Lo que se deja entre la pared y la mano o la hoja; y lo que se recoge la mano, como mucho, para no atravesar a nadie. */
+const HUECO_MANO = 0.13;
+const HUECO_HOJA = 0.03;
+const RECOGE = 0.3;
 
 /** Muñeco articulado provisional, con los pies en el origen y mirando hacia +Z (su derecha es -X). */
 export class Muneco {
@@ -923,6 +930,106 @@ export class Muneco {
     if (this.carne) Object.assign(this.carne, { victoria: coge, pulgar: this.pulgar });
     const metida = Math.max(this.funda, sacada >= umbral ? carril : 0);
     if (metida > 0.001) this.ponerEspada(derecho.punta, this.enEspalda, metida);
+  }
+
+  /** Dónde está rozando la hoja una pared o una caja, si la roza. */
+  readonly roce = new THREE.Vector3();
+  rozando = false;
+  private pesoFrente = 0;
+  /** Por dónde iría la hoja si no se apartara de los cuerpos: con esto se mide el golpe. */
+  private readonly cruda = [new THREE.Vector3(), new THREE.Vector3()];
+  private apartada = false;
+
+  corte(base: THREE.Vector3, punta: THREE.Vector3) {
+    if (!this.apartada || this.rozando) return this.hoja(base, punta);
+    base.copy(this.cruda[0]);
+    punta.copy(this.cruda[1]);
+  }
+
+  /**
+   * Con la postura ya puesta, recoge la mano y tumba la hoja para que no se metan en `bloques` ni en los cuerpos de `delante`; si no los hay,
+   * vuelve poco a poco a la postura.
+   */
+  frenar(dt: number, bloques: readonly Bloque[], delante: readonly Frente[]) {
+    this.rozando = this.apartada = false;
+    this.pesoFrente = damp(this.pesoFrente, delante.length ? 1 : 0, delante.length ? 40 : 16, dt);
+    if (!this.acero?.visible || this.sacada < 1 || this.funda > 0.02 || this.bandera > 0) return;
+    const brazo = this.brazos[1];
+    const { punta } = brazo;
+    const [mano, puno, pico, hoja, nueva, eje] = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+    const giro = new THREE.Quaternion();
+    const medir = () => {
+      punta.updateWorldMatrix(true, false);
+      this.acero!.updateWorldMatrix(false, true);
+      punta.getWorldPosition(mano);
+      this.acero!.getWorldPosition(puno);
+      this.puntoPunta.getWorldPosition(pico);
+      return hoja.copy(pico).sub(puno).length();
+    };
+    let largo = medir();
+    // La mano: que no pase la pared, y que se recoja si la hoja no cabe delante del otro.
+    const centro = this.grupo.parent!.getWorldPosition(new THREE.Vector3()).setY(mano.y);
+    const va = mano.clone();
+    const muro = primerTope(bloques, centro, mano, HUECO_MANO);
+    if (muro) va.addScaledVector(nueva.set(muro.nx, muro.ny, muro.nz), muro.d - va.dot(nueva));
+    const planos: { n: THREE.Vector3; d: number }[] = [];
+    for (const f of delante) {
+      const n = new THREE.Vector3(f.nx, 0, f.nz);
+      const [d, alto, bajo] = [f.x * f.nx + f.z * f.nz + f.sale, puno.dot(n), pico.dot(n)];
+      if (bajo >= d || alto <= bajo) continue;
+      const t = clamp((alto - d) / (alto - bajo), 0, 1);
+      // Lo que más se acerca al centro el trozo de hoja que queda detrás del plano.
+      const punta = (pico.x - f.x) * f.nz - (pico.z - f.z) * f.nx;
+      const entra = lerp((puno.x - f.x) * f.nz - (puno.z - f.z) * f.nx, punta, t);
+      const lado = punta * entra < 0 ? 0 : Math.min(Math.abs(punta), Math.abs(entra));
+      const peso = this.pesoFrente * (1 - smoothstep(lado, f.ancho[0], f.ancho[1]));
+      if (peso < 0.01) continue;
+      va.addScaledVector(n, peso * clamp(0.6 * (d - bajo), 0, RECOGE));
+      planos.push({ n, d: lerp(bajo, d, peso) });
+    }
+    this.apartada = planos.length > 0;
+    if (this.apartada) this.hoja(this.cruda[0], this.cruda[1]);
+    if (va.distanceToSquared(mano) > 1e-8) this.recoger(brazo, va);
+    for (let n = 0; n < 3; n++) {
+      largo = medir();
+      hoja.divideScalar(largo);
+      const tope = primerTope(bloques, puno, pico, HUECO_HOJA);
+      const todos = tope ? [{ n: eje.set(tope.nx, tope.ny, tope.nz), d: tope.d }, ...planos] : planos;
+      if (tope) {
+        this.rozando = true;
+        this.roce.copy(pico).addScaledVector(eje, tope.d - pico.dot(eje));
+      }
+      nueva.copy(hoja);
+      for (const { n: fuera, d } of todos) {
+        const cabe = clamp((puno.dot(fuera) - d) / largo, 0, 1);
+        if (-nueva.dot(fuera) <= cabe + 1e-4) continue;
+        // Lo que no cabe de frente se va a lo largo: hacia donde ya iba y, si iba derecha, hacia arriba.
+        nueva.addScaledVector(fuera, -nueva.dot(fuera));
+        nueva.y += 0.15 * (1 - Math.abs(fuera.y));
+        nueva.normalize().multiplyScalar(Math.sqrt(1 - cabe * cabe)).addScaledVector(fuera, -cabe);
+      }
+      if (nueva.distanceToSquared(hoja) < 1e-6) break;
+      const suya = punta.getWorldQuaternion(new THREE.Quaternion()).premultiply(giro.setFromUnitVectors(hoja, nueva.normalize()));
+      punta.quaternion.copy(punta.parent!.getWorldQuaternion(giro).invert().multiply(suya));
+    }
+    if (this.pesoDos > 0.01) this.asir(this.pesoDos);
+  }
+
+  /** Lleva la muñeca a ese sitio del mundo sin girar la mano ni cambiar el codo de lado. */
+  private recoger(brazo: Miembro, sitio: THREE.Vector3) {
+    const { raiz, medio, punta } = brazo;
+    const mira = punta.getWorldQuaternion(new THREE.Quaternion());
+    const tronco = this.cadera.quaternion.clone().multiply(this.pelvis.quaternion).multiply(this.cintura.quaternion).multiply(this.pecho.quaternion);
+    const enPecho = (v: THREE.Vector3) => this.pecho.worldToLocal(v);
+    const hombro = enPecho(raiz.getWorldPosition(new THREE.Vector3()));
+    const codo = enPecho(medio.getWorldPosition(new THREE.Vector3())).sub(hombro).applyQuaternion(tronco);
+    const v = enPecho(sitio.clone());
+    v.x += HOMBRO;
+    v.y -= 0.22;
+    v.applyQuaternion(tronco);
+    this.llevarMano(brazo, v.x, v.y, v.z, 1, codo);
+    medio.updateWorldMatrix(true, false);
+    punta.quaternion.copy(medio.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(mira));
   }
 
   /** Rodando, lo sube o lo baja hasta que lo que más cuelga roza el suelo. Se llama con la postura ya puesta. */

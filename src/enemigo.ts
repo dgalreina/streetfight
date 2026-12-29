@@ -3,6 +3,7 @@ import { camino, seVen } from './calle';
 import { FURIA, MODOS } from './caracteres';
 import type { Golpe, Luchador } from './combate';
 import { alturaSuelo, desplazar, distanciaLibre, ESCALON, type Bloque } from './colisiones';
+import { acomodar, frentes } from './topes';
 import type { Orden } from './mando';
 import { COLORADO, Muneco, pasos, type Estado } from './muneco';
 import { ATAQUES_ENEMIGO, CHOQUE, DISPARO, EMPELLON, VENCIDO, type Tajo } from './tajos';
@@ -438,6 +439,44 @@ export class Enemigo implements Luchador, Hablante {
     return this.estado === 'pie' || this.estado === 'ataca';
   }
 
+  filo(base: THREE.Vector3, punta: THREE.Vector3) {
+    this.muneco.corte(base, punta);
+  }
+
+  get roce() {
+    return this.muneco.rozando ? this.muneco.roce : undefined;
+  }
+
+  /** Tendido o cayendo: hacia dónde le queda la cabeza y lo largo que es en el suelo. */
+  get tendido() {
+    if (this.tumbado < 0.5 || this.estado === 'fuera') return undefined;
+    return { rumbo: this.grupo.rotation.y + (this.boca < 0 ? Math.PI : 0), largo: 1.7 * Math.sin((Math.PI / 2) * this.tumbado) * this.grupo.scale.y };
+  }
+
+  private estampado = false;
+
+  /** Ni el cuerpo caído ni la espada se meten en paredes, cajas o personas. */
+  private respetar(jugador: THREE.Vector3, dt: number) {
+    const { position, rotation, scale } = this.grupo;
+    if (this.tumbado > 0.05) {
+      const mueve = acomodar(this.bloques, position, rotation.y + (this.boca < 0 ? Math.PI : 0), Math.sin((Math.PI / 2) * this.tumbado) * scale.y);
+      const v = Math.hypot(this.velocidad.x, this.velocidad.z);
+      // Contra la pared: suena y pierde lo que llevaba.
+      if (mueve > 0.02 && v > 2 && this.estado === 'vuelo') {
+        if (!this.estampado) this.alCaer?.(v * 0.8);
+        this.estampado = true;
+        this.velocidad.x *= 0.3;
+        this.velocidad.z *= 0.3;
+      }
+    } else this.estampado = false;
+    if (!this.enPie || this.clase === 'tirador') return;
+    const delante = this.presa && !(this.tajo && !this.tajo.roza) ? frentes(position, [this.presa], false) : [];
+    if (jugador.distanceToSquared(position) < 900) this.muneco.frenar(dt, this.bloques, delante);
+  }
+
+  /** A quien ataca: su espada no lo atraviesa. */
+  presa?: Luchador;
+
   hoja(base: THREE.Vector3, punta: THREE.Vector3) {
     this.muneco.hoja(base, punta);
   }
@@ -710,6 +749,7 @@ export class Enemigo implements Luchador, Hablante {
       volando: this.estado === 'vuelo',
       mano: this.gesto ? this.gesto : this.agarrado > 0 && this.enPie ? [0.02 + 0.07 * Math.sin(this.tumbos * 24), 0.16 + 0.05 * Math.sin(this.tumbos * 19), 0.3, 0.1] : this.estado === 'sujeto' ? AHOGO : !this.enPie ? undefined : this.clase === 'escudo' ? (this.cubierto ? CUBIERTO : APARTADO) : this.manda && this.sabe && this.habla > 0 && this.estado === 'pie' ? SENALA : undefined,
     });
+    this.respetar(jugador, dt);
     this.encender();
     this.ocupar();
   }

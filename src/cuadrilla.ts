@@ -1,4 +1,4 @@
-import type { Object3D, Vector3 } from 'three/webgpu';
+import { MathUtils, type Object3D, type Vector3 } from 'three/webgpu';
 import { enCalle, recorrido, tramo } from './calle';
 import type { Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
@@ -26,6 +26,11 @@ const PACIENCIA = 4;
 const MEDIA_VUELTA = 6;
 /** Lo más cerca que pueden estar dos de ellos. */
 const HUECO = 0.75;
+interface Apartable {
+  apartar(dx: number, dz: number): void;
+}
+/** Lo que se aparta de una vez a un caído, como mucho. */
+const EMPUJON = 0.06;
 
 /** Los que llama el Patrón: con qué parte de la vida de siempre, y a cuántos metros salen. Si él cae, huyen: hasta dónde y cuántos segundos. */
 const LLAMADOS = { vida: 0.75, metros: 15, lejos: 20, dura: 6 };
@@ -247,6 +252,31 @@ export class Cuadrilla {
   }
 
   private separar() {
+    // A los caídos se los aparta con el pie: nadie se queda de pie dentro de uno, ni dos caen en el mismo sitio.
+    for (const e of this.enemigos) {
+      const { tendido } = e;
+      if (!tendido || e.enElAire) continue;
+      const { position: p } = e.grupo;
+      const [sen, cos] = [Math.sin(tendido.rumbo) * tendido.largo, Math.cos(tendido.rumbo) * tendido.largo];
+      const otros = this.enemigos.filter((o) => o !== e && (o.enPie || o.tendido)).map((o) => ({ sitio: o.grupo.position, tendido: o.tendido, quien: o as Apartable }));
+      if (this.mando.rival) otros.push({ sitio: this.mando.rival.grupo.position, tendido: undefined, quien: this.mando.rival });
+      for (const { sitio, tendido: t, quien } of otros) {
+        // De otro caído, su centro.
+        const [x, z] = t ? [sitio.x + (Math.sin(t.rumbo) * t.largo) / 2, sitio.z + (Math.cos(t.rumbo) * t.largo) / 2] : [sitio.x, sitio.z];
+        if (Math.abs(sitio.y - p.y) > 0.6) continue;
+        const parte = MathUtils.clamp(((x - p.x) * sen + (z - p.z) * cos) / (sen * sen + cos * cos || 1), 0, 1);
+        const [dx, dz] = [p.x + sen * parte - x, p.z + cos * parte - z];
+        const d = Math.hypot(dx, dz) || 0.01;
+        const hueco = t ? 0.6 : 0.36;
+        if (d >= hueco) continue;
+        const cuanto = Math.min(EMPUJON, hueco - d) / d;
+        const [antesX, antesZ] = [p.x, p.z];
+        e.apartar(dx * cuanto, dz * cuanto);
+        // Si el caído está contra la pared y no cede, se aparta el otro.
+        const cede = Math.hypot(p.x - antesX, p.z - antesZ) / (cuanto * d);
+        if (cede < 0.5) quien.apartar(-dx * cuanto, -dz * cuanto);
+      }
+    }
     this.enemigos.forEach((a, i) => {
       for (const b of this.enemigos.slice(i + 1)) {
         if (!a.enPie || !b.enPie) continue;

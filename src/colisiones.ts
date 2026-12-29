@@ -106,6 +106,33 @@ export function desplazar(
   }
 }
 
+/** La primera cara de un bloque que corta la línea entre los dos, a `margen` de ella: por dónde (0 a 1) y su plano. */
+export function caraEntre(bloques: readonly Bloque[], de: Punto, a: Punto, margen: number) {
+  let elegida: { t: number; nx: number; ny: number; nz: number; d: number } | undefined;
+  for (const b of bloques) {
+    const [o, f] = [enBloque(b, de), enBloque(b, a)];
+    let entra = -Infinity;
+    let sale = Infinity;
+    let cara = [0, 0, 0];
+    for (const [i, [desde, hasta, min, max]] of [[o.x, f.x, b.x0, b.x1], [de.y, a.y, b.y0, b.y1], [o.z, f.z, b.z0, b.z1]].entries()) {
+      const va = hasta - desde;
+      if (Math.abs(va) < 1e-9) {
+        if (desde <= min - margen || desde >= max + margen) entra = Infinity;
+        continue;
+      }
+      const [cerca, lejos] = va > 0 ? [min - margen, max + margen] : [max + margen, min - margen];
+      const t = (cerca - desde) / va;
+      if (t > entra) [entra, cara] = [t, [0, 0, 0].map((_, k) => (k === i ? -Math.sign(va) : 0))];
+      sale = Math.min(sale, (lejos - desde) / va);
+    }
+    if (entra < 0 || entra > 1 || entra >= sale || (elegida && entra >= elegida.t)) continue;
+    const n = girar(cara[0], cara[2], b.giro ?? 0);
+    const [x, y, z] = [de.x + (a.x - de.x) * entra, de.y + (a.y - de.y) * entra, de.z + (a.z - de.z) * entra];
+    elegida = { t: entra, nx: n.x, ny: cara[1], nz: n.z, d: x * n.x + y * cara[1] + z * n.z };
+  }
+  return elegida;
+}
+
 function corteRayo(b: Bloque, desde: Punto, hacia: Punto, margen: number) {
   const o = { ...enBloque(b, desde), y: desde.y };
   const d = { ...girar(hacia.x, hacia.z, -(b.giro ?? 0)), y: hacia.y };

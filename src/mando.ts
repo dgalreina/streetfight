@@ -99,7 +99,7 @@ export class Mando {
   private celebrado = false;
   private readonly consejero = new Consejero();
   /** El jugador, para contarle a Haiku cómo pelea y cómo va. */
-  rival?: { readonly grupo: Object3D; readonly vida: number; readonly vidaMaxima: number; readonly estado: string };
+  rival?: { apartar(dx: number, dz: number): void; readonly grupo: Object3D; readonly vida: number; readonly vidaMaxima: number; readonly estado: string };
   private oleada = 1;
   /** Con cuántos empezó la oleada. */
   private vinieron = 1;

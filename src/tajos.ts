@@ -47,6 +47,8 @@ export interface Tajo {
   dosManos?: readonly [number, number];
   /** Cuándo la quita de ahí; si no se dice, al poder encadenar. */
   quita?: number;
+  /** Raja sin atravesar: la hoja se queda por delante del cuerpo y resbala por él. */
+  roza?: boolean;
   /** A qué distancia se planta para darlo. */
   distancia?: number;
   /** Da una vuelta entera sobre sí mismo entre estos dos momentos. */
@@ -124,7 +126,7 @@ export const TAJOS: readonly Tajo[] = [
       [0.3, 0.32, 0.05, -0.38, 0.36, 0.28],
       [0.52, 0.32, 0, -0.36, 0.32, 0.22],
     ],
-    filo: TUMBADO, activo: [0.1, 0.28], impacto: 0.17, encadena: 0.3, fin: 0.5,
+    filo: TUMBADO, activo: [0.1, 0.28], impacto: 0.17, encadena: 0.3, fin: 0.5, distancia: 1.5, roza: true,
     dano: 12, empuje: 3.4, derriba: false, pausa: 0.065, temblor: 0.035, gala: 0.1,
   },
   {
@@ -147,7 +149,7 @@ export const TAJOS: readonly Tajo[] = [
       [0.32, 0.5, 0.05, 0.1, -0.32, -0.08],
       [0.52, 0.49, 0, 0.12, -0.27, -0.05],
     ],
-    filo: TUMBADO, activo: [0.09, 0.27], impacto: 0.16, encadena: 0.3, fin: 0.5,
+    filo: TUMBADO, activo: [0.09, 0.27], impacto: 0.16, encadena: 0.3, fin: 0.5, distancia: 1.5, roza: true,
     dano: 12, empuje: 3.2, derriba: false, pausa: 0.065, temblor: 0.04, gala: 0.25,
   },
   {
@@ -728,7 +730,7 @@ export const ATAQUES_ENEMIGO: readonly Tajo[] = [
       [1.15, 0.36, -0.2, 0.2, 0.32, 1.9, 0.8, 0.18, 0.1, 1],
     ],
     filo: TUMBADO, activo: [0.63, 0.81], impacto: 0.7, encadena: 9, fin: 1.25,
-    dano: 14, empuje: 4, derriba: false, pausa: 0.08, temblor: 0.07,
+    dano: 14, empuje: 4, derriba: false, pausa: 0.08, temblor: 0.07, distancia: 1.4, roza: true,
   },
   {
     nombre: 'enemigo',
@@ -755,8 +757,8 @@ function alargar(tajo: Tajo, antes: number, despues: number, cambios: Partial<Ta
 
 /** Los del Patrón: lentos, largos y muy fuertes. */
 export const DEL_PATRON = {
-  barrido: alargar(ATAQUES_ENEMIGO[0], 1.45, 1.35, { dano: 20, empuje: 7, derriba: true, temblor: 0.12, distancia: 1.5 }),
-  reves: alargar(TAJOS[1], 7, 1.5, { dano: 18, empuje: 7, derriba: true, temblor: 0.12, distancia: 1.5, fin: 1.4 }),
+  barrido: alargar(ATAQUES_ENEMIGO[0], 1.45, 1.35, { roza: false, dano: 20, empuje: 7, derriba: true, temblor: 0.12, distancia: 1.5 }),
+  reves: alargar(TAJOS[1], 7, 1.5, { roza: false, dano: 18, empuje: 7, derriba: true, temblor: 0.12, distancia: 1.5, fin: 1.4 }),
   hachazo: alargar(ATAQUES_ENEMIGO[1], 1.3, 1.25, { dano: 32, empuje: 8, temblor: 0.18, distancia: 1.5 }),
   estocada: alargar(ESTOCADA, 9, 1.2, { dano: 26, empuje: 9, temblor: 0.14, distancia: 1.4, avanza: 5.5, fin: 1.9 }),
 } as const;

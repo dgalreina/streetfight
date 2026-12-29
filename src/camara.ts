@@ -22,6 +22,11 @@ const CABE = { parte: 0.65, acerca: 0.85 };
 /** Con un enemigo fijado: se ladea un poco para que el jugador no lo tape, y mira hacia un punto entre los dos. */
 const LADEO = 0.3;
 const INCLINACION_FIJADA = 0.24;
+/**
+ * En vertical, el fijado tiene que verse siempre: se ladea menos cuanto más lejos está (`aparta`, metros hacia un lado, como mucho), mira más hacia él
+ * y, si aun así se acerca al borde (`tope`; 1 es el borde), gira con él sin esperar, hasta `gira` radianes por segundo.
+ */
+const FIJADO_ESTRECHO = { aparta: 0.6, hacia: 0.5, sigue: 9, tope: 0.55, gira: 9 };
 const HACIA_ENEMIGO = 1.6;
 /** Lo que puede apartarse el jugador del centro, a cada lado: 1 es el borde de la pantalla. */
 const ENCUADRE = { quieto: 0.3, moviendose: 0.42 };
@@ -220,6 +225,17 @@ export class CamaraOrbital {
     this.mirada.z -= sobra * sen;
   }
 
+  /** Si el fijado se acerca al borde, gira hacia él. */
+  private retener(fijado: THREE.Vector3, dt: number) {
+    const [cos, sen] = [Math.cos(this.giro), Math.sin(this.giro)];
+    const [dx, dz] = [fijado.x - this.mirada.x, fijado.z - this.mirada.z];
+    const lado = dx * cos - dz * sen;
+    const fondo = Math.max(0.5, this.distancia * Math.cos(this.inclinacion + this.alza) - (dx * sen + dz * cos));
+    const tope = FIJADO_ESTRECHO.tope * this.semiancho();
+    const sobra = Math.atan(lado / fondo) - Math.atan(THREE.MathUtils.clamp(lado / fondo, -tope, tope));
+    this.giro -= THREE.MathUtils.clamp(sobra, -FIJADO_ESTRECHO.gira * dt, FIJADO_ESTRECHO.gira * dt);
+  }
+
   /** Sin tocar la cámara, gira lo justo para que el rival no quede tapado ni fuera. */
   private seguirPelea(objetivo: THREE.Vector3, rival: THREE.Vector3, dt: number) {
     const [dx, dz] = [objetivo.x - rival.x, objetivo.z - rival.z];
@@ -244,8 +260,9 @@ export class CamaraOrbital {
       }
       const [dx, dz] = [objetivo.x - fijado.x, objetivo.z - fijado.z];
       if (Math.hypot(dx, dz) > 0.9) {
-        const falta = Math.atan2(dx, dz) + LADEO - this.giro;
-        this.giro += Math.atan2(Math.sin(falta), Math.cos(falta)) * (1 - Math.exp(-5 * dt));
+        const ladeo = this.estrecho ? Math.min(LADEO, FIJADO_ESTRECHO.aparta / Math.hypot(dx, dz)) : LADEO;
+        const falta = Math.atan2(dx, dz) + ladeo - this.giro;
+        this.giro += Math.atan2(Math.sin(falta), Math.cos(falta)) * (1 - Math.exp(-(this.estrecho ? FIJADO_ESTRECHO.sigue : 5) * dt));
       }
       this.inclinacion = damp(this.inclinacion, Math.max(this.inclinacion, INCLINACION_FIJADA), 4, dt);
     } else {
@@ -280,7 +297,7 @@ export class CamaraOrbital {
     this.aparte = damp(this.aparte, (otro ? clamp((lejos - PELEA.desde) * PELEA.aleja, 0, PELEA.mas) : 0) + VUELO.aleja * vuela, 3, dt);
     this.destino.copy(objetivo);
     if (fijado) {
-      this.direccion.copy(fijado).sub(objetivo).multiplyScalar(0.4).clampLength(0, HACIA_ENEMIGO);
+      this.direccion.copy(fijado).sub(objetivo).multiplyScalar(this.estrecho ? FIJADO_ESTRECHO.hacia : 0.4).clampLength(0, HACIA_ENEMIGO);
       // En vertical la pantalla es estrecha: solo se mira hacia el enemigo lo que quepa sin perder al jugador.
       const [cos, sen] = [Math.cos(this.giro), Math.sin(this.giro)];
       const lado = this.direccion.x * cos - this.direccion.z * sen;
@@ -299,6 +316,7 @@ export class CamaraOrbital {
     if (this.iniciada) this.mirada.lerp(this.destino, 1 - Math.exp(-12 * dt));
     else this.mirada.copy(this.destino);
     this.encuadrar(objetivo, dt);
+    if (fijado && this.estrecho) this.retener(fijado, dt);
     // Nunca mira desde el otro lado de una pared.
     if (!seVen(objetivo, this.mirada)) this.mirada.set(objetivo.x, this.mirada.y, objetivo.z);
     apartarDeParedes(this.mirada, MARGEN + 0.05);

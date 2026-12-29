@@ -215,6 +215,12 @@ export function escudo(abierto: boolean) {
   soplo('bandpass', 2600, 700, 1.2, abierto ? 0.6 : 0.35, 0.002, abierto ? 0.3 : 0.12);
 }
 
+/** La hoja raspa una pared. */
+export function muro() {
+  for (const f of [1850, 2930]) nota('triangle', f, f * 0.94, 0.09, 0.13);
+  soplo('bandpass', 3100, 1500, 2.2, 0.3, 0.002, 0.13);
+}
+
 export function disparo() {
   nota('sawtooth', 700, 180, 0.14, 0.25);
   soplo('bandpass', 1800, 500, 1.5, 0.35, 0.01, 0.25);

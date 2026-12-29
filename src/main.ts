@@ -113,6 +113,7 @@ jugador.alCelebrar = (rumbo) => {
 jugador.alAcabarVictoria = () => camara.desenfocar();
 jugador.alGuardar = () => sonido.encaja();
 cuadrilla.mando.rival = cuadrilla.presa = jugador;
+for (const e of enemigos) e.presa = jugador;
 cuadrilla.reiniciar(jugador.grupo.position);
 const { sigilo } = cuadrilla;
 sigilo.alDescubrir = (quien) => {

@@ -46,9 +46,13 @@ export interface Luchador {
   readonly cortando: boolean;
   /** Aún se está alzando sobre la espada: no deja luz, que se quedaría colgada en el aire durante la pausa del golpe. */
   readonly alzandose?: boolean;
+  /** Dónde está rozando la hoja una pared o una caja. */
+  readonly roce?: THREE.Vector3;
   /** Cuántos tajos ha empezado. */
   readonly ataques: number;
   hoja(base: THREE.Vector3, punta: THREE.Vector3): void;
+  /** Por dónde corta: como `hoja`, que es lo que se ve, pero sin apartarse de los cuerpos. */
+  filo(base: THREE.Vector3, punta: THREE.Vector3): void;
   /** Está de espaldas y sin enterarse de nada: se le puede rematar desde ahí. */
   aTiro?(desde: THREE.Vector3): boolean;
   /** Lo agarran por detrás; lo llevan a ese sitio; y lo sueltan. */
@@ -76,6 +80,8 @@ const DE_PIE = { bajo: 0.3, alto: 1.62, radio: 0.21 };
 const PIE = 0.1;
 /** Qué parte del camino de la empuñadura al cuerpo cuenta como hoja. */
 const BRAZO = 0.7;
+/** El escudo va por delante del cuerpo: de frente, la hoja lo toca antes. */
+const ESCUDO = 0.5;
 const EN_EL_AIRE = { bajo: 0.35, alto: 0.95, radio: 0.36 };
 /** Trozos en que se reparte el recorrido de la hoja entre dos imágenes. */
 const TROZOS = 10;
@@ -126,6 +132,8 @@ class Filo {
   readonly punta = new THREE.Vector3();
   readonly puntaPrevia = new THREE.Vector3();
   private readonly basePrevia = new THREE.Vector3();
+  /** Lo que se ve de la hoja; `base` y `punta` son por donde corta. */
+  private readonly vista = [new THREE.Vector3(), new THREE.Vector3()] as const;
   private readonly tocados = new Set<Luchador>();
   private ataque = 0;
   private cortaba = false;
@@ -136,7 +144,7 @@ class Filo {
     private readonly rivales: readonly Luchador[],
     private readonly estela: Estela,
   ) {
-    dueno.hoja(this.base, this.punta);
+    dueno.filo(this.base, this.punta);
   }
 
   /** Borra la estela que llevara. */
@@ -153,7 +161,8 @@ class Filo {
     }
     this.basePrevia.copy(this.base);
     this.puntaPrevia.copy(this.punta);
-    this.dueno.hoja(this.base, this.punta);
+    this.dueno.filo(this.base, this.punta);
+    this.dueno.hoja(...this.vista);
     if (otro) {
       this.ataque = this.dueno.ataques;
       this.tocados.clear();
@@ -165,17 +174,32 @@ class Filo {
       alEmpezar();
     }
     const corta = this.dueno.cortando;
-    this.estela.actualizar(corta && !this.dueno.alzandose, this.base, this.punta, dt);
+    this.estela.actualizar(corta && !this.dueno.alzandose, ...this.vista, dt);
     if (!corta || dt === 0) return;
     this.cortaba = true;
     for (const rival of this.rivales) {
       if (!rival.golpeable || this.tocados.has(rival)) continue;
-      const punto = this.tocar(rival.grupo.position, rival.enElAire ? EN_EL_AIRE : DE_PIE, rival.grupo.scale.y);
+      const punto = this.tocar(rival.grupo.position, rival.enElAire ? EN_EL_AIRE : rival.cubierto && !this.dueno.tajo?.pierna && this.deFrente(rival) ? { ...DE_PIE, radio: ESCUDO } : DE_PIE, rival.grupo.scale.y);
       if (!punto) continue;
       this.tocados.add(rival);
       alTocar(rival, punto);
     }
   }
+
+  private deFrente({ grupo: { position: p, rotation } }: Luchador) {
+    const { x, z } = this.dueno.grupo.position;
+    return (x - p.x) * Math.sin(rotation.y) + (z - p.z) * Math.cos(rotation.y) > 0.3 * Math.hypot(x - p.x, z - p.z);
+  }
+
+  /** La primera vez que la hoja da en una pared o una caja en este tajo. */
+  chocar() {
+    const { roce, cortando, ataques } = this.dueno;
+    if (!roce || !cortando || this.rozado === ataques) return undefined;
+    this.rozado = ataques;
+    return roce;
+  }
+
+  private rozado = -1;
 
   /** Recorre el camino de la hoja desde la imagen anterior: así no se salta a nadie aunque vaya muy rápida. */
   private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE, talla: number) {
@@ -193,7 +217,7 @@ class Filo {
       p.z += (dz - p.z) * deBrazo;
       if (separacion(p, q, abajo, arriba, punto) > radio) continue;
       // El destello sale donde se ve ahora la hoja, no por donde pasó.
-      if (separacion(this.base, this.punta, abajo, arriba, p) <= radio + 0.25) punto.copy(p);
+      if (separacion(...this.vista, abajo, arriba, p) <= radio + 0.25) punto.copy(p);
       return punto;
     }
     return undefined;
@@ -439,6 +463,13 @@ export class Combate {
       const cerca = this.enemigos.some(({ vida, grupo: { position: p } }) => vida > 0 && Math.hypot(p.x - x, p.z - z) < AL_ALCANCE);
       if (cerca && this.jugador.vida > 0) this.alPasar?.('falla');
     });
+    for (const filo of [mio, ...this.deEnemigos]) {
+      const sitio = filo.chocar();
+      if (!sitio) continue;
+      this.efectos.rozar(sitio, ARRIBA, 12);
+      if (filo === mio || sitio.distanceTo(this.jugador.grupo.position) < 8) sonido.muro();
+      if (filo === mio) this.pausa = Math.max(this.pausa, 0.035);
+    }
     for (const filo of this.deEnemigos) {
       filo.actualizar(dtEnemigos, () => {}, (rival, punto) => {
         if (this.choque.probar(filo.dueno as Enemigo)) return;
@@ -573,8 +604,14 @@ export class Combate {
     const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano, derriba: tajo.derriba, aparta: tajo.aparta, vertical: tajo.vertical, lanza: tajo.lanza, sorpresa });
     if (enemigo) this.alTocar?.(enemigo);
     if (respuesta) {
+      // La chispa salta en la madera, no a su lado.
+      const { position: r, rotation } = rival.grupo;
+      const [sen, cos] = [Math.sin(rotation.y), Math.cos(rotation.y)];
+      const lado = THREE.MathUtils.clamp((punto.x - r.x) * cos - (punto.z - r.z) * sen, -0.24, 0.24);
+      punto.set(r.x + sen * 0.5 + cos * lado, Math.min(punto.y, r.y + 1.5), r.z + cos * 0.5 - sen * lado);
       this.efectos.impacto(punto, direccion.negate(), respuesta === 'abierto');
       this.parar(respuesta);
+      if (enemigo && respuesta === 'parado') this.jugador.rebotar();
       return undefined;
     }
 
