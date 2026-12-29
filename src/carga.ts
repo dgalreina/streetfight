@@ -14,6 +14,8 @@ const INTENTOS = 3;
 const $ = (id: string) => document.getElementById(id)!;
 const barra = $('barra') as HTMLProgressElement;
 let abierta = false;
+/** Lo que ha tardado en cargar, en segundos desde que se pidió la página, y cuánto de eso fue bajar los personajes. Lo enseña medidas.ts. */
+export const tardanza = { total: 0, descarga: 0, megas: 0, guardado: false };
 let seguir: () => void = () => {};
 
 /** Avanza la barra, que nunca va hacia atrás. */
@@ -37,12 +39,21 @@ export function fallar(error: unknown, sinEl = false) {
 /** Quita la pantalla: ya se puede jugar. */
 export function abrir() {
   abierta = true;
+  tardanza.total = performance.now() / 1000;
   avanzar(1, '');
   $('carga').classList.add('abierta');
   setTimeout(() => $('carga').remove(), 600);
 }
 
 const megas = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
+
+/** Apunta lo bajado. Si no ha venido nada por la red, es que el aparato ya lo tenía guardado de otra vez. */
+function apuntar(url: string, desde: number, bytes: number) {
+  tardanza.descarga = Math.max(tardanza.descarga, (performance.now() - desde) / 1000);
+  tardanza.megas += bytes / 1e6;
+  const red = performance.getEntriesByName(new URL(url, location.href).href).at(-1) as PerformanceResourceTiming | undefined;
+  if (bytes / 1e6 > 5) tardanza.guardado = !!red && red.transferSize < bytes / 10 && red.encodedBodySize > 0;
+}
 
 async function intentar(url: string) {
   const corte = new AbortController();
@@ -74,9 +85,12 @@ async function intentar(url: string) {
 
 /** Lo descarga, volviendo a pedirlo si se corta. */
 export async function bajar(url: string): Promise<ArrayBuffer> {
+  const desde = performance.now();
   for (let intento = 1; ; intento++) {
     try {
-      return await intentar(url);
+      const datos = await intentar(url);
+      apuntar(url, desde, datos.byteLength);
+      return datos;
     } catch (error) {
       if (intento === INTENTOS) throw error;
       await new Promise((sigue) => setTimeout(sigue, 1000 * intento));

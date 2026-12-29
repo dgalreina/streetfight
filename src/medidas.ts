@@ -1,5 +1,6 @@
 /** Letrero con lo que rinde el juego, como el de palacio-zhou: se enciende con «Medir», en los ajustes, o abriendo la página con ?medir. */
 import type * as THREE from 'three/webgpu';
+import { tardanza } from './carga';
 import type { Guion } from './guion';
 
 const GUARDADO = 'streetfight-medir';
@@ -15,6 +16,15 @@ function grafica(renderer: THREE.WebGPURenderer) {
   }
   const { vendor, architecture, description } = device?.adapterInfo ?? {};
   return `WebGPU · ${description || [vendor, architecture].filter(Boolean).join(' ') || 'sin nombre'}`;
+}
+
+const segundos = (s: number) => `${s.toFixed(1).replace('.', ',')} s`;
+
+function carga() {
+  const { total, descarga, megas, guardado } = tardanza;
+  if (!total) return 'Carga: aún cargando';
+  const bajada = descarga ? ` · ${guardado ? 'ya guardado' : 'descarga'} ${segundos(descarga)} (${Math.round(megas)} MB)` : '';
+  return `Carga: ${segundos(total)}${bajada}`;
 }
 
 export class Medidas {
@@ -64,10 +74,11 @@ export class Medidas {
     const { ultima, preparadas } = this.guion;
     this.letrero.textContent = [
       `${Math.round(this.imagenes / this.tiempo)} fps · peor ${Math.round(this.peor * 1000)} ms`,
+      carga(),
       `Imagen: ${width}×${height}`,
       `Gráfica: ${grafica(this.renderer)}`,
       `Escena: ${Math.round(triangles / 1000)} mil triángulos · ${drawCalls} piezas`,
-      `Voz: ${ultima ? `${ultima.voz} · tardó ${ultima.tarda.toFixed(1).replace('.', ',')} s` : 'aún ninguna'}`,
+      `Voz: ${ultima ? `${ultima.voz} · tardó ${segundos(ultima.tarda)}` : 'aún ninguna'}`,
       `Frases preparadas: ${preparadas}`,
     ].join('\n');
     this.tiempo = this.imagenes = this.peor = 0;
