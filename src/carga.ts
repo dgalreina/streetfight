@@ -15,7 +15,15 @@ const $ = (id: string) => document.getElementById(id)!;
 const barra = $('barra') as HTMLProgressElement;
 let abierta = false;
 /** Lo que ha tardado en cargar, en segundos desde que se pidió la página, y cuánto de eso fue bajar los personajes. Lo enseña medidas.ts. */
-export const tardanza = { total: 0, descarga: 0, megas: 0, guardado: false };
+export const tardanza = { total: 0, descarga: 0, megas: 0, guardado: false, pasos: [] as [string, number][] };
+let ultimo = 0;
+
+/** Apunta un paso de la carga, con lo que ha pasado desde el anterior: lo que en un ordenador es un momento, en un móvil puede ser un minuto. */
+export function paso(nombre: string) {
+  const ahora = performance.now() / 1000;
+  tardanza.pasos.push([nombre, ahora - ultimo]);
+  ultimo = ahora;
+}
 let seguir: () => void = () => {};
 
 /** Avanza la barra, que nunca va hacia atrás. */
