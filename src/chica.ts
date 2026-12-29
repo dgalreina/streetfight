@@ -3,10 +3,9 @@
  * tiene sus medidas, sus tacones y sus movimientos (src/gestos-chica.ts).
  */
 import * as THREE from 'three/webgpu';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { type Claves, EMPUÑA, muestra, type Postura } from './gestos-chica';
 import { Latigo } from './latigo';
+import { abrirModelo } from './modelos';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -30,7 +29,7 @@ interface Modelo {
 
 /** Desde sus datos, ya descargados. */
 export async function montarChica(datos: ArrayBuffer): Promise<Modelo> {
-  const { scene } = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`)).parseAsync(datos, '');
+  const scene = await abrirModelo(datos);
   let apuntado = '{}';
   let malla: THREE.SkinnedMesh | undefined;
   scene.traverse((o) => {

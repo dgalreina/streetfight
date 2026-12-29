@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bajar } from './carga';
-import { avivar, lector } from './cuerpo';
+import { avivar } from './cuerpo';
+import { abrirModelo } from './modelos';
 import { Pelaje } from './pelaje';
 import { MaterialPelo } from './vivo';
 
@@ -212,7 +213,7 @@ export class Perro {
 
   /** Cambia el esquema por el cuerpo de verdad, que hace blender/sofi.py sobre la postura quieta de aquí (`reposo`). */
   async encarnar(url: string) {
-    const { scene } = await lector().parseAsync(await bajar(url), '');
+    const scene = await abrirModelo(await bajar(url));
     let apuntado = '';
     const mallas: THREE.SkinnedMesh[] = [];
     scene.traverse((o) => {

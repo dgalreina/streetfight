@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { contarPor, fotograma, vigilarGrafica } from './caja';
 import { abrir, fallar, paso } from './carga';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
@@ -18,6 +19,7 @@ import { Jugador, RUIDO } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
 import { Medidas } from './medidas';
+import { abrirCon, cerrarModelos } from './modelos';
 import { BOTON } from './palancas';
 import { ESTRENO } from './patron';
 import { Portada } from './portada';
@@ -34,6 +36,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 iniciarEntrada(renderer.domElement);
 await renderer.init();
+vigilarGrafica((renderer.backend as { device?: GPUDevice }).device);
+abrirCon(renderer);
 paso('abrir');
 
 const { escena, seguir } = crearEscena();
@@ -240,19 +244,27 @@ await sofi.lista.catch((error) => console.error('Sofi:', error));
 // Sin la chica, se empieza por la primera oleada.
 await suCuerpo.catch((error) => console.error('La chica:', error));
 cuadrilla.reiniciar(jugador.grupo.position);
+cerrarModelos();
 paso('personaje');
 // Lo que tarda la gráfica en prepararse, aquí y no al primer golpe de vista.
-// Los de la banda aún no salen, pero se preparan ya: si no, el tirón sería al llegar ellos.
-const vistos = enemigos.map((e) => e.grupo.visible);
-for (const e of enemigos) e.grupo.visible = true;
+// Lo que aún no sale (la banda, los avisos, la magia) se prepara ya: si no, el tirón sería al salir. Menos los muñecos tapados por su cuerpo.
+const guardados: THREE.Object3D[] = [];
+const asomar = (o: THREE.Object3D) => {
+  if (o === jugador.grupo || o === latigadora.grupo) return;
+  if (!o.visible) guardados.push(o);
+  o.visible = true;
+  o.children.forEach(asomar);
+};
+asomar(escena);
 await preparar(renderer, escena, camara.camara).catch((error) => fallar(error));
-enemigos.forEach((e, i) => (e.grupo.visible = vistos[i]));
+for (const o of guardados) o.visible = false;
 
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   reloj.update();
   // Tope para que una pausa larga (pestaña oculta) no provoque un salto.
   const real = reloj.getDelta();
+  fotograma(real);
   const dibujar = () => {
     renderer.render(escena, camara.camara);
     medidas.actualizar(real); // Después: al empezar cada fotograma se pone a cero lo dibujado.
@@ -311,6 +323,7 @@ renderer.setAnimationLoop(() => {
 // Con un par de fotogramas ya dibujados, se abre.
 setTimeout(() => {
   portada.lista = true;
+  contarPor(() => `${portada.abierta ? 'portada' : ajustes.abierto ? 'ajustes' : `oleada ${cuadrilla.oleada}`} · él ${jugador.estado} ${Math.round(jugador.vida)} · ${enemigos.filter((e) => e.estado !== 'fuera').map((e) => `${e.clase} ${e.estado}`).join(', ')}`);
   abrir();
 }, 150);
 

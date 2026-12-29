@@ -3,6 +3,7 @@ import type { Plugin } from 'vite';
 import { codigo } from './fallo.ts';
 import { inventar } from './frases.ts';
 import { decidir, PeticionMala } from './mando.ts';
+import { registro } from './registros.ts';
 import type { Claves } from './voz.ts';
 
 const LETRAS_MAXIMAS = 12_000;
@@ -38,6 +39,12 @@ export function mandoLocal(claves: Claves): Plugin {
         try {
           if (peticion.method === 'GET') return void respuesta.end();
           const datos = await leer(peticion);
+          const apunte = registro(datos);
+          if (apunte) {
+            logger.info(apunte);
+            respuesta.statusCode = 204;
+            return void respuesta.end();
+          }
           if (++hechas > TOPE) {
             if (hechas === TOPE + 1) logger.warn('Haiku: tope de peticiones; el cabecilla sigue sin él hasta reiniciar.');
             respuesta.statusCode = 503;

@@ -4,13 +4,12 @@
  */
 import * as THREE from 'three/webgpu';
 import { materialRoughness, mix, normalViewGeometry, positionGeometry, positionViewDirection, smoothstep, vertexColor } from 'three/tsl';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { doblarPierna, doblarTorso, plegar } from './arrugas';
 import { anotar, bajar, empezarA } from './carga';
 import { compartir } from './compartir';
 import { type Animo, arrugar, esconderAxila, Expresion, gesticular, type Musculo, type Pliegue } from './expresion';
 import type { Mano } from './manos';
+import { abrirModelo } from './modelos';
 import { MaterialPelo, MaterialPiel } from './vivo';
 
 type Material = THREE.MeshStandardMaterial | THREE.MeshStandardNodeMaterial;
@@ -43,21 +42,16 @@ let modelo: Promise<Modelo> | undefined;
 
 /** La espada, de blender/espada.py: la mano, en el origen, y la hoja hacia +Z. */
 export async function cargarEspada(url: string) {
-  const { scene } = await new GLTFLoader().parseAsync(await bajar(url), '');
+  const scene = await abrirModelo(await bajar(url));
   scene.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = true;
   });
   return scene;
 }
 
-export const lector = () => new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
-
 /** Lo descarga una sola vez. */
 export function cargarCuerpo(url: string) {
-  return (modelo ??= bajar(url).then((datos) => {
-    empezarA('Montando el protagonista');
-    return lector().parseAsync(datos, '');
-  }).then(({ scene }) => {
+  return (modelo ??= bajar(url).then((datos) => abrirModelo(datos, () => empezarA('Montando el protagonista'))).then((scene) => {
     anotar('Protagonista descomprimido');
     empezarA('Vistiendo al protagonista');
     scene.updateMatrixWorld(true);

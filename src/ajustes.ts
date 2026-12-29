@@ -86,6 +86,7 @@ export class Ajustes {
           ${fila('Dinero', dinero(eurosVoz(ahora)), dinero(eurosVoz(total)))}
         </tbody>
       </table>
-      <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado: de la voz de reserva, Google regala el primer millón de letras al mes y aquí no se descuenta.</p>`;
+      <p>«Ahora» es desde que abriste el juego; «En total», todo lo jugado en este aparato. El dinero es aproximado: de la voz de reserva, Google regala el primer millón de letras al mes y aquí no se descuenta.</p>
+      <p><a href="https://ludicon.com/sparkjs/" target="_blank" rel="noopener">Powered by spark.js⚡️</a></p>`;
   }
 }

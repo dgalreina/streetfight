@@ -1,6 +1,16 @@
+import { execSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 import { mandoLocal } from './servidor/local.ts';
+
+/** Qué versión es, para los registros. */
+function version() {
+  try {
+    return execSync('git rev-parse --short HEAD').toString().trim();
+  } catch {
+    return 'sin git';
+  }
+}
 
 // 5187 y 5194 son de palacio-zhou: así pueden estar los dos abiertos.
 export default defineConfig(({ mode }) => {
@@ -8,7 +18,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: process.env.BASE_PATH ?? '/',
     // Para el tanto por ciento de la pantalla de carga.
-    define: { __PESO__: statSync('public/modelos/protagonista.glb').size },
+    define: { __PESO__: statSync('public/modelos/protagonista.glb').size, __VERSION__: JSON.stringify(version()) },
     plugins: [mandoLocal({ haiku, google, chirp })],
     server: { port: 5287, strictPort: true },
     preview: { port: 5294, strictPort: true },

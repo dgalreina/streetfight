@@ -3,6 +3,8 @@
  * Está puesta en index.html, para que se vea antes de que llegue el juego.
  */
 
+import { abrirCaja, apuntar as aLaCaja, contarPor, encenderCaja } from './caja';
+
 /** Lo que pesa el protagonista: lo apunta vite.config.ts, porque el servidor no siempre lo dice. */
 declare const __PESO__: number;
 /** Parte de la barra que se lleva la descarga. */
@@ -44,6 +46,7 @@ let desdeActual = 0;
 /** Añade un renglón al registro, con lo que ha tardado si se sabe. */
 export function anotar(texto: string, s?: number) {
   if (abierta) return;
+  aLaCaja(`${texto}${s === undefined ? '' : ` · ${conComa(s)}`}`);
   renglones.push(`${conComa(performance.now() / 1000).padStart(7)}  ${texto}${s === undefined ? '' : ` · ${conComa(s)}`}`);
   $('registro').textContent = renglones.slice(-RENGLONES).join('\n');
 }
@@ -56,6 +59,7 @@ function fijar(texto: string) {
 
 function apuntarFallo(cosas: unknown[]) {
   const texto = cosas.map(String).join(' ').slice(0, 220);
+  aLaCaja(`ERROR: ${texto}`);
   if (!abierta) tardanza.fallos.push(texto);
   fijar(`ERROR: ${texto}`);
 }
@@ -81,6 +85,9 @@ try {
 } catch {
   // Sin almacén, no se sabe.
 }
+
+contarPor(() => `${actual}, desde hace ${conComa((performance.now() - desdeActual) / 1000)}`);
+encenderCaja();
 
 let latido = performance.now();
 let segundo = 0;
@@ -128,6 +135,7 @@ export function fallar(error: unknown, sinEl = false) {
 export function abrir() {
   abierta = true;
   tardanza.total = performance.now() / 1000;
+  abrirCaja();
   clearInterval(reloj);
   console.error = consola;
   try {
