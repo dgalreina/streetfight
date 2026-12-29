@@ -249,15 +249,20 @@ paso('personaje');
 // Lo que tarda la gráfica en prepararse, aquí y no al primer golpe de vista.
 // Lo que aún no sale (la banda, los avisos, la magia) se prepara ya: si no, el tirón sería al salir. Menos los muñecos tapados por su cuerpo.
 const guardados: THREE.Object3D[] = [];
+/** Y lo que no tiene delante la cámara: si no, se lo salta. */
+const fueraDePlano: THREE.Object3D[] = [];
 const asomar = (o: THREE.Object3D) => {
   if (o === jugador.grupo || o === latigadora.grupo) return;
   if (!o.visible) guardados.push(o);
   o.visible = true;
+  if (o.frustumCulled) fueraDePlano.push(o);
+  o.frustumCulled = false;
   o.children.forEach(asomar);
 };
 asomar(escena);
 await preparar(renderer, escena, camara.camara).catch((error) => fallar(error));
 for (const o of guardados) o.visible = false;
+for (const o of fueraDePlano) o.frustumCulled = true;
 
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {

@@ -10,6 +10,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pesar_brazos
 import retratar
 
 
@@ -73,6 +74,8 @@ def main():
     o.data.materials.append(m)
     for f in o.data.polygons:
         f.material_index = 0
+    retratar.reposar(rig)
+    pesar_brazos.arreglar(o, rig)
     e = bpy.context.scene
     if a.fotos:
         for x in [x for x in bpy.data.objects if x.type in ("LIGHT", "CAMERA")]:

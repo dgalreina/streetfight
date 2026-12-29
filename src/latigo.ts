@@ -1,18 +1,20 @@
 /**
  * El látigo de la chica: segmentos de acero en punta de flecha, ensartados en un cordón de luz azul. Cerrado es una espada rígida;
- * suelto, se estira a casi el triple y va por donde pasó la mano, con retraso: la curva corre hacia la punta, como en uno de verdad.
+ * suelto, los segmentos se alargan y se separan hasta seis veces más, y va por donde pasó la mano, con retraso: la curva corre hacia la punta, como en uno de verdad.
  */
 import * as THREE from 'three/webgpu';
+import { normalView, positionViewDirection } from 'three/tsl';
 import type { Plano } from './topes';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const { clamp, lerp } = THREE.MathUtils;
 
-const SEGMENTOS = 24;
-/** Lo que mide cada segmento, y cada cuánto va uno, cerrado y suelto. Metros. */
-const LARGO = 0.056;
-const PASO = { cerrado: 0.0435, suelto: 0.112 };
-const PUNTA = 0.085;
+const SEGMENTOS = 26;
+/** Cada cuánto va un segmento, cerrado y suelto, y lo que ocupa él de ese paso: lo demás es luz. Metros. */
+const PASO = { cerrado: 0.023, suelto: 0.165 };
+const LLENA = { cerrado: 0.72, suelto: 0.54 };
+/** Medio ancho y medio grueso de la hoja junto a la guarda, lo que queda de ellos en la punta, y lo que mide la punta. */
+const HOJA = { ancho: 0.0235, grueso: 0.0068, afina: 0.62, punta: 0.1 };
 /** El mango: del pomo a la guarda. La mano lo coge por el origen. */
 const MANGO = { pomo: -0.105, guarda: 0.085 };
 /** Lo que tarda cada segmento, suelto, en hacer lo que hizo el de antes (segundos). */
@@ -48,55 +50,60 @@ function juntar(piezas: [THREE.BufferGeometry, number][]) {
   );
 }
 
-/** Una placa con lomo por las dos caras: `borde`, de medio ancho y largo, desde la punta de atrás; el lomo va por el centro. */
-function placa(atras: [number, number], delante: [number, number], ancho: number, lomo: number) {
-  // Cada canto lateral, de z a z; y el centro, corrido hacia delante: así hace punta de flecha.
-  const filo = 0.0012;
-  const v = (x: number, y: number, z: number) => [x, y, z];
-  const caras: number[][] = [];
-  const cuatro = (a: number[], b: number[], c: number[], d: number[]) => caras.push(a, b, c, a, c, d);
+/** Los tonos del acero: el canto pulido, la cara cepillada, el corte oscuro de los extremos y los agujeros. */
+const ACERO = { canto: 0xe6ebf0, cara: 0x8f98a3, corte: 0x15181d, agujero: 0x050607 };
+/** De un canto al otro: a qué parte del ancho, y del grueso. */
+const PERFIL = [[-1, 0.12], [-0.64, 0.86], [0, 1], [0.64, 0.86], [1, 0.12]] as const;
+
+/** Un trozo de hoja de largo 1, con los extremos en punta de flecha. `delante` dice dónde acaba, según lo lejos del centro que esté. */
+function placa(pico: number, delante: (x: number) => number): [THREE.BufferGeometry, number][] {
+  const { ancho, grueso } = HOJA;
+  const tonos = new Map<number, number[][]>();
+  const cara = (tono: number, ...v: number[][]) => {
+    const suyas = tonos.get(tono) ?? [];
+    tonos.set(tono, suyas);
+    suyas.push(v[0], v[1], v[2], v[0], v[2], v[3]);
+  };
+  const atras = (x: number) => -pico * Math.abs(x) + pico;
   for (const y of [1, -1])
-    for (const x of [1, -1]) {
-      const [a, b, c, d] = [v(0, y * lomo, atras[1]), v(x * ancho, y * filo, atras[0]), v(x * ancho * (delante[0] === delante[1] ? 0 : 1), y * filo, delante[0]), v(0, y * lomo * (delante[0] === delante[1] ? 0 : 1), delante[1])];
-      if (x * y > 0) cuatro(a, d, c, b);
-      else cuatro(a, b, c, d);
+    for (let i = 0; i < PERFIL.length - 1; i++) {
+      const [[a, ga], [b, gb]] = [PERFIL[i], PERFIL[i + 1]];
+      const v = [[a, ga, atras(a)], [a, ga, delante(a)], [b, gb, delante(b)], [b, gb, atras(b)]].map(([x, g, z]) => [x * ancho, y * g * grueso, z]);
+      cara(i % 3 === 0 ? ACERO.canto : ACERO.cara, ...(y > 0 ? v : v.reverse()));
     }
-  for (const x of [1, -1])
-    for (const [de, a] of [[v(x * ancho, filo, atras[0]), v(x * ancho, -filo, atras[0])]]) {
-      const [c, d] = [v(x * ancho, -filo, delante[0]), v(x * ancho, filo, delante[0])];
-      if (x > 0) cuatro(de, d, c, a);
-      else cuatro(de, a, c, d);
-      // Las tapas de delante y de atrás.
-      const [fd, fa] = [[v(0, lomo, delante[1]), v(0, -lomo, delante[1])], [v(0, lomo, atras[1]), v(0, -lomo, atras[1])]];
-      if (x > 0) {
-        cuatro(d, fd[0], fd[1], c);
-        cuatro(de, a, fa[1], fa[0]);
-      } else {
-        cuatro(d, c, fd[1], fd[0]);
-        cuatro(de, fa[0], fa[1], a);
-      }
+  for (const [fin, hacia] of [[delante, 1], [atras, -1]] as const)
+    for (let i = 0; i < PERFIL.length - 1; i++) {
+      const [[a, ga], [b, gb]] = [PERFIL[i], PERFIL[i + 1]];
+      const v = [[a, ga, fin(a)], [a, -ga, fin(a)], [b, -gb, fin(b)], [b, gb, fin(b)]].map(([x, g, z]) => [x * ancho, g * grueso, z]);
+      cara(ACERO.corte, ...(hacia > 0 ? v : v.reverse()));
     }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(caras.flat(), 3));
-  g.computeVertexNormals();
-  return g;
+  for (const [x, z] of [[1, 0], [-1, 0]]) {
+    const v = [[x, 0.12, atras(x)], [x, -0.12, atras(x)], [x, -0.12, delante(x)], [x, 0.12, delante(x)]].map(([u, g, w]) => [u * ancho, g * grueso, w + z]);
+    cara(ACERO.canto, ...(x > 0 ? v : v.reverse()));
+  }
+  return [...tonos].map(([tono, v]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+    g.computeVertexNormals();
+    return [g, tono];
+  });
 }
 
-function agujero(x: number, z: number, y: number, inclina: number, radio = 0.0036) {
-  return [1, -1].map((lado) => new THREE.CircleGeometry(radio, 10).rotateX((-lado * Math.PI) / 2).rotateZ(-lado * inclina).translate(x, lado * y, z));
+/** Un agujero a cada lado de la hoja, con su aro pulido. `estira`, para que suelto, con el segmento alargado, salga redondo. */
+function agujero(x: number, z: number, radio: number, estira: number) {
+  const { ancho, grueso } = HOJA;
+  const cae = (0.14 * grueso) / (0.64 * ancho);
+  return [1, -1].flatMap((y) =>
+    ([[radio * 1.35, ACERO.canto, 0.0003], [radio, ACERO.agujero, 0.0006]] as const).map(([r, tono, sale]): [THREE.BufferGeometry, number] => [
+      new THREE.CircleGeometry(r, 12).rotateX((-y * Math.PI) / 2).rotateZ(-y * Math.sign(x) * cae).scale(1, 1, estira).translate(x, y * (grueso - Math.abs(x) * cae + sale), z),
+      tono,
+    ]),
+  );
 }
 
-function segmento() {
-  const [ancho, lomo] = [0.0205, 0.0062];
-  const cae = Math.atan2(lomo - 0.0012, ancho);
-  const piezas: [THREE.BufferGeometry, number][] = [[placa([0, 0.013], [LARGO - 0.014, LARGO], ancho, lomo), 0xb9bcc0]];
-  for (const x of [1, -1]) for (const g of agujero(x * 0.0098, 0.03, lomo - 0.0098 * Math.tan(cae) + 0.0005, x * cae)) piezas.push([g, 0x050506]);
-  return juntar(piezas);
-}
-
-function punta() {
-  return juntar([[placa([0, 0.013], [PUNTA, PUNTA], 0.0205, 0.0062), 0xc4c7ca], ...agujero(0, 0.03, 0.0066, 0, 0.0034).map((g): [THREE.BufferGeometry, number] => [g, 0x050506])]);
-}
+/** De largo 1: cada uno se estira a lo suyo. */
+const segmento = () => juntar([...placa(0.3, (x) => 1 + 0.3 - 0.3 * Math.abs(x)), ...[-1, 1].flatMap((x) => agujero(x * 0.0082, 0.72, 0.0034, 14))]);
+const punta = () => juntar(placa(0.0065, (x) => 0.02 + (HOJA.punta - 0.02) * (1 - Math.abs(x))));
 
 /** El mango, de cuero negro en tiras, con sus remaches; la guarda, un aro de acero con agujeros. */
 function mango() {
@@ -146,7 +153,7 @@ export class Latigo extends THREE.Group {
   /** De 0, azul, a 1, rojo: va a pegar. */
   alarma = 0;
   private readonly encendido = new THREE.MeshBasicMaterial();
-  private readonly brillo = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly brillo = new THREE.MeshBasicNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   readonly nudos = Array.from({ length: SEGMENTOS + 1 }, () => new THREE.Vector3());
 
   private readonly asa: THREE.Mesh;
@@ -169,7 +176,9 @@ export class Latigo extends THREE.Group {
 
   constructor() {
     super();
-    const acero = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.82, roughness: 0.34 });
+    const acero = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.3, emissive: 0x050d1c });
+    // Se desvanece hacia el borde: si no, parecen burbujas.
+    this.brillo.opacityNode = normalView.dot(positionViewDirection).clamp(0, 1).pow(2.6).mul(0.85);
     this.alarmar(0);
     this.asa = new THREE.Mesh(mango(), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.42 }));
     this.placas = new THREE.InstancedMesh(segmento(), acero, SEGMENTOS);
@@ -198,7 +207,7 @@ export class Latigo extends THREE.Group {
 
   alarmar(cuanto: number) {
     this.alarma = cuanto;
-    this.encendido.color.setRGB(0.85, 1.4, 1.7).lerp(ROJO, cuanto);
+    this.encendido.color.setRGB(0.12, 0.62, 2.1).lerp(ROJO, cuanto);
     this.brillo.color.copy(AZUL).lerp(ROJIZO, cuanto);
   }
 
@@ -357,15 +366,19 @@ export class Latigo extends THREE.Group {
       z.divideScalar(largo);
       canto.addScaledVector(z, -canto.dot(z)).normalize();
       y.crossVectors(z, canto);
-      marco.makeBasis(canto, y, z).setPosition(nudos[i]);
-      this.placas.setMatrixAt(i, marco);
-      if (i === SEGMENTOS - 1) this.remate.matrix.makeBasis(canto, y, z).setPosition(nudos[i + 1]);
-      // El cordón, del final de este al principio del siguiente.
       const abre = clamp((largo - PASO.cerrado) / (PASO.suelto - PASO.cerrado), 0, 1);
-      const [de, a] = [LARGO - 0.012, Math.max(largo + 0.012, LARGO - 0.004)];
+      // Cerrada, solo se ve una junta de cada tres: con todas parece una cuerda.
+      const junta = i % 3 === 2;
+      const mide = largo * lerp(junta ? LLENA.cerrado : 1.02, LLENA.suelto, Math.min(1, abre * 2));
+      const afina = lerp(1, HOJA.afina, i / SEGMENTOS);
+      this.placas.setMatrixAt(i, marco.makeBasis(canto, y, z).scale(escala.set(afina, afina, mide)).setPosition(nudos[i]));
+      if (i === SEGMENTOS - 1) this.remate.matrix.makeBasis(canto, y, z).scale(escala.set(HOJA.afina, HOJA.afina, 1)).setPosition(nudos[i + 1]);
+      // El cordón, del final de este al principio del siguiente.
+      const [de, a] = [mide * 0.95, largo + mide * 0.3];
       va.copy(nudos[i]).addScaledVector(z, (de + a) / 2);
-      this.luz.setMatrixAt(i, marco.makeBasis(canto, y, z).scale(escala.set(0.0056, 0.0056, a - de)).setPosition(va));
-      this.halo.setMatrixAt(i, marco.makeBasis(canto, y, z).scale(escala.set(0.013 + 0.006 * abre, 0.013 + 0.006 * abre, (a - de) * 0.62)).setPosition(va));
+      const [nucleo, aura] = [lerp(0.0062, 0.0085, abre) * afina, lerp(junta ? 0.02 : 0, 0.05, abre) * lerp(1, afina, 0.5)];
+      this.luz.setMatrixAt(i, marco.makeBasis(canto, y, z).scale(escala.set(lerp(HOJA.ancho * 0.8 * afina, nucleo, Math.min(1, abre * 4)), lerp(HOJA.grueso * 0.7 * afina, nucleo, Math.min(1, abre * 4)), a - de)).setPosition(va));
+      this.halo.setMatrixAt(i, marco.makeBasis(canto, y, z).scale(escala.set(aura, aura, Math.max(aura, (a - de) * 0.95))).setPosition(va));
     }
     for (const m of [this.placas, this.luz, this.halo]) m.instanceMatrix.needsUpdate = true;
     if (dt > 0) this.dejarEstela(dt);
@@ -377,6 +390,7 @@ export class Latigo extends THREE.Group {
     this.rastro.unshift(ahora);
     this.rastro.length = Math.min(this.rastro.length, ESTELA);
     const { position, color } = this.estela.geometry.attributes;
+    const tono = this.brillo.color;
     const fila = (k: number) => this.rastro[clamp(k, 0, this.rastro.length - 1)];
     for (let k = 0; k < FILAS; k++) {
       const [n, f] = [Math.floor(k / TRAMOS), (k % TRAMOS) / TRAMOS];
@@ -388,8 +402,8 @@ export class Latigo extends THREE.Group {
         const en = (e: number) => a[i * 3 + e] * pesos[0] + b[i * 3 + e] * pesos[1] + c[i * 3 + e] * pesos[2] + d[i * 3 + e] * pesos[3];
         position.setXYZ(j, en(0), en(1), en(2));
         const rapidez = Math.hypot(b[i * 3] - c[i * 3], b[i * 3 + 1] - c[i * 3 + 1], b[i * 3 + 2] - c[i * 3 + 2]) / dt;
-        const brillo = THREE.MathUtils.smoothstep(rapidez, 5, 22) * (1 - k / (FILAS - 1)) ** 1.6 * (0.12 + 0.5 * (i / SEGMENTOS) ** 2);
-        color.setXYZ(j, AZUL.r * brillo, AZUL.g * brillo, AZUL.b * brillo);
+        const brillo = THREE.MathUtils.smoothstep(rapidez, 5, 22) * (1 - k / (FILAS - 1)) ** 1.6 * (0.14 + 0.62 * (i / SEGMENTOS) ** 2);
+        color.setXYZ(j, tono.r * brillo, tono.g * brillo, tono.b * brillo);
       }
     }
     position.needsUpdate = color.needsUpdate = true;

@@ -23,19 +23,19 @@ const ANDA = 1.42;
 const CORRE = 5.2;
 const YA_CORRE = 2.7;
 /** Más lejos que esto, corre; y la distancia a la que se queda dando vueltas. */
-const LEJOS = 5.5;
-const MIDE = [2.5, 3.1] as const;
+const LEJOS = 6;
+const MIDE = [3.3, 4.2] as const;
 /** Segundos entre un ataque y otro: lo mínimo y lo que se le suma al azar. */
 const ESPERA = [0.6, 0.9] as const;
-/** Hasta dónde llega de cerca y con el látigo. */
-const CERCA = 1.75;
-const ALCANCE = 3.25;
+/** Más cerca que esto, siempre la espada; de ahí a donde llega, siempre el látigo (lo pidió el 29-12-2026). */
+const CERCA = 2.2;
+const ALCANCE = 4.7;
 /** Cuánto antes de cada golpe avisa, y cuánto antes deja de seguirte. */
 const AVISO = 0.3;
 const SE_LANZA = 0.1;
 /** Desde cuánto antes alarga el paso para llegar, y lo que da de sí el látigo si hace falta: como mucho. */
 const ZANCADA = 0.42;
-const ESTIRA = { mide: 2.1, tope: 1.4 };
+const ESTIRA = { mide: 4, tope: 1.15 };
 /** Lo más cerca que se te echa. */
 const PEGADA = 0.8;
 /** Vendida recibe de más; y lo que duran sus sacudidas, floja y fuerte. */
@@ -48,7 +48,7 @@ const ESQUIVA = { probable: 0.35, metros: 3, cada: 3.5, segura: 0.62, fin: 1.15 
  * El agarre: cuándo te alcanza, entre qué distancias y con cuánto a un lado; cuándo te suelta para la patada; con cuánta fuerza
  * empiezas, lo que suma cada pulsación y lo que aprieta ella por segundo.
  */
-const AGARRE = { llega: 0.64, desde: 0.9, hasta: 3.35, lado: 0.45, suelta: 2.6, empieza: 0.25, suma: 0.18, aprieta: 0.15 };
+const AGARRE = { llega: 0.64, desde: 0.9, hasta: 4.7, lado: 0.5, suelta: 2.6, empieza: 0.25, suma: 0.18, aprieta: 0.15 };
 /** Si no te coge, lo que le queda de gesto es recoger el látigo: el final del latigazo. */
 const RECOGE = 1.8;
 /** Rematarla por la espalda no la mata: la parte de vida que pierde. */
@@ -67,12 +67,14 @@ const da = (parte: Suyo['parte'], activo: [number, number], dano: number, empuje
   ...(parte.startsWith('pie') && { pierna: [] }), ...cambios,
 });
 
-type Ataque = 'latigazo' | 'restallido' | 'combo' | 'agarre';
+type Ataque = 'latigazo' | 'restallido' | 'agarre' | 'doble' | 'estocada' | 'combo';
 /** Cada ataque: sus golpes, cuándo se queda vendida y cuándo acaba. */
 const ATAQUES: Record<Ataque, { golpes: Suyo[]; vendida: [number, number]; fin: number }> = {
-  latigazo: { golpes: [da('latigo', [0.62, 0.98], 9, 4, { distancia: 2.35 }), da('latigo', [1.18, 1.44], 9, 4, { distancia: 2.5 })], vendida: [1.5, 2.6], fin: 2.6 },
-  restallido: { golpes: [da('latigo', [1.16, 1.42], 17, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 2 })], vendida: [1.5, 2.55], fin: 2.55 },
-  combo: { golpes: [da('hoja', [0.34, 0.6], 8, 3, { distancia: 1.02 }), da('hoja', [0.88, 1.26], 10, 4, { distancia: 1.05 }), da('pie_d', [2.08, 2.3], 15, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 1.05 })], vendida: [2.35, 3.2], fin: 3.2 },
+  latigazo: { golpes: [da('latigo', [0.68, 1.04], 9, 4, { distancia: 2.8 }), da('latigo', [1.18, 1.44], 9, 4, { distancia: 3.3 })], vendida: [1.5, 2.6], fin: 2.6 },
+  restallido: { golpes: [da('latigo', [1.18, 1.5], 17, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 3.1 })], vendida: [1.5, 2.55], fin: 2.55 },
+  doble: { golpes: [da('hoja', [0.34, 0.6], 8, 3, { distancia: 0.95 }), da('hoja', [0.88, 1.26], 11, 5, { distancia: 0.95 })], vendida: [1.4, 2], fin: 2 },
+  estocada: { golpes: [da('hoja', [0.35, 0.56], 13, 5, { distancia: 1.2 })], vendida: [0.7, 1.3], fin: 1.3 },
+  combo: { golpes: [da('hoja', [0.34, 0.6], 8, 3, { distancia: 0.95 }), da('hoja', [0.88, 1.26], 10, 4, { distancia: 0.95 }), da('pie_d', [2.08, 2.3], 15, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 1.05 })], vendida: [2.35, 3.2], fin: 3.2 },
   agarre: { golpes: [da('pie_i', [AGARRE.suelta, 2.8], 18, 9, { derriba: true, temblor: 0.14, pausa: 0.12 })], vendida: [2.9, 4.1], fin: 4.1 },
 };
 
@@ -106,8 +108,6 @@ export class Latigadora extends Enemigo {
   private reaccion: 'golpe' | 'tambaleo' = 'golpe';
   private seguidas = 0;
   private sinEsquivar = 0;
-  /** Acaba de esquivar: lo siguiente es el látigo, aunque esté cerca. */
-  private sale = false;
   private presentada = false;
   private mide = 2.8;
   private gira = 1;
@@ -341,7 +341,6 @@ export class Latigadora extends Enemigo {
   private escapar() {
     this.seguidas = this.aturdido = 0;
     this.sinEsquivar = ESQUIVA.cada;
-    this.sale = true;
     this.empezarGesto('esquiva');
     this.pasar('brinca');
   }
@@ -395,19 +394,18 @@ export class Latigadora extends Enemigo {
     if (this.espera > 0 || lejos > ALCANCE || Math.abs(jugador.y - y) > 0.9) return;
     const azar = Math.random();
     let ataque: Ataque;
-    if (lejos < CERCA && !this.sale) {
-      if (azar < 0.2) return this.escapar(); // Coge distancia para el látigo.
-      ataque = 'combo';
-    } else if (azar < 0.36) ataque = 'latigazo';
-    else if (azar < 0.6 && lejos < 3) ataque = 'restallido';
-    else if (azar < 0.85) ataque = 'agarre';
-    else ataque = lejos < 2.4 ? 'combo' : 'latigazo';
-    if (ataque === this.anterior && ataque !== 'combo') ataque = ataque === 'agarre' ? 'latigazo' : 'agarre';
+    if (lejos < CERCA) {
+      if (azar < 0.12) return this.escapar(); // Coge distancia para el látigo.
+      ataque = azar < 0.42 ? 'doble' : azar < 0.7 ? 'estocada' : 'combo';
+      if (ataque === this.anterior) ataque = ataque === 'estocada' ? 'doble' : 'estocada';
+    } else {
+      ataque = azar < 0.4 ? 'latigazo' : azar < 0.7 ? 'restallido' : 'agarre';
+      if (ataque === this.anterior) ataque = ataque === 'agarre' ? 'latigazo' : 'agarre';
+    }
     this.atacarCon(ataque);
   }
 
   atacarCon(ataque: Ataque) {
-    this.sale = false;
     this.anterior = this.ataque = ataque;
     this.cual = 0;
     this.elegido = ATAQUES[ataque].golpes[0];
@@ -454,7 +452,7 @@ export class Latigadora extends Enemigo {
     this.seguirGesto(antes, dt);
     // De cerca, alarga el paso si hace falta; y no se te mete encima.
     if (golpe.distancia && falta > 0 && falta < ZANCADA) {
-      const v = clamp((lejos - golpe.distancia) / falta, 0, 2.6);
+      const v = clamp((lejos - golpe.distancia) / falta, 0, golpe.parte === 'hoja' ? 3.5 : 2.6);
       this.velocidad.x += (dx / (lejos || 1)) * v;
       this.velocidad.z += (dz / (lejos || 1)) * v;
     }
@@ -470,7 +468,7 @@ export class Latigadora extends Enemigo {
       if (cruza(golpe.activo[0] - AVISO)) this.alAvisar?.();
       if (cruza(golpe.activo[0])) this.alCortar?.(golpe.derriba);
     }
-    if (this.ataque === 'restallido' && cruza(1.32) && this.chica) this.alRestallar?.(this.chica.latigo.nudos[20].clone().setY(this.grupo.position.y));
+    if (this.ataque === 'restallido' && cruza(1.38) && this.chica) this.alRestallar?.(this.chica.latigo.nudos[20].clone().setY(this.grupo.position.y));
     // El siguiente golpe del mismo ataque.
     if (this.tiempo > golpe.activo[1] && this.cual < golpes.length - 1) {
       this.elegido = golpes[++this.cual];
