@@ -1,6 +1,6 @@
-import personalidades from '../voces/personalidades.json' with { type: 'json' };
 import { recitar } from './chirp.ts';
 import { cortar } from './cortar.ts';
+import { locutor } from './locutores.ts';
 
 // Le pone voz a lo que dice un personaje, con las voces de Google que actúan. Google cuenta peticiones, no frases (10 por minuto y 100
 // al día con cada voz, a medias con palacio-zhou), así que se piden varias juntas y luego se separan. Cuando no da más de sí, sigue
@@ -77,7 +77,7 @@ export async function hablar(frases: readonly Papel[], personaje: number, claves
 }
 
 async function actuar(frases: readonly Papel[], personaje: number, clave: string, corte: AbortSignal) {
-  const { voz, estilo } = personalidades[personaje];
+  const { voz, estilo } = locutor(personaje);
   for (;;) {
     const modelo = clave ? TODOS.find((m) => quedan(m) > 0) : undefined;
     if (!modelo) throw new VozCaida(429, 'No caben más frases por ahora');

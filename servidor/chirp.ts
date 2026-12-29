@@ -1,5 +1,5 @@
-import personalidades from '../voces/personalidades.json' with { type: 'json' };
 import risas from '../voces/risas.json' with { type: 'json' };
+import { locutor } from './locutores.ts';
 
 // La voz de reserva: Chirp 3 HD de Google, como en palacio-zhou. Es rápida (medio segundo) y sin cupo diario, y tiene los mismos
 // locutores, pero no actúa: solo se le puede cambiar el ritmo.
@@ -17,7 +17,7 @@ const escribir = (texto: string) =>
     .trim();
 
 async function pedir(texto: string, personaje: number, clave: string, corte: AbortSignal): Promise<string> {
-  const { voz, ritmo } = personalidades[personaje];
+  const { voz, ritmo } = locutor(personaje);
   for (let intento = 1; ; intento++) {
     const tope = AbortSignal.timeout(ESPERA);
     try {

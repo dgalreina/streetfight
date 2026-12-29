@@ -14,10 +14,34 @@ export interface Hablante {
   habla: number;
   /** De 0 a 1, el miedo que tiene. */
   readonly miedo?: number;
+  /** De 0 a 1, lo que abre la boca con lo que está sonando. Solo si tiene cara. */
+  abreBoca?: number;
+}
+
+/** Trozos por segundo en que se mide la voz para mover la boca. */
+const SILABAS = 40;
+/** Lo fuerte que suena en cada momento, de 0 a 1. */
+function silabear(audio: AudioBuffer) {
+  const datos = audio.getChannelData(0);
+  const cada = Math.round(audio.sampleRate / SILABAS);
+  const fuerza = Array.from({ length: Math.ceil(datos.length / cada) }, (_, i) => {
+    let suma = 0;
+    for (let k = i * cada; k < Math.min(datos.length, (i + 1) * cada); k++) suma += datos[k] * datos[k];
+    return Math.sqrt(suma / cada);
+  });
+  const tope = Math.max(...fuerza, 1e-4);
+  return fuerza.map((f) => Math.min(1, (f / tope) ** 0.8 * 1.15));
+}
+/** Una boca que se mueve con un sonido: sus sílabas, cuándo empezó, por dónde va recortado y a qué velocidad suena. */
+interface Labios {
+  silabas: number[];
+  desde: number;
+  de: number;
+  tono: number;
 }
 
 /** Por cuánto se cambia el tono de cada uno: más de 1, más agudo. */
-const TONOS = [1.05, 0.92, 0.88, 0.96, 1.1];
+const TONOS = [1.05, 0.92, 0.88, 0.96, 1.1, 0.9, 0.98];
 const VOLUMEN = 0.8;
 /** A partir de estos metros se oye a la mitad; de lejos nunca se pierde del todo. */
 const MITAD = 12;
@@ -31,7 +55,7 @@ const PISA = 0.12;
 const CADUCA = 3.5;
 /** Lo que se dice por algo que acaba de pasar: o sale al momento, o no sale. */
 const CADUCA_YA = 0.6;
-const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro', 'mordido'];
+const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro', 'mordido', 'esquivo', 'tocado', 'atrapa', 'suelta'];
 /** Charla: se deja a medias si pasa algo. */
 const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'consigna', 'pierden', 'animado'];
 /** Se quejan a cada golpe, pero no dos a la vez: milisegundos entre un quejido y otro. */
@@ -40,6 +64,7 @@ const ENTRE_QUEJAS = 200;
 const FUERZA = 1.5;
 /** El grito al morir: se le va la voz, de aguda a grave, y suena más fuerte. */
 const AHOGADO = 0.35;
+const ESFUERZO = 1;
 const GRITO = { empieza: 1.04, acaba: 0.74, fuerza: 1.8 };
 /** Por debajo de esto es silencio: las grabaciones traen medio segundo al principio y algo al final. */
 const SILENCIO = 0.03;
@@ -94,11 +119,12 @@ export class Voces {
   /** Quién contesta con ese carácter, si está para contestar. */
   buscar?: (voz: number) => Hablante | undefined;
   private cola: Dicho[] = [];
-  private suena?: { quien: Hablante; momento: Momento; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode };
+  private suena?: { quien: Hablante; momento: Momento; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode; labios?: Labios };
   private queda = 0;
   private quejado = -Infinity;
   /** Los quejidos que están sonando. */
-  private ayes: { quien: Hablante; fuente: AudioBufferSourceNode; volumen: GainNode; lado: StereoPannerNode; hasta: number }[] = [];
+  private ayes: { quien: Hablante; fuente: AudioBufferSourceNode; volumen: GainNode; lado: StereoPannerNode; hasta: number; labios?: Labios }[] = [];
+  private readonly bocas = new Set<Hablante>();
 
   /** Nadie habla ni espera para hablar. */
   get libre() {
@@ -152,9 +178,20 @@ export class Voces {
     const hora = performance.now();
     const muere = quien.vida === 0;
     if (!salida || (!muere && hora - this.quejado < ENTRE_QUEJAS)) return;
-    const audio = quejido(quien.voz, muere);
-    if (!audio) return;
     this.quejado = hora;
+    this.gritar(quien, muere ? 'm' : '', ahogado);
+  }
+
+  /** El resoplido de hacer fuerza al atacar, si lo tiene y no está hablando. */
+  esforzarse(quien: Hablante) {
+    if (this.suena?.quien !== quien) this.gritar(quien, 'a', false);
+  }
+
+  private gritar(quien: Hablante, cual: '' | 'm' | 'a', ahogado: boolean) {
+    const salida = altavoz();
+    const audio = quejido(quien.voz, cual);
+    if (!audio || !salida) return;
+    const [muere, hora] = [cual === 'm', performance.now()];
     const { contexto, tope, eco } = salida;
     const { de, dura, fuerza } = recortar(audio);
     const tono = TONOS[quien.voz] * (0.94 + Math.random() * 0.12);
@@ -171,7 +208,7 @@ export class Voces {
     // Su quejido anterior no se le monta encima.
     for (const a of this.ayes) if (a.quien === quien) a.fuente.stop();
     const empuje = contexto.createGain();
-    empuje.gain.value = fuerza * (ahogado ? AHOGADO : muere ? GRITO.fuerza : FUERZA);
+    empuje.gain.value = fuerza * (ahogado ? AHOGADO : muere ? GRITO.fuerza : cual === 'a' ? ESFUERZO : FUERZA);
     const volumen = contexto.createGain();
     const lado = contexto.createStereoPanner();
     const rebote = contexto.createGain();
@@ -180,7 +217,7 @@ export class Voces {
     fuente.connect(empuje).connect(volumen).connect(lado).connect(tope);
     lado.connect(rebote).connect(eco);
     fuente.start(0, de, dura);
-    this.ayes.push({ quien, fuente, volumen, lado, hasta: hora + segundos * 1000 });
+    this.ayes.push({ quien, fuente, volumen, lado, hasta: hora + segundos * 1000, labios: this.leerLabios(quien, audio, de, tono, contexto) });
   }
 
   callar() {
@@ -207,6 +244,7 @@ export class Voces {
     if (salida) cargarQuejidos(salida.contexto);
     this.ayes = this.ayes.filter((a) => a.hasta > performance.now());
     for (const a of this.ayes) this.situar(oido, a);
+    this.moverBocas(salida?.contexto.currentTime);
     if (this.suena) {
       this.queda -= dt;
       this.suena.quien.habla = Math.max(0, this.queda);
@@ -267,10 +305,26 @@ export class Voces {
         suena.lado.connect(rebote).connect(eco);
         this.situar(oido);
         suena.fuente.start(0, de, dura);
+        suena.labios = this.leerLabios(quien, audio, de, tono, contexto);
         apuntar({ frases: 1 });
         quien.habla = this.queda = dura / tono;
       })
       .catch(() => {});
+  }
+
+  private leerLabios(quien: Hablante, audio: AudioBuffer, de: number, tono: number, contexto: BaseAudioContext): Labios | undefined {
+    return quien.abreBoca === undefined ? undefined : { silabas: silabear(audio), desde: contexto.currentTime, de, tono };
+  }
+
+  /** Cada boca, como suene ahora lo que dice. */
+  private moverBocas(hora = 0) {
+    for (const quien of this.bocas) quien.abreBoca = 0;
+    this.bocas.clear();
+    for (const { quien, labios } of [...this.ayes, ...(this.suena ? [this.suena] : [])]) {
+      if (!labios) continue;
+      quien.abreBoca = Math.max(quien.abreBoca ?? 0, labios.silabas[Math.floor(((hora - labios.desde) * labios.tono + labios.de) * SILABAS)] ?? 0);
+      this.bocas.add(quien);
+    }
   }
 
   /** Suena desde donde está quien habla. */

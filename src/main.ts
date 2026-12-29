@@ -26,6 +26,7 @@ import { Portada } from './portada';
 import { preparar, vigilar } from './preparar';
 import { bloques } from './obstaculos';
 import { Ladridos } from './ladridos';
+import { Solista } from './solista';
 import { Sofi } from './sofi';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -74,11 +75,14 @@ function empezar(oleada?: number) {
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
-/** Todavía no hablan. */
-const callan: Enemigo[] = [cuadrilla.patron, latigadora];
+/** Todavía no habla. */
+const callan: Enemigo[] = [cuadrilla.patron];
+const ella = new Solista(latigadora, jugador, cuadrilla.voces);
 combate.alPasar = (suceso, quien) => {
   if (quien && callan.includes(quien)) return;
   if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien, quien.estado === 'sujeto');
+  // Con ella no hay banda que lo comente.
+  if (cuadrilla.oleada === 0) return ella.ocurre(suceso);
   // Si no lo ha visto nadie, no hay quien lo comente: ya lo echarán en falta.
   if (suceso === 'compi' && quien && sigilo.caer(quien)) {
     cuadrilla.voces.guion.contar(`el ${CARACTERES[quien.voz]} ha desaparecido sin que nadie sepa qué le ha pasado`);
@@ -92,7 +96,7 @@ sofi.alMorder = (quien, dano, direccion, cara, sitio) => combate.morder(quien, d
 const ladridos = new Ladridos(sofi.grupo);
 sofi.alSonar = (cual) => ladridos.soltar(cual);
 sofi.alSoltar = (quien, cara) => {
-  if (!callan.includes(quien)) cuadrilla.piques.morder(quien, cara);
+  if (!callan.includes(quien) && quien !== latigadora) cuadrilla.piques.morder(quien, cara);
 };
 combate.alMorder = (quien) => {
   if (!callan.includes(quien)) cuadrilla.voces.golpear(quien);
@@ -108,6 +112,7 @@ combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 
 const DESCANSO = 20;
 const portada = new Portada(() => marcador.oleada(cuadrilla.oleada));
 cuadrilla.alEmpezar = (oleada) => {
+  ella.empezar();
   if (!portada.abierta) marcador.oleada(oleada);
 };
 cuadrilla.alVencer = () => {
@@ -124,12 +129,17 @@ jugador.alGuardar = () => sonido.encaja();
 cuadrilla.mando.rival = cuadrilla.presa = jugador;
 for (const e of enemigos) e.presa = jugador;
 latigadora.rival = jugador;
+latigadora.alAtacar = () => {
+  if (Math.random() < 0.5) cuadrilla.voces.esforzarse(latigadora);
+};
 latigadora.alAtrapar = () => {
+  ella.atrapar();
   sonido.enrosca();
   efectos.temblar(0.05);
   marcador.anunciar('¡Te tiene!', 'Machaca atacar', 1200, true);
 };
 latigadora.alSoltarse = () => {
+  ella.soltarse();
   sonido.quiebra();
   efectos.temblar(0.08);
   marcador.anunciar('¡Suelto!', 'Ataca: contragolpe', 1000, true);
@@ -285,6 +295,7 @@ renderer.setAnimationLoop(() => {
   }
   if (portada.abierta) {
     cuadrilla.piques.preparar();
+    ella.preparar();
     camara.actualizar(jugador.grupo.position, 0, undefined, undefined, jugador.marcha);
     efectos.actualizar(camara.camara, 0);
     marcador.actualizar();
@@ -317,6 +328,7 @@ renderer.setAnimationLoop(() => {
   for (const e of enemigos) e.marcado = e === jugador.rematable;
   for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);
   cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
+  ella.actualizar(dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   efectos.actualizar(camara.camara, dt);
   fuego.dibujar(camara.camara, dt, jugador.fuegoEnMano > 0 ? jugador.palma(palma) : undefined, jugador.fuegoEnMano);

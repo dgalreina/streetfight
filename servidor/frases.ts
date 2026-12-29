@@ -1,8 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
 import personalidades from '../voces/personalidades.json' with { type: 'json' };
 import { GOLPES, type Aprendido } from '../src/aprender.ts';
-import { CON_REPLICA, DE_GRUPO, MOMENTOS, type Encargo, type Momento, type Ocurrencia } from '../src/guion.ts';
+import { CON_REPLICA, DE_GRUPO, MOMENTOS, type DeBanda, type Encargo, type Momento, type Ocurrencia } from '../src/guion.ts';
 import { PeticionMala } from './mando.ts';
+import { esSuyo, improvisar } from './solista.ts';
+import { alAzar, entero, gastada, linea, palabras, reir } from './textos.ts';
 import { hablar, sitio, type Claves, type Papel } from './voz.ts';
 
 // Haiku se inventa lo que van a decir los enemigos y Google le pone voz, unos segundos antes de que haga falta.
@@ -54,7 +56,7 @@ const CONSIGNAS = [
   'que lo arrinconen contra un muro', 'que entren por turnos, no a la vez', 'que cuiden las distancias, que su espada llega lejos', 'que no se precipiten', 'que uno se ponga a su espalda', 'algo que ha notado en cómo pelea el guerrero y cómo aprovecharlo',
 ];
 
-const CUANDO: Record<Momento, string> = {
+const CUANDO: Record<DeBanda, string> = {
   visto: 'acaba de DESCUBRIR al guerrero y avisa a gritos a los suyos de que está ahí y hay que ir a por él (de 2 a 6 palabras, que valga igual si es la primera vez que lo ve o si lo había perdido)',
   empieza: 'es el cabecilla y aparece el guerrero: abre la pelea',
   rodear: 'es el cabecilla y ORDENA a los suyos rodearlo en círculo',
@@ -174,12 +176,6 @@ const FORMA = {
   additionalProperties: false,
 };
 
-const alAzar = <T>(cosas: readonly T[]) => cosas[Math.floor(Math.random() * cosas.length)];
-const entero = (n: unknown, max: number) => (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max ? n : undefined);
-const linea = (t: unknown, max: number) => (typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, max) : '');
-/** La risa escrita con letras se leería tal cual: se cambia por una de verdad. */
-const reir = (t: string) => t.replace(/[¡¿]?(?<!\p{L})(?:(?:j[aei]+[\s,.…-]*)+j?|(?:h[aei]+[\s,.…-]*){2,}h?)(?!\p{L})[!?]*[,.…]*/giu, ' <laugh> ').replace(/(<laugh>\s*)+/g, '<laugh> ').replace(/\s+/g, ' ').trim();
-
 /** Comprueba lo que llega del navegador y se queda solo con lo conocido. */
 function leer(datos: unknown): Encargo {
   const d = (datos ?? {}) as Record<string, any>;
@@ -187,7 +183,7 @@ function leer(datos: unknown): Encargo {
   const pide = d.pide.slice(0, PEDIDAS).map((p: any) => {
     const quien = entero(p?.quien, personalidades.length - 1);
     if (quien === undefined || !MOMENTOS.includes(p.momento)) throw new PeticionMala('Encargo desconocido');
-    if (p.momento !== 'charla') return { quien, momento: p.momento as Momento, ...(typeof p.golpe === 'string' && Object.hasOwn(GOLPES, p.golpe) && { golpe: p.golpe as Aprendido }), ...(entero(p.de, personalidades.length - 1) !== undefined && { de: p.de as number }) };
+    if (p.momento !== 'charla') return { quien, momento: p.momento as DeBanda, ...(typeof p.golpe === 'string' && Object.hasOwn(GOLPES, p.golpe) && { golpe: p.golpe as Aprendido }), ...(entero(p.de, personalidades.length - 1) !== undefined && { de: p.de as number }) };
     const con = (Array.isArray(p.con) ? p.con : []).slice(0, 2).filter((c: unknown): c is number => entero(c, personalidades.length - 1) !== undefined && c !== quien);
     if (!con.length) throw new PeticionMala('Charla sin pareja');
     return { quien, momento: 'charla' as Momento, con };
@@ -210,7 +206,7 @@ const contestan = ({ pide, presentes, rapida }: Encargo) => presentes.filter((p)
 function orden(quien: number, momento: Momento, presentes: number[]) {
   const otros = presentes.filter((p) => p !== quien).map((p) => personalidades[p].nombre);
   const [solo] = otros;
-  if (!otros.length) return CUANDO[momento];
+  if (!otros.length) return CUANDO[momento as DeBanda];
   if (otros.length === 1) {
     const uno: Partial<Record<Momento, string>> = {
       visto: `acaba de DESCUBRIR al guerrero y avisa a gritos al ${solo}, que es el único que va con él, de que está ahí y hay que ir a por él (de 2 a 6 palabras)`,
@@ -222,12 +218,12 @@ function orden(quien: number, momento: Momento, presentes: number[]) {
       cubrir: `manda, está MALHERIDO y se aparta a recuperarse: le ORDENA al ${solo} que lo cubra y no deje pasar al guerrero, sin perder el orgullo. El que se aparta es él: el ${solo} se queda delante`,
       relevo: `ha caído el cabecilla y toma el mando: ya solo quedan él y el ${solo}`,
     };
-    return uno[momento] ? `${uno[momento]}. Le habla a UNO: en singular` : CUANDO[momento];
+    return uno[momento] ? `${uno[momento]}. Le habla a UNO: en singular` : CUANDO[momento as DeBanda];
   }
   const nombres = `${otros.slice(0, -1).join(', ')} y ${otros.at(-1)}`;
   if (momento === 'rodear') return `manda sobre ${otros.length} (${nombres}) y les ORDENA rodearlo: reparte, nombrando a ${otros.length > 2 ? 'dos o tres' : 'los dos'} y diciendo a cada uno por dónde (por detrás, por el otro lado, conmigo...). Nunca «izquierda» ni «derecha». Doce palabras como mucho: es una orden a gritos`;
-  if (momento === 'muro' || momento === 'altura') return `${CUANDO[momento]}. Llama por su nombre al que tiene que hacerlo`;
-  return `${CUANDO[momento]} (los suyos son ${otros.length}: ${nombres})`;
+  if (momento === 'muro' || momento === 'altura') return `${CUANDO[momento as DeBanda]}. Llama por su nombre al que tiene que hacerlo`;
+  return `${CUANDO[momento as DeBanda]} (los suyos son ${otros.length}: ${nombres})`;
 }
 
 const contar = (encargo: Encargo) => {
@@ -240,7 +236,7 @@ const contar = (encargo: Encargo) => {
     `Presentes (${presentes.length}): ${presentes.map((p) => personalidades[p].nombre).join(', ')}. Pueden contestar: ${contestan(encargo).map((p) => `${p} (${personalidades[p].nombre})`).join(', ') || 'nadie'}.`,
     dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
     'Escribe una frase para cada encargo, sin saltarte ninguno y sin pasar de 50 letras (unas ocho palabras), salvo en las charlas, que van en charlas y no en frases:',
-    ...pide.map(({ quien, momento, con, golpe, de }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento]}${momento === 'consigna' ? `: por ejemplo, ${alAzar(CONSIGNAS)}` : ''}${golpe ? `: ${GOLPES[golpe]}. ${presentes.length > 1 ? 'Avisa a los suyos de cuál es, para que se aparten cuando lo repita' : 'Lo dice en voz alta, y que ya no le pilla'}. Tiene que entenderse qué golpe es` : ''}${momento === 'miedo' ? (presentes.length > 1 ? '. Ya están todos pegados, cada uno vigilando un lado: que no hable de espaldas ni de juntarse' : '. Se ha quedado SOLO y habla consigo mismo') : ''}${de === undefined ? '' : `: el que falta es el ${personalidades[de].nombre}`}.${CON_REPLICA.includes(momento) ? ' Le pueden contestar.' : ''}${CON_GRACIA.includes(momento) || CON_REPLICA.includes(momento) ? '' : ' EN SERIO.'}${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
+    ...pide.map(({ quien, momento, con, golpe, de }, i) => con ? `${i}. ${personalidades[quien].nombre}: ${CUANDO.charla}, con el ${con.map((c) => personalidades[c].nombre).join(' y el ')}, en charlas. Empieza él y hablan de ${alAzar(TEMAS)}; ${alAzar(RUMBOS)}.${[quien, ...con].includes(MUDO) ? ' El Mudo, TRES palabras como mucho cada vez.' : ''}` : `${i}. La dice el ${personalidades[quien].nombre} (${personalidades[quien].como.split('.')[0].toLowerCase()}), sin decir «${personalidades[quien].nombre}»: ${DE_GRUPO.includes(momento) ? orden(quien, momento, presentes) : CUANDO[momento as DeBanda]}${momento === 'consigna' ? `: por ejemplo, ${alAzar(CONSIGNAS)}` : ''}${golpe ? `: ${GOLPES[golpe]}. ${presentes.length > 1 ? 'Avisa a los suyos de cuál es, para que se aparten cuando lo repita' : 'Lo dice en voz alta, y que ya no le pilla'}. Tiene que entenderse qué golpe es` : ''}${momento === 'miedo' ? (presentes.length > 1 ? '. Ya están todos pegados, cada uno vigilando un lado: que no hable de espaldas ni de juntarse' : '. Se ha quedado SOLO y habla consigo mismo') : ''}${de === undefined ? '' : `: el que falta es el ${personalidades[de].nombre}`}.${CON_REPLICA.includes(momento) ? ' Le pueden contestar.' : ''}${CON_GRACIA.includes(momento) || CON_REPLICA.includes(momento) ? '' : ' EN SERIO.'}${quien === MUDO ? ' TRES palabras como mucho, contadas, sin exclamaciones.' : CON_GIRO.includes(momento) ? ` (${GIROS[Math.floor(Math.random() * GIROS.length)]})` : ''}`),
   ].join('\n');
 };
 
@@ -254,21 +250,11 @@ export interface Gasto {
   chirp: number;
 }
 
-const palabras = (texto: string) => new Set(texto.toLowerCase().replace(/<[^>]*>/g, ' ').match(/\p{L}+/gu));
 /** Se llama a sí mismo por su nombre: suena a que habla otro. */
 const seNombra = (quien: number, texto: string) => palabras(texto).has(personalidades[quien].nombre.toLowerCase());
-/** Si se parece demasiado a algo ya dicho. Un «¡Voy!» sí se puede repetir. */
-function gastada(texto: string, dichas: readonly Set<string>[]) {
-  const suyas = palabras(texto);
-  if (suyas.size < 3) return false;
-  return dichas.some((otras) => {
-    const comunes = [...suyas].filter((p) => otras.has(p)).length;
-    return comunes / (suyas.size + otras.size - comunes) >= 0.7;
-  });
-}
-
 /** Va soltando las frases según tienen voz; la última entrega es lo que ha costado todo. */
 export async function* inventar(datos: unknown, claves: Claves, corte: AbortSignal): AsyncGenerator<Ocurrencia | { gasto: Gasto; fallo?: string; espera?: number }> {
+  if (esSuyo(datos)) return yield* improvisar(datos, claves, corte);
   const encargo = leer(datos);
   // Con la voz de reserva siempre cabe.
   const { caben, espera } = claves.chirp ? { caben: Infinity, espera: 0 } : sitio();

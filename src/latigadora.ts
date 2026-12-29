@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { bajar } from './carga';
-import { PATRON } from './caracteres';
+import { CLAQUETA } from './caracteres';
 import { Chica, montarChica } from './chica';
 import type { Bloque } from './colisiones';
 import type { Golpe } from './combate';
@@ -85,6 +85,10 @@ const PLANTA = [['cad', 0, 2], ['pd', 0, 1], ['pi', 0, 1]] as const;
 /** Lo que gira con el tronco. */
 const DE_ARRIBA = ['md', 'bl', 'codo', 'mi', 'di', 'ni', 'codi'] as const;
 
+/** Segundos que le dura la cara de dolor: al recibir un golpe, y al caer. */
+const MUECA = [0.55, 1.3];
+const DE_BRAZOS = [...DE_ARRIBA, 'hi'] as const;
+
 export class Latigadora extends Enemigo {
   /** Lo que se dibuja; va en la escena, no dentro del grupo. */
   readonly figura = new THREE.Group();
@@ -96,6 +100,7 @@ export class Latigadora extends Enemigo {
   forcejeo = 0;
   alAtrapar?: () => void;
   alSoltarse?: () => void;
+  alAtacar?: () => void;
   /** El látigo revienta contra el suelo. */
   alRestallar?: (sitio: THREE.Vector3) => void;
 
@@ -121,10 +126,16 @@ export class Latigadora extends Enemigo {
   private fase = 0;
   private tuerce = 0;
   private hundida = 0;
+  /** De 0 a 1, cuánto lleva los brazos en guardia al andar. */
+  private alerta = 0;
+  /** La boca: lo que la abre lo que está diciendo (voces.ts), y segundos que le quedan de mueca de dolor. */
+  abreBoca = 0;
+  private sufre = 0;
+  private teniaVida = 0;
 
   constructor(bloques: readonly Bloque[]) {
     super(bloques);
-    this.voz = PATRON; // Todavía no habla, y no es de la banda.
+    this.voz = CLAQUETA;
     this.muneco.grupo.visible = false;
   }
 
@@ -412,6 +423,7 @@ export class Latigadora extends Enemigo {
     this.ataques++;
     this.empezarGesto(ataque);
     this.pasar('ataca');
+    this.alAtacar?.();
   }
 
   private empezarGesto(cual: GestoChica) {
@@ -631,6 +643,12 @@ export class Latigadora extends Enemigo {
     // La postura, contada desde donde pisa: lo que avanza el gesto ya lo ha andado el grupo.
     const p = muestra(datos, this.momento);
     const nueva = Object.fromEntries(Object.entries(p).map(([k, w]) => [k, [...w]])) as unknown as Postura;
+    // Rodeándote no baja la espada: las piernas andan y los brazos siguen en guardia.
+    this.alerta = THREE.MathUtils.damp(this.alerta, this.actual === 'andar' && this.sabe && !this.tranquilo ? 1 : 0, 9, dt);
+    if (this.actual === 'andar' && this.alerta > 0.001) {
+      const g = muestra(GESTOS_CHICA.guardia, this.tiempo);
+      for (const k of DE_BRAZOS) nueva[k] = nueva[k].map((x, i) => lerp(x, g[k][i], this.alerta));
+    }
     if (!datos.bucle && !datos.rapidez) {
       const c = camino(this.actual, this.momento);
       const quieta = this.actual === 'caida' || this.actual === 'derrota' ? 0 : 1;
@@ -666,6 +684,13 @@ export class Latigadora extends Enemigo {
       latigo.presa.sitio.set(r.x, r.y + 1.12, r.z);
       if (!this.pillado && this.rival.golpeable) latigo.cuerpos.push(r);
     }
+    // La cara: le duele, habla, o ya no se levanta.
+    this.sufre = this.vida < this.teniaVida ? MUECA[this.vida === 0 ? 1 : 0] : Math.max(0, this.sufre - dt);
+    this.teniaVida = this.vida;
+    const { cara } = chica;
+    const caida = this.vida === 0 && this.sufre === 0;
+    cara.duele = THREE.MathUtils.damp(cara.duele, this.sufre > 0 ? 1 : 0, this.sufre > 0 ? 30 : 7, dt);
+    cara.abre = THREE.MathUtils.damp(cara.abre, caida ? 0.22 : Math.max(this.abreBoca, this.sufre > 0 ? 0.3 : 0), 28, dt);
     chica.colocar(dt);
   }
 }

@@ -17,6 +17,10 @@ const MUÑECA = 1.1;
 /** Lo más que gira el antebrazo sobre sí mismo, lo que gira sin forzarse contando la muñeca, y lo más deprisa (por segundo). */
 const TUERCE = { tope: 1.35, total: 1.3, rapidez: 22 };
 const CUELLO = { gira: 1.25, cabecea: 0.7 };
+/** Lo que gira la mandíbula con la boca abierta del todo (radianes), y qué parte acompañan las comisuras; y lo que aprieta cerrada, que los labios se toquen. */
+const ABRE = { mandibula: 0.19, comisura: 0.42, aprieta: 0.024 };
+/** Al dolerle enseña los dientes: lo que sube el labio, lo que se van las comisuras (fuera, arriba y atrás, en metros), y lo que abre. */
+const MUECA = { labio: [0, 0.0055, 0.001], comisura: [0.0045, 0.0015, -0.003], abre: 0.3 };
 /** Qué parte de lo que se tuercen brazo y antebrazo lleva cada hueso (como en blender/luchador.py). */
 const REPARTE = { brazo: { brazoS: 0.2, brazoT: 0.47, brazoU: 0.73 }, antebrazo: { antebrazoT: 0.33, antebrazoU: 0.67 } };
 
@@ -48,6 +52,7 @@ const local = new THREE.Matrix4();
 const angulos = new THREE.Euler();
 const IGUAL = new THREE.Vector3(1, 1, 1);
 const EJE = new THREE.Vector3(0, 1, 0);
+const DE_LADO = new THREE.Vector3(1, 0, 0);
 
 /** Giro de un hueso que cuelga hacia `baja` (su -Y), con `eje` como su X, más o menos. */
 function marco(baja: THREE.Vector3, eje: THREE.Vector3, sale: THREE.Quaternion) {
@@ -93,6 +98,8 @@ export class Chica extends THREE.Group {
   /** Lo que lleva girado el antebrazo de la espada; nada, recién puesta. */
   private gira: number | null = null;
   readonly pose: Postura = {} as Postura;
+  /** La boca, de 0 a 1: abierta, y con mueca de dolor. */
+  readonly cara = { abre: 0, duele: 0 };
 
   constructor({ geometria, material, nombres, reposo }: Modelo) {
     super();
@@ -158,6 +165,8 @@ export class Chica extends THREE.Group {
     const nuca: Pieza = { sitio: cuello.sitio, giro: pecho.giro.clone().multiply(q.identity().slerp(r, 0.5)) };
     for (const [n, x] of Object.entries({ pelvis, cintura, pecho, nuca, cuello })) poner(n, x);
 
+    this.boca(cuello, poner);
+
     for (const s of ['i', 'd'] as const) {
       const lado = s === 'i' ? 1 : -1;
       this.brazo(s, lado, pecho, cuello, poner, dt);
@@ -168,6 +177,24 @@ export class Chica extends THREE.Group {
     this.latigo.presa.coge = clamp(p.coge[0], 0, 1);
     this.latigo.dueño.set(p.cad[0], 0, p.cad[2]).applyMatrix4(mundo);
     this.latigo.mover(dt, local.multiplyMatrices(this.huesos.get('mano_d')!, this.empuña).clone());
+  }
+
+  /** Mandíbula, labio de arriba y comisuras (blender/boca_chica.py), colgados de la cabeza. */
+  private boca(cuello: Pieza, poner: (n: string, p: Pieza) => void) {
+    const { mandibula } = this.suyo;
+    if (!mandibula) return;
+    const { abre, duele } = this.cara;
+    const gira = ABRE.mandibula * Math.min(1.1, abre + MUECA.abre * duele) - ABRE.aprieta;
+    const pon = (n: string, cuanto: number, [x, y, z]: number[]) => {
+      q.setFromAxisAngle(DE_LADO, gira * cuanto);
+      const sitio = this.suyo[n].clone().sub(mandibula).applyQuaternion(q).add(mandibula).add(va.set(x, y, z).multiplyScalar(duele));
+      poner(n, { sitio: sitio.sub(this.suyo.cuello).applyQuaternion(cuello.giro).add(cuello.sitio), giro: cuello.giro.clone().multiply(q) });
+    };
+    const [fuera, sube, atras] = MUECA.comisura;
+    pon('mandibula', 1, [0, 0, 0]);
+    pon('labioS', 0, MUECA.labio);
+    pon('comisura_i', ABRE.comisura, [fuera, sube, atras]);
+    pon('comisura_d', ABRE.comisura, [-fuera, sube, atras]);
   }
 
   /** Dónde está su cadera, en el mundo. */

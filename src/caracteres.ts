@@ -6,6 +6,8 @@ export const CARACTERES = ['Risas', 'Bocas', 'Mudo', 'Mecha', 'Primo'] as const;
 export const [RISAS, BOCAS, MUDO, MECHA, PRIMO] = [0, 1, 2, 3, 4];
 /** El que les paga (patron.ts): no es de la banda. */
 export const PATRON = 5;
+/** La chica del látigo (latigadora.ts), que tampoco lo es. Cómo habla: voces/claqueta.json. El nombre es provisional. */
+export const CLAQUETA = 6;
 /** Solo estos dos mandan o llevan el escudo. */
 export const JEFES: readonly number[] = [MUDO, MECHA];
 
@@ -43,6 +45,7 @@ export const MODOS: readonly Modo[] = [
   { ...NORMAL, explota: true },
   { ...NORMAL, fuerza: 0.9, aparte: 1.6, turno: 5, traidor: true },
   NORMAL,
+  NORMAL,
 ];
 /** Lo que se le suma al Mecha cuando está a punto de caer: rapidez al atacar, fuerza, paso; y lo que se le acorta la espera. */
 export const FURIA = { ritmo: 0.3, fuerza: 0.35, paso: 0.35, espera: 0.55, encadena: 0.6 };
@@ -71,5 +74,6 @@ export const OLFATOS: readonly Olfato[] = [
   { reconoce: 0.8, intuye: 1.2, callado: true },
   { reconoce: 1, intuye: 0, rabia: true },
   { reconoce: 1.9, intuye: 0, miedica: true },
+  { reconoce: 0.8, intuye: 1.5, callado: true },
   { reconoce: 0.8, intuye: 1.5, callado: true },
 ];

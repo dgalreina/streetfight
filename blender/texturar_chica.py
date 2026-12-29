@@ -7,9 +7,11 @@ import os
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import boca_chica
 import pesar_brazos
 import retratar
 
@@ -70,12 +72,27 @@ def main():
     o = next(o for o in bpy.data.objects if o.type == "MESH")
     rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     m = material(a.carpeta)
+    de = {k: np.zeros(len(o.data.vertices), bool) for k in ("piel_cara", "capucha")}
+    for f in o.data.polygons:
+        k = o.data.materials[f.material_index].name
+        if k in de:
+            de[k][list(f.vertices)] = True
     o.data.materials.clear()
     o.data.materials.append(m)
     for f in o.data.polygons:
         f.material_index = 0
     retratar.reposar(rig)
+    # `pesar_brazos` quita retales: los puntos de la cara y la capucha se apuntan en la malla para no perder la cuenta.
+    for k, v in de.items():
+        o.data.attributes.new(k, "FLOAT", "POINT").data.foreach_set("value", v.astype(np.float32))
     pesar_brazos.arreglar(o, rig)
+    for k in de:
+        de[k] = np.array([d.value > 0.5 for d in o.data.attributes[k].data])
+        o.data.attributes.remove(o.data.attributes[k])
+    boca_chica.arreglar(o, rig, de["piel_cara"], de["capucha"])
+    for t in (n for n in m.node_tree.nodes if n.type == "TEX_IMAGE"):
+        nombre = t.image.name
+        boca_chica.pintar(t.image, *((boca_chica.DENTRO, boca_chica.DIENTE) if "color" in nombre else ((0, 1, 0), (0.6, 0.28, 0)) if "brillo" in nombre else ((0.5, 0.5, 1), (0.5, 0.5, 1))))
     e = bpy.context.scene
     if a.fotos:
         for x in [x for x in bpy.data.objects if x.type in ("LIGHT", "CAMERA")]:
