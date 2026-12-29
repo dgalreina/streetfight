@@ -1,6 +1,6 @@
 /**
- * La ciudad de noche (la eligió el 29-12-2026: referencias/escenario/2-nouveau-toque.png). De momento, un trozo de unos 30 m acabado, que se ve
- * con `?ciudad`; el recorrido y los escondites son los de siempre (calle.ts y obstaculos.ts). La luz de la calle va ya apuntada en cada punto;
+ * La ciudad de noche (la eligió el 29-12-2026: referencias/escenario/2-nouveau-toque.png). De momento, solo está acabado el
+ * trozo de la salida; el recorrido y los escondites son los de siempre (calle.ts y obstaculos.ts). La luz de la calle va ya apuntada en cada punto;
  * solo los personajes llevan luces de verdad.
  */
 import * as THREE from 'three/webgpu';

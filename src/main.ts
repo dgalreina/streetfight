@@ -42,8 +42,12 @@ vigilarGrafica((renderer.backend as { device?: GPUDevice }).device);
 abrirCon(renderer);
 paso('abrir');
 
-/** La ciudad de verdad, aún a medio hacer: solo con `?ciudad`. */
-const { escena, seguir } = new URLSearchParams(location.search).has('ciudad') ? await crearCiudad(renderer) : crearEscena();
+/** La calle de antes, de planos: con `?maqueta`, o por una vez si la ciudad no llegó a abrirse la última (en un móvil justo de memoria). */
+const A_MEDIAS = 'streetfight-ciudad-a-medias';
+const maqueta = new URLSearchParams(location.search).has('maqueta') || localStorage.getItem(A_MEDIAS) !== null;
+if (maqueta) localStorage.removeItem(A_MEDIAS);
+else localStorage.setItem(A_MEDIAS, '1');
+const { escena, seguir } = maqueta ? crearEscena() : await crearCiudad(renderer);
 const cuadrilla = new Cuadrilla(bloques);
 const { enemigos } = cuadrilla;
 for (const { grupo } of enemigos) escena.add(grupo);
@@ -361,6 +365,7 @@ setTimeout(() => {
   portada.lista = true;
   contarPor(() => `${portada.abierta ? 'portada' : ajustes.abierto ? 'ajustes' : `oleada ${cuadrilla.oleada}`} · él ${jugador.estado} ${Math.round(jugador.vida)} · ${enemigos.filter((e) => e.estado !== 'fuera').map((e) => `${e.clase} ${e.estado}`).join(', ')}`);
   abrir();
+  localStorage.removeItem(A_MEDIAS);
 }, 150);
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
