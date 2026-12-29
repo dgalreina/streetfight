@@ -154,6 +154,13 @@ export function quiebra() {
   soplo('highpass', 3200, 900, 0.8, 0.6, 0.002, 0.4);
 }
 
+/** Xemini se deshace en luz: un soplo que sube y un tintineo que se aleja. */
+export function deshace(cerca: number) {
+  soplo('bandpass', 700, 5200, 1.4, 0.5 * cerca, 0.9, 2);
+  nota('sine', 110, 330, 0.22 * cerca, 1.6);
+  [1320, 1760, 1980, 2640, 2960, 3520].forEach((f, i) => setTimeout(() => nota('sine', f, f * 1.03, 0.07 * cerca, 0.7), 420 + i * 210 + Math.random() * 90));
+}
+
 /** El jugador recibe: más sordo que cuando da. */
 export function herida(fuerte: boolean) {
   soplo('lowpass', 1500, 160, 0.8, fuerte ? 1 : 0.8, 0.002, fuerte ? 0.3 : 0.2);

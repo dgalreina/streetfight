@@ -46,7 +46,7 @@ const cuadrilla = new Cuadrilla(bloques);
 const { enemigos } = cuadrilla;
 for (const { grupo } of enemigos) escena.add(grupo);
 const { latigadora } = cuadrilla;
-escena.add(latigadora.figura);
+escena.add(latigadora.figura, latigadora.deshacer);
 
 const solidos = [...bloques, ...enemigos.map((e) => e.cuerpo)];
 const jugador = new Jugador(solidos, enemigos);
@@ -117,7 +117,8 @@ cuadrilla.alEmpezar = (oleada) => {
 };
 cuadrilla.alVencer = () => {
   jugador.curar(DESCANSO);
-  jugador.celebrar();
+  // Tras Xemini no celebra: la cámara se queda con ella (lo pidió el 29-12-2026, por ahora).
+  if (cuadrilla.oleada > 0) jugador.celebrar();
 };
 cuadrilla.esperar = () => jugador.celebra;
 jugador.alCelebrar = (rumbo) => {
@@ -128,6 +129,9 @@ jugador.alAcabarVictoria = () => camara.desenfocar();
 jugador.alGuardar = () => sonido.encaja();
 cuadrilla.mando.rival = cuadrilla.presa = jugador;
 for (const e of enemigos) e.presa = jugador;
+// Desde que la vence, la cámara es para ella.
+latigadora.alDeshacerse = () => sonido.deshace(1);
+latigadora.alVencida = () => camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
 latigadora.rival = jugador;
 latigadora.alAtacar = () => {
   if (Math.random() < 0.5) cuadrilla.voces.esforzarse(latigadora);
@@ -321,6 +325,7 @@ renderer.setAnimationLoop(() => {
   disparos.actualizar(pasoEnemigos, paso, dt);
   seguir(jugador.grupo.position);
   estilo.actualizar(paso);
+  latigadora.brillar(pasoEnemigos);
   magia.actualizar(paso, dt, camara.camara);
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);

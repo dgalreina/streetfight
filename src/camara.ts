@@ -77,6 +77,10 @@ export interface Toma {
   /** Campo de visión y ladeo de la imagen. */
   abre?: number;
   ladea?: number;
+  /** Mientras dura, gira despacio alrededor, alejándose del jugador: radianes por segundo. */
+  orbita?: number;
+  /** Lo que sube la mirada en la segunda mitad, en metros. */
+  sube?: number;
   /** Con el móvil en vertical, a qué distancia se queda y cuánto abre de más, si no vale lo de siempre. */
   vertical?: { minimo: number; abre: number };
 }
@@ -88,6 +92,7 @@ export const TOMAS = {
   parada: { entra: 0, dura: 0.42, sale: 0.35, distancia: 3.1, lado: 1.05, inclinacion: 0.02, altura: 1.02, entre: 0.5, abre: 44, ladea: 0.07 },
   remate: { entra: 0.12, dura: 1.3, sale: 0.45, distancia: 2.7, lado: 1.2, inclinacion: 0.05, altura: 1.15, entre: 0.5, abre: 42, ladea: -0.05 },
   ultimo: { entra: 0.06, dura: 0.95, sale: 0.6, distancia: 3.6, lado: 0.9, inclinacion: 0.02, altura: 1.05, entre: 0.5, abre: 46, ladea: 0.06 },
+  deshace: { entra: 0.45, dura: 5.3, sale: 1, distancia: 3.3, lado: 1, inclinacion: -0.02, altura: 1.1, sube: 0.95, entre: 1, abre: 44, orbita: 0.13 },
   victoria: { entra: 0.75, dura: 9, sale: 0.8, distancia: 1.7, lado: 0.12, inclinacion: -0.02, altura: 1.52, entre: 0, abre: 36, vertical: { minimo: 2.35, abre: 13 } },
   choque: { entra: 0, dura: 9, sale: 0.35, distancia: 3.4, lado: 1.2, inclinacion: -0.02, altura: 0.98, entre: 0.5, abre: 42, ladea: 0.08 },
 } satisfies { [nombre: string]: Toma };
@@ -124,6 +129,8 @@ export class CamaraOrbital {
   private tiempoToma = 0;
   private foco?: THREE.Vector3;
   private giroToma = 0;
+  /** A qué lado de los dos se ha puesto. */
+  private sentido = 1;
   private readonly medio = new THREE.Vector3();
   private readonly guardada = new THREE.Vector3();
   private sinTocar = Infinity;
@@ -136,7 +143,7 @@ export class CamaraOrbital {
     const toma: Toma = { ...TOMAS[cual] };
     if (toma.lado !== undefined) toma.distancia *= talla;
     else if (this.estrecho) Object.assign(toma, { distancia: Math.max(toma.distancia, ESTRECHO.cerca), entre: 0.36 });
-    const lateral = toma.lado !== undefined && this.estrecho ? toma.lado * ESTRECHO.lado : toma.lado;
+    const lateral = toma.lado !== undefined && this.estrecho && toma.entre !== 1 ? toma.lado * ESTRECHO.lado : toma.lado;
     if (this.toma && this.tiempoToma < this.toma.dura && this.rango > ORDEN.indexOf(cual)) return;
     this.rango = ORDEN.indexOf(cual);
     // Si aún está volviendo de otro, sigue desde donde va.
@@ -157,7 +164,7 @@ export class CamaraOrbital {
       const falta = Math.abs(Math.atan2(Math.sin(giro - this.giro), Math.cos(giro - this.giro)));
       const cabe = Math.min(this.probar(toma.inclinacion ?? 0, giro, toma.distancia), toma.distancia);
       const nota = cabe * 3 - falta;
-      if (nota > mejor) [mejor, this.giroToma, sitio] = [nota, giro, cabe];
+      if (nota > mejor) [mejor, this.giroToma, sitio, this.sentido] = [nota, giro, cabe, Math.sign(lado)];
     }
     this.mirada.copy(this.guardada);
     if (sitio < toma.distancia * CABE.parte) Object.assign(toma, { lado: undefined, inclinacion: undefined, distancia: CABE.acerca });
@@ -336,19 +343,20 @@ export class CamaraOrbital {
     // Se acerca de golpe para no atravesar el muro y se aleja con suavidad.
     this.distancia = this.iniciada ? Math.min(libre, damp(this.distancia, libre, 6, dt)) : libre;
     this.iniciada = true;
-    if (toma && peso > 0) return this.rodar(toma, peso, objetivo, base + this.alza);
+    if (toma && peso > 0) return this.rodar(toma, peso, objetivo, base + this.alza, dt);
     this.camara.position.copy(this.mirada).addScaledVector(this.direccion, this.distancia);
     this.camara.lookAt(this.mirada);
   }
 
   /** Coloca la cámara entre donde estaría y donde la quiere el plano. */
-  private rodar(toma: Toma, peso: number, objetivo: THREE.Vector3, inclinacion: number) {
+  private rodar(toma: Toma, peso: number, objetivo: THREE.Vector3, inclinacion: number, dt: number) {
     const { lerp } = THREE.MathUtils;
     const deLado = toma.lado !== undefined && this.foco !== undefined;
     this.guardada.copy(this.mirada);
+    if (toma.orbita) this.giroToma += toma.orbita * this.sentido * dt * peso;
     if (this.foco) {
       this.medio.copy(objetivo).lerp(this.foco, toma.entre ?? 0.4);
-      this.medio.y += toma.altura ?? ALTURA_MIRADA;
+      this.medio.y += (toma.altura ?? ALTURA_MIRADA) + (toma.sube ?? 0) * THREE.MathUtils.smootherstep(this.tiempoToma / toma.dura, 0.5, 1);
       this.mirada.lerp(this.medio, peso);
       apartarDeParedes(this.mirada, MARGEN + 0.05);
     }

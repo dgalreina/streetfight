@@ -42,7 +42,7 @@ function leerRecord(): Record {
 }
 
 /** La que abre la partida, antes de la primera oleada. */
-const SOLA = 'La del látigo';
+const SOLA = 'Xemini';
 const rotulo = (oleada: number) => (oleada === 0 ? SOLA : `Oleada ${oleada}`);
 
 const numero = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');

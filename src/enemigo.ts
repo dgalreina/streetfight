@@ -529,6 +529,15 @@ export class Enemigo implements Luchador, Hablante {
     this.ocupar();
   }
 
+  /** Vencido, en el suelo: se hunde y desaparece hasta que lo llame la cuadrilla. */
+  protected acabar(suelo: number) {
+    this.grupo.position.y = suelo - Math.max(0, this.tiempo - 1.4) * 0.45;
+    if (this.tiempo > DESAPARECER) {
+      this.grupo.visible = false;
+      this.pasar('fuera');
+    }
+  }
+
   /** Lo saca de la pelea. */
   retirar() {
     this.vida = 0;
@@ -707,14 +716,7 @@ export class Enemigo implements Luchador, Hablante {
         this.frenar(7, dt);
         this.tumbado = Math.min(1, this.tumbado + dt / 0.2);
         if (this.vida > 0 && this.tiempo > EN_SUELO) this.pasar('levanta');
-        // Vencido: se hunde en el suelo y desaparece hasta que lo llame la cuadrilla.
-        if (this.vida === 0) {
-          posicion.y = suelo - Math.max(0, this.tiempo - 1.4) * 0.45;
-          if (this.tiempo > DESAPARECER) {
-            this.grupo.visible = false;
-            this.pasar('fuera');
-          }
-        }
+        if (this.vida === 0) this.acabar(suelo);
       } else if (this.estado === 'levanta') {
         this.frenar(7, dt);
         const s = Math.min(1, this.tiempo / LEVANTARSE);

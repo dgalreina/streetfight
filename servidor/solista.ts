@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
-import claqueta from '../voces/claqueta.json' with { type: 'json' };
-import { CLAQUETA } from '../src/caracteres.ts';
+import latigadora from '../voces/latigadora.json' with { type: 'json' };
+import { LATIGADORA } from '../src/caracteres.ts';
 import { DE_ELLA, type DeElla, type Ocurrencia } from '../src/guion.ts';
 import { PeticionMala } from './mando.ts';
 import { alAzar, gastada, linea, palabras, reir } from './textos.ts';
@@ -19,27 +19,32 @@ const RECUERDA = 40;
 const EMPALAGA = /\b(cariño|guap[oa]|cielo|encanto|mi amor)\b/i;
 
 const CUANDO: Record<DeElla, string> = {
-  llega: 've acercarse al guerrero, solo en la calle, y abre la pelea sin prisa',
-  reta: 'hay un respiro en plena pelea y se mete con él: con su forma de moverse, de colocarse o de atacar',
-  esquivo: 'el guerrero acaba de dar un espadazo al aire (de 1 a 5 palabras)',
-  tocado: 'acaba de darle un buen golpe (de 1 a 5 palabras)',
-  atrapa: 'lo tiene enroscado en el látigo y va a tirar de él (de 1 a 5 palabras)',
-  suelta: 'el guerrero se le acaba de soltar del látigo: contrariada, o reconociéndole el mérito (de 1 a 5 palabras)',
-  apurada: 'está malherida y no piensa retirarse: más fría y más seria que nunca (de 2 a 6 palabras)',
+  llega: 've acercarse al guerrero, solo, y le cierra el paso antes de pelear',
+  reta: 'hay un respiro en plena pelea y le dice lo que ha visto de él: un punto flaco, o lo que va a pasarle',
+  esquivo: 'el guerrero acaba de dar un espadazo al aire (de 1 a 4 palabras)',
+  tocado: 'acaba de darle un buen golpe (de 1 a 4 palabras)',
+  atrapa: 'lo tiene enroscado en el látigo y va a tirar de él (de 1 a 4 palabras)',
+  suelta: 'el guerrero se le acaba de soltar del látigo a la fuerza, y ella no se altera (de 1 a 5 palabras)',
+  apurada: 'está malherida y no piensa retirarse (de 2 a 5 palabras)',
   gana: 'acaba de derrotar al guerrero, que está en el suelo',
 };
 /** Sin esto, a Haiku se le ocurre siempre lo mismo. Solo para lo que tiene sitio. */
-const GIROS = ['con una corrección de directora', 'con una pregunta', 'con falsa admiración', 'con dos palabras', 'pensando en el encuadre', 'pensando en la luz', 'como si hubiera que repetir la toma', 'sin nombrar el cine para nada', 'con una amenaza tranquila', 'con una verdad incómoda'];
+const GIROS = ['como un diagnóstico', 'como una orden', 'como una advertencia', 'con tres palabras', 'como quien ha visto caer a muchos', 'como quien instruye a un recluta', 'hablando de lo que hace con los pies', 'hablando de su cansancio', 'hablando de su prisa', 'con una verdad incómoda'];
 const CON_GIRO: readonly DeElla[] = ['llega', 'reta', 'gana'];
+/** Lo mismo, para las cortas. */
+const GOLPES = ['una sola palabra', 'una orden', 'lo que él ha hecho mal', 'lo que viene ahora', 'lo que él debería haber hecho', 'una constatación fría', 'una advertencia', 'una pregunta seca', 'como un instructor', 'lo que ella ya sabía que iba a pasar'];
 
-const INSTRUCCIONES = `Eres guionista de un videojuego de peleas con espadas, para mayores de edad, y escribes lo que dice una enemiga, ${claqueta.nombre}, mientras pelea sola contra el guerrero en una calle, con una espada que se suelta en látigo. ${claqueta.como}
-Su historia, que asoma como mucho en un detalle: ${claqueta.historia}
-Así habla: ${claqueta.ejemplos.map((e) => `«${e}»`).join(' ')}
+const INSTRUCCIONES = `Eres guionista de un videojuego de acción y espadas, para mayores de edad. Es un mundo inventado, en guerra. El guerrero quiere acabar con el gran enemigo, y se le interpone la compañía que lo sirve. Escribes lo que le dice una de ellos, una mujer, mientras pelea sola contra él, con una espada que se suelta en látigo. ${latigadora.como}
+Lo que ella sabe de sí misma y no le cuenta a nadie; es un secreto, así que nunca lo dice ni lo insinúa: ${latigadora.historia}
+Así habla: ${latigadora.ejemplos.map((e) => `«${e}»`).join(' ')}
 
-- Español de España, natural y bien hablado. Cada frase, de 2 a 8 palabras y nunca más de 45 letras: se dice en plena pelea. Que se entienda a la primera y pegue con el momento.
-- Le habla a él, de tú. No tiene compañeros, no dice su propio nombre ni el de él. No describe lo que hace con el látigo.
-- El rodaje es su manera de mirar, no una muletilla: como mucho una de cada dos frases lo nombra. Nada de chistes, coqueteo («cariño», «guapo», «cielo») ni frases de anuncio.
-- Inventa: los ejemplos son solo el tono, y usar uno, entero o cambiado, no vale. Tampoco lo ya dicho. No des por hecho nada que no se te haya contado, ni des cifras.
+- Español de España, natural y bien hablado. Frases secas, de 2 a 7 palabras y nunca más de 42 letras. Que se entienda a la primera y pegue con el momento.
+- Habla como una persona, no como una máquina: nada de «analizando», «objetivo», «sistema», «datos» ni parecidos, y nada de recuerdos ni de su pasado.
+- Va en serio: nada de chistes, ironía, coqueteo, regodeo, coletillas («¿verdad?», «¿eh?»), amenazas de villana de dibujos ni frases de anuncio.
+- Le habla a él, de tú. Está sola: no menciona a compañeros ni a quien la manda, ni pone nombre a nadie, a la guerra ni a ningún sitio. No describe lo que hace con el látigo.
+- Acierta siempre: un fallo concreto de él solo lo dice si sale en lo que ha pasado. Si no hay nada, habla de algo que valga para cualquiera que pelea.
+- No cuenta lo evidente, que ya se ve: nada de «te tengo», «te has soltado», «eso ha dolido», «has fallado» ni «quédate en el suelo».
+- Inventa: los ejemplos son solo el tono, y usar uno, entero o cambiado, no vale. Tampoco lo ya dicho. No des cifras.
 - La frase sonará un poco más tarde, justo en ese momento.
 - Nada de meterse con la raza, el origen, el sexo, la orientación, el cuerpo o la discapacidad de nadie.
 - texto: solo lo que se oye, sin acotaciones ni risas.`;
@@ -51,7 +56,7 @@ const FORMA = {
   additionalProperties: false,
 };
 
-export const esSuyo = (datos: unknown) => Array.isArray((datos as { pide?: unknown } | null)?.pide) && (datos as { pide: { quien?: unknown }[] }).pide[0]?.quien === CLAQUETA;
+export const esSuyo = (datos: unknown) => Array.isArray((datos as { pide?: unknown } | null)?.pide) && (datos as { pide: { quien?: unknown }[] }).pide[0]?.quien === LATIGADORA;
 
 export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSignal): AsyncGenerator<Ocurrencia | { gasto: Gasto; fallo?: string }> {
   const d = datos as Record<string, unknown>;
@@ -75,7 +80,7 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
             pasado.length ? `Lo último que ha pasado: ${pasado.join('; ')}.` : 'Aún no ha empezado.',
             dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
             'Escribe una frase para cada encargo:',
-            ...pide.map((m, i) => `${i}. ${CUANDO[m]}${CON_GIRO.includes(m) ? ` (${alAzar(GIROS)})` : ''}`),
+            ...pide.map((m, i) => `${i}. ${CUANDO[m]}; enfoque: ${alAzar(CON_GIRO.includes(m) ? GIROS : GOLPES)}`),
           ].join('\n'),
         },
       ],
@@ -86,7 +91,7 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
   if (respuesta.stop_reason !== 'end_turn') throw new Error(`Frases sin acabar: ${respuesta.stop_reason}`);
   const gasto: Gasto = { entra: respuesta.usage.input_tokens, sale: respuesta.usage.output_tokens, voz: 0, buena: 0, chirp: 0 };
   const { frases } = JSON.parse(respuesta.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as { frases: { encargo: number; texto: string }[] };
-  const usadas = [...claqueta.ejemplos, ...dichas].map(palabras);
+  const usadas = [...latigadora.ejemplos, ...dichas].map(palabras);
   const buenas = new Map<DeElla, string>();
   for (const { encargo, texto } of frases) {
     const momento = pide[encargo];
@@ -98,9 +103,9 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
   let fallo: string | undefined;
   if (buenas.size) {
     try {
-      const { audios, modelo, gastado } = await hablar([...buenas.values()].map((texto) => ({ texto, actua: '' })), CLAQUETA, claves, corte, true);
+      const { audios, modelo, gastado } = await hablar([...buenas.values()].map((texto) => ({ texto, actua: '' })), LATIGADORA, claves, corte, true);
       gasto[modelo] += gastado;
-      for (const [i, [momento, texto]] of [...buenas].entries()) if (audios[i]) yield { quien: CLAQUETA, momento, texto, audio: audios[i] };
+      for (const [i, [momento, texto]] of [...buenas].entries()) if (audios[i]) yield { quien: LATIGADORA, momento, texto, audio: audios[i] };
     } catch (error) {
       fallo = error instanceof Error ? error.message : String(error);
     }

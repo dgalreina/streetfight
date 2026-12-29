@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { type Claves, EMPUÑA, muestra, type Postura } from './gestos-chica';
+import { deshacible } from './deshacer';
 import { Latigo } from './latigo';
 import { abrirModelo } from './modelos';
 
@@ -41,7 +42,7 @@ export async function montarChica(datos: ArrayBuffer): Promise<Modelo> {
     if (o instanceof THREE.SkinnedMesh) malla = o;
   });
   const reposo = new Map(Object.entries(JSON.parse(apuntado) as Record<string, number[]>).map(([nombre, [x, y, z, ...g]]) => [nombre, new THREE.Matrix4().set(g[0], g[3], g[6], x, g[1], g[4], g[7], y, g[2], g[5], g[8], z, 0, 0, 0, 1)]));
-  const material = malla!.material as THREE.MeshStandardMaterial;
+  const material = deshacible(malla!.material as THREE.MeshStandardMaterial);
   for (const t of [material.map, material.normalMap, material.roughnessMap]) if (t) t.anisotropy = 4;
   return { geometria: malla!.geometry, material, nombres: malla!.skeleton.bones.map((b) => b.name), reposo };
 }

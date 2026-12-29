@@ -2,8 +2,9 @@
  * El látigo de la chica: segmentos de acero en punta de flecha, ensartados en un cordón de luz azul. Cerrado es una espada rígida;
  * suelto, los segmentos se alargan y se separan hasta seis veces más, y va por donde pasó la mano, con retraso: la curva corre hacia la punta, como en uno de verdad.
  */
+import { deshacible } from './deshacer';
 import * as THREE from 'three/webgpu';
-import { normalView, positionViewDirection } from 'three/tsl';
+import { normalView, positionViewDirection, positionWorld } from 'three/tsl';
 import type { Plano } from './topes';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -176,11 +177,11 @@ export class Latigo extends THREE.Group {
 
   constructor() {
     super();
-    const acero = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.3, emissive: 0x050d1c });
+    const acero = deshacible(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.3, emissive: 0x050d1c }), positionWorld);
     // Se desvanece hacia el borde: si no, parecen burbujas.
     this.brillo.opacityNode = normalView.dot(positionViewDirection).clamp(0, 1).pow(2.6).mul(0.85);
     this.alarmar(0);
-    this.asa = new THREE.Mesh(mango(), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.42 }));
+    this.asa = new THREE.Mesh(mango(), deshacible(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.42 }), positionWorld));
     this.placas = new THREE.InstancedMesh(segmento(), acero, SEGMENTOS);
     this.remate = new THREE.Mesh(punta(), acero);
     const cordon = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateX(Math.PI / 2);
@@ -209,6 +210,11 @@ export class Latigo extends THREE.Group {
     this.alarma = cuanto;
     this.encendido.color.setRGB(0.12, 0.62, 2.1).lerp(ROJO, cuanto);
     this.brillo.color.copy(AZUL).lerp(ROJIZO, cuanto);
+  }
+
+  /** La luz de dentro, que se va cuando ella se deshace. */
+  apagar(apagada: boolean) {
+    this.luz.visible = this.halo.visible = this.estela.visible = !apagada;
   }
 
   /** De golpe donde esté la mano, sin arrastrar lo de antes. */

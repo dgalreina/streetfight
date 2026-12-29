@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { bajar } from './carga';
-import { CLAQUETA } from './caracteres';
+import { LATIGADORA } from './caracteres';
+import { DURA, Deshacer } from './deshacer';
 import { Chica, montarChica } from './chica';
 import type { Bloque } from './colisiones';
 import type { Golpe } from './combate';
@@ -55,8 +56,10 @@ const RECOGE = 1.8;
 const REMATADA = 0.35;
 /** Segundos que tarda en enlazar una postura con otra. */
 const ENLAZA = 0.2;
-/** Vencida: cuándo empieza a hundirse y cuándo desaparece. */
-const ACABA = { hunde: 3.9, fin: 5.2 };
+/** Vencida: a los cuántos segundos empieza a deshacerse, ya de rodillas, y lo que mide así, en metros. */
+const ACABA = { empieza: 1.15, alto: 1.42 };
+/** Lo mismo, si cae tumbada. */
+const TENDIDA = { empieza: 0.45, alto: 0.5 };
 
 /** Un golpe suyo. `parte`, con qué da. Los tiempos, los de su gesto. */
 interface Suyo extends Tajo {
@@ -125,17 +128,23 @@ export class Latigadora extends Enemigo {
   private desde?: Postura;
   private fase = 0;
   private tuerce = 0;
-  private hundida = 0;
   /** De 0 a 1, cuánto lleva los brazos en guardia al andar. */
   private alerta = 0;
   /** La boca: lo que la abre lo que está diciendo (voces.ts), y segundos que le quedan de mueca de dolor. */
   abreBoca = 0;
+  readonly deshacer = new Deshacer();
+  /** Donde está su cuerpo de verdad: tendida, lejos de donde pisaba. Hacia ahí mira la cámara. */
+  readonly centro = new THREE.Vector3();
+  private encendida = false;
+  alDeshacerse?: () => void;
+  /** Acaba de caer para no levantarse. */
+  alVencida?: () => void;
   private sufre = 0;
   private teniaVida = 0;
 
   constructor(bloques: readonly Bloque[]) {
     super(bloques);
-    this.voz = CLAQUETA;
+    this.voz = LATIGADORA;
     this.muneco.grupo.visible = false;
   }
 
@@ -157,8 +166,9 @@ export class Latigadora extends Enemigo {
 
   venir(x: number, z: number) {
     this.reiniciar(x, z, 0, VIDA, 1, 1, 'latigo');
-    this.presentada = false;
-    this.seguidas = this.sinEsquivar = this.hundida = this.forcejeo = 0;
+    this.presentada = this.encendida = false;
+    this.deshacer.olvidar();
+    this.seguidas = this.sinEsquivar = this.forcejeo = 0;
     this.atrapado = this.anterior = undefined;
     this.poner('espera', 0);
     this.desde = undefined;
@@ -166,8 +176,29 @@ export class Latigadora extends Enemigo {
     this.chica?.parar();
   }
 
+  /** Se va deshaciendo en luz (deshacer.ts). */
+  private deshacerse({ empieza, alto }: typeof ACABA) {
+    const t = this.tiempo - empieza;
+    if (t <= 0) return;
+    if (!this.encendida) this.alDeshacerse?.();
+    this.encendida = true;
+    this.deshacer.poner(t, va.set(this.centro.x, this.grupo.position.y, this.centro.z), alto);
+    if (t > DURA) this.retirar();
+  }
+
+  /** Las motas siguen volando cuando ella ya no está. */
+  brillar(dt: number) {
+    if (this.chica) this.deshacer.actualizar(dt, this.chica.malla, this.chica.latigo.nudos);
+  }
+
+  protected override acabar() {
+    this.deshacerse(TENDIDA);
+  }
+
   override retirar() {
     super.retirar();
+    this.encendida = false;
+    this.deshacer.olvidar();
     this.figura.visible = false;
   }
 
@@ -550,8 +581,7 @@ export class Latigadora extends Enemigo {
     const antes = this.tiempo - dt;
     if (this.estado === 'roto') {
       this.frenar(6, dt);
-      this.hundida = Math.max(0, this.tiempo - ACABA.hunde) * 0.5;
-      if (this.tiempo > ACABA.fin) this.retirar();
+      this.deshacerse(ACABA);
       return;
     }
     if (this.estado === 'brinca') {
@@ -671,27 +701,32 @@ export class Latigadora extends Enemigo {
     chica.rotation.y = this.grupo.rotation.y + this.tuerce;
     chica.position.copy(this.grupo.position);
     chica.position.x += tiembla;
-    chica.position.y -= this.hundida;
     // Gira sobre la cadera.
     va.set(nueva.cad[0], 0, nueva.cad[2]);
     chica.position.add(vb.copy(va).applyAxisAngle(ARRIBA, this.grupo.rotation.y)).sub(va.applyAxisAngle(ARRIBA, chica.rotation.y));
     chica.updateMatrixWorld(true);
     const { latigo } = chica;
     latigo.cuerpos.length = 0;
-    latigo.suelo = this.grupo.position.y - this.hundida;
+    latigo.suelo = this.grupo.position.y;
     if (this.rival) {
       const { position: r } = this.rival.grupo;
       latigo.presa.sitio.set(r.x, r.y + 1.12, r.z);
       if (!this.pillado && this.rival.golpeable) latigo.cuerpos.push(r);
     }
+    latigo.apagar(this.deshacer.cuanto > 0.2);
     // La cara: le duele, habla, o ya no se levanta.
     this.sufre = this.vida < this.teniaVida ? MUECA[this.vida === 0 ? 1 : 0] : Math.max(0, this.sufre - dt);
+    if (this.vida === 0 && this.teniaVida > 0) this.alVencida?.();
     this.teniaVida = this.vida;
     const { cara } = chica;
     const caida = this.vida === 0 && this.sufre === 0;
     cara.duele = THREE.MathUtils.damp(cara.duele, this.sufre > 0 ? 1 : 0, this.sufre > 0 ? 30 : 7, dt);
     cara.abre = THREE.MathUtils.damp(cara.abre, caida ? 0.22 : Math.max(this.abreBoca, this.sufre > 0 ? 0.3 : 0), 28, dt);
     chica.colocar(dt);
+    const baja = this.centro.y;
+    chica.cadera(this.centro);
+    const y = this.grupo.position.y - (this.estado === 'suelo' ? 0.45 : 0);
+    this.centro.y = this.vida > 0 ? y : THREE.MathUtils.damp(baja, y, 4, dt);
   }
 }
 

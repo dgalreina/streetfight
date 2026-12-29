@@ -7,10 +7,10 @@ import { altavoz } from './sonido';
 import type { Voces } from './voces';
 
 /** Con qué probabilidad lo comenta. Lo demás lo dice siempre. */
-const COMENTA: Partial<Record<DeElla, number>> = { esquivo: 0.45, tocado: 0.45, suelta: 0.85 };
+const COMENTA: Partial<Record<DeElla, number>> = { esquivo: 0.25, tocado: 0.25, suelta: 0.6 };
 /** Segundos de silencio antes de comentar algo, y antes de una pulla (lo mínimo y lo que se suma al azar). */
-const RESPIRO = 4.5;
-const PULLA = [8, 6];
+const RESPIRO = 7;
+const PULLA = [13, 8];
 /** Al encararlo, lo que tarda en hablar; y al ganar. */
 const TARDA = { llega: 0.35, gana: 1.1 };
 /** Vida, de 0 a 1, por debajo de la que habla en serio. */
