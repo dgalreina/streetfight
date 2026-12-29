@@ -36,7 +36,7 @@ export function tramo(de: number, a: number) {
   return d > LARGO / 2 ? d - LARGO : d;
 }
 
-function mitad(s: number) {
+export function mitad(s: number) {
   let ancho = MEDIO;
   for (const { donde, mas, largo } of PLAZAS) {
     const d = Math.abs(tramo(donde * LARGO, s)) / largo;

@@ -1,0 +1,7 @@
+/** Dos versiones del mismo juego: la del PC y la del móvil (lo pidió el 30-12-2026). Con `?alta` o `?ligera` se elige a mano. */
+const pedido = new URLSearchParams(location.search);
+export const ligera = pedido.has('ligera') || (!pedido.has('alta') && window.matchMedia('(pointer: coarse)').matches);
+
+export const CALIDAD = ligera
+  ? { reflejo: 0.3, muestras: 3, gotas: 500, luces: 2, sombra: 1024 }
+  : { reflejo: 0.6, muestras: 13, gotas: 1800, luces: 4, sombra: 4096 };

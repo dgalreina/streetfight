@@ -123,7 +123,7 @@ export function crearEscena() {
 
   const cerca = (v: number) => Math.round(v / PASO_SOL) * PASO_SOL;
   /** La luz va con el jugador, para que las sombras tengan detalle donde se mira. */
-  const seguir = ({ x, z }: THREE.Vector3) => {
+  const seguir = ({ x, z }: THREE.Vector3, _camara?: THREE.Camera) => {
     sol.target.position.set(cerca(x), 0, cerca(z));
     sol.position.copy(sol.target.position).add(desde);
   };

@@ -13,6 +13,7 @@ import type { Enemigo } from './enemigo';
 import { Fijado } from './fijar';
 import * as sonido from './sonido';
 import { iniciarEntrada, leerFijar, leerPalancas, leerToque } from './entrada';
+import { crearCiudad } from './ciudad';
 import { crearEscena } from './escena';
 import { Fuego } from './fuego';
 import { Jugador, RUIDO } from './jugador';
@@ -41,7 +42,8 @@ vigilarGrafica((renderer.backend as { device?: GPUDevice }).device);
 abrirCon(renderer);
 paso('abrir');
 
-const { escena, seguir } = crearEscena();
+/** La ciudad de verdad, aún a medio hacer: solo con `?ciudad`. */
+const { escena, seguir } = new URLSearchParams(location.search).has('ciudad') ? await crearCiudad(renderer) : crearEscena();
 const cuadrilla = new Cuadrilla(bloques);
 const { enemigos } = cuadrilla;
 for (const { grupo } of enemigos) escena.add(grupo);
@@ -335,7 +337,7 @@ renderer.setAnimationLoop(() => {
   cuadrilla.verFuego(fuego.bolas, jugador.grupo.position);
   fuego.avanzar(paso);
   disparos.actualizar(pasoEnemigos, paso, dt);
-  seguir(jugador.grupo.position);
+  seguir(jugador.grupo.position, camara.camara);
   estilo.actualizar(paso);
   latigadora.brillar(pasoEnemigos);
   magia.actualizar(paso, dt);
