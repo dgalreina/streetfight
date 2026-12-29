@@ -694,10 +694,18 @@ def tensar(cuerpo, pelos, huesos):
         mueve[k] = pliegues[k][suyos].astype(float)
     # El hoyo entre el hombro y el pecho se rellena con el brazo bajado; al levantarlo, esas formas lo dejan como estaba.
     liso, relleno = difundir(P, 60), np.zeros_like(P)
+    # Y el de detrás, donde el hombro se junta con la espalda y el tríceps, igual (ver esculpir_hombros.py).
+    bola = np.load(os.path.join(FIGURA, "hombros.npz"))
+    suyos = KDTree(len(bola["X"]))
+    for i, p in enumerate(bola["X"]):
+        suyos.insert(p, i)
+    suyos.balance()
+    suyos = [suyos.find(p)[1] for p in P]
     for s, _, signo in LADOS_JUEGO:
         cerca_ = np.exp(-(np.linalg.norm(P - HOYO * (signo, 1, 1), axis=1) / HOYO_ANCHO) ** 2)
         sube = difundir((np.maximum(((liso - P) * N).sum(1), 0) * cerca_ * HOYO_LLENA)[:, None] * N, 3)
         print("ARRUGAS hoyo del hombro", s, f"{np.linalg.norm(sube, axis=1).max() * 1000:.1f} mm")
+        sube = sube + bola["hombro_" + s][suyos].astype(float)
         relleno += sube
         mueve["axila_" + s] = mueve["axila_" + s] - sube
         gloria = "victoria_i" if s == "i" else "victoria"

@@ -23,26 +23,18 @@ const EMPALAGA = /\b(cariño|guap[oa]|cielo|encanto|mi amor)\b/i;
 
 const CUANDO: Record<DeElla, string> = {
   llega: 'acaba de dar con el guerrero: lo señala con la espada, sin bajarla, y le habla antes de pelear. No es un saludo: es una amenaza tranquila, que deje con ganas de oírla (de 5 a 11 palabras, en una o dos frases; cada vez empieza de otra manera, y no con «Ahí estás»)',
-  reta: 'hay un respiro en plena pelea y le dice lo que ha visto de él: un punto flaco, o lo que va a pasarle (de 4 a 10 palabras)',
-  esquivo: 'el guerrero acaba de dar un espadazo al aire (de 1 a 4 palabras)',
-  tocado: 'acaba de darle un buen golpe (de 1 a 4 palabras)',
-  atrapa: 'lo tiene enroscado en el látigo y va a tirar de él (de 1 a 4 palabras)',
-  suelta: 'el guerrero se le acaba de soltar del látigo a la fuerza, y ella no se altera (de 1 a 5 palabras)',
-  apurada: 'está malherida y no piensa retirarse (de 2 a 5 palabras)',
+  reta: 'el guerrero se ha apartado y la ha dejado libre: ella se planta, lo señala con la mano y le dice lo que ha visto de él, un punto flaco o lo que va a pasarle (de 5 a 11 palabras, en una o dos frases)',
+  apurada: 'está malherida y no piensa retirarse; él se ha apartado y ella se lo dice de lejos (de 4 a 9 palabras)',
   gana: 'acaba de derrotar al guerrero, que está en el suelo',
 };
 /** Cómo lo dice: fría y amenazante cuando habla con calma, y a gritos en caliente (lo eligió el usuario el 29-12-2026). */
 const FRIA = '[cold, menacing, low voice]';
 const A_GRITOS = '[shouting aggressively in the middle of a sword fight]';
-const EN_CALIENTE: readonly DeElla[] = ['tocado', 'atrapa', 'apurada'];
-/** Sin esto, a Haiku se le ocurre siempre lo mismo. Solo para lo que tiene sitio. */
+const EN_CALIENTE: readonly DeElla[] = ['apurada'];
+/** Sin esto, a Haiku se le ocurre siempre lo mismo. */
 const GIROS = ['como un diagnóstico', 'como una orden', 'como una advertencia', 'con tres palabras', 'como quien ha visto caer a muchos', 'como quien instruye a un recluta', 'hablando de lo que hace con los pies', 'hablando de su cansancio', 'hablando de su prisa', 'con una verdad incómoda'];
-const CON_GIRO: readonly DeElla[] = ['llega', 'reta', 'gana'];
 /** Y para cuando lo señala. */
 const AL_VERLO = ['lo estaba esperando', 'sabía que vendría por aquí', 'de aquí no pasa', 'lo que les pasó a los que vinieron antes', 'lo que ha visto en cómo anda', 'le han hablado de él y esperaba más', 'le da una última orden', 'cuánto va a durar esto', 'se le ha acabado el camino', 'lo elige a él, entre todos los que hay en la guerra'];
-/** Lo mismo, para las cortas. */
-const GOLPES = ['una sola palabra', 'una orden', 'lo que él ha hecho mal', 'lo que viene ahora', 'lo que él debería haber hecho', 'una constatación fría', 'una advertencia', 'una pregunta seca', 'como un instructor', 'lo que ella ya sabía que iba a pasar'];
-
 const INSTRUCCIONES = `Eres guionista de un videojuego de acción y espadas, para mayores de edad. Es un mundo inventado, en guerra. El guerrero quiere acabar con el gran enemigo, y se le interpone la compañía que lo sirve. Escribes lo que le dice una de ellos, una mujer, mientras pelea sola contra él, con una espada que se suelta en látigo. ${latigadora.como}
 Lo que ella sabe de sí misma y no le cuenta a nadie; es un secreto, así que nunca lo dice ni lo insinúa: ${latigadora.historia}
 Así habla: ${latigadora.ejemplos.map((e) => `«${e}»`).join(' ')}
@@ -89,7 +81,7 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
             pasado.length ? `Lo último que ha pasado: ${pasado.join('; ')}.` : 'Aún no ha empezado.',
             dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
             'Escribe una frase para cada encargo:',
-            ...pide.map((m, i) => `${i}. ${CUANDO[m]}; enfoque: ${alAzar(m === 'llega' ? AL_VERLO : CON_GIRO.includes(m) ? GIROS : GOLPES)}`),
+            ...pide.map((m, i) => `${i}. ${CUANDO[m]}; enfoque: ${alAzar(m === 'llega' ? AL_VERLO : GIROS)}`),
           ].join('\n'),
         },
       ],

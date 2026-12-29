@@ -64,6 +64,12 @@ const TENDIDA = { empieza: 0.45, alto: 0.5 };
 /** Al presentarse, lo más que aguanta apuntándote, lo que tarda en ir y venir la postura, y lo cerca que hay que ponerse para que lo deje. */
 const PRESENTA = { aguanta: 7, respira: 1.5, cerca: 2.8 };
 
+/** Peleando solo grita; habla cuando la dejan libre (lo pidió el 29-12-2026): tan lejos, y tanto rato sin golpes. Si te acercas a `calla`, se calla y pelea. */
+const LIBRE = { lejos: 5, calla: 3, tranquila: 0.8 };
+/** Los gestos con los que habla, por turno, y lo que tarda la voz en salir tras empezar el gesto. */
+const AL_HABLAR = ['cala', 'niega', 'llama'] as const;
+export const TOMA_AIRE = 0.3;
+
 /** Un golpe suyo. `parte`, con qué da. Los tiempos, los de su gesto. */
 interface Suyo extends Tajo {
   parte: 'hoja' | 'latigo' | 'pie_i' | 'pie_d';
@@ -122,6 +128,18 @@ export class Latigadora extends Enemigo {
   private presentada = false;
   /** Segundos que lleva apuntándote con la espada; nada, si no lo está haciendo. */
   private apuntando?: number;
+  /** Hablándote con gestos; `aunque`, estés donde estés. */
+  private hablando?: { aunque: boolean };
+  private queGesto = Math.floor(Math.random() * AL_HABLAR.length);
+  /** Segundos que lleva libre: tú lejos, y sin golpes de por medio. */
+  libre = 0;
+  private sinGolpes = 0;
+  readonly actuada = true;
+  /** Se planta a hablar, y acaba. */
+  alHablar?: () => void;
+  alAcabar?: () => void;
+  /** Vuelve a la pelea con la palabra en la boca. */
+  alCallar?: () => void;
   /** Empieza a presentarse, y acaba. */
   alApuntar?: () => void;
   alBajar?: () => void;
@@ -178,6 +196,8 @@ export class Latigadora extends Enemigo {
     this.deshacer.olvidar();
     this.seguidas = this.sinEsquivar = this.forcejeo = 0;
     this.atrapado = this.anterior = undefined;
+    this.hablando = undefined;
+    this.libre = this.sinGolpes = 0;
     this.poner('espera', 0);
     this.desde = undefined;
     this.enlace = 1;
@@ -289,6 +309,11 @@ export class Latigadora extends Enemigo {
 
   override rostro(sitio: THREE.Vector3) {
     return this.chica ? sitio.set(0, 0.13, 0.1).applyMatrix4(this.chica.hueso('cuello')) : super.rostro(sitio);
+  }
+
+  /** Mientras habla, y cuando la dejas libre para hablar: si no, Sofi no la dejaba abrir la boca. */
+  override tregua(lejos: number) {
+    return this.estado === 'grita' || lejos > LIBRE.lejos;
   }
 
   // --- Lo que le pasa.
@@ -416,11 +441,19 @@ export class Latigadora extends Enemigo {
       this.alApuntar?.();
     }
     const antes = this.estado;
+    const tenia = this.vida;
     super.actualizar(jugador, pelea, true, dt); // Está sola: no espera turno.
     // Si la esperan encima al levantarse, sale girando en vez de volver a cobrar.
     if (pelea && antes === 'levanta' && this.estado === 'pie') {
       this.espera = 0;
       if (this.grupo.position.distanceTo(jugador) < 2.6) this.escapar();
+    }
+    this.sinGolpes = this.aturdido <= 0 && this.vida === tenia ? this.sinGolpes + dt : 0;
+    const suelta = pelea && this.estado === 'pie' && this.sabe && this.ve && this.sinGolpes > LIBRE.tranquila && this.grupo.position.distanceTo(jugador) > LIBRE.lejos;
+    this.libre = suelta ? this.libre + dt : 0;
+    if (this.hablando && this.estado !== 'grita') {
+      this.hablando = undefined;
+      this.alAcabar?.();
     }
     if (this.apuntando !== undefined && this.estado !== 'grita') {
       this.apuntando = undefined;
@@ -470,6 +503,16 @@ export class Latigadora extends Enemigo {
     this.empezarGesto(ataque);
     this.pasar('ataca');
     this.alAtacar?.();
+  }
+
+  /** Se planta y te habla con las manos: la voz la pone solista.ts. */
+  hablar(aunque = false) {
+    if (this.estado !== 'pie' || this.aturdido > 0 || this.vida <= 0) return false;
+    this.hablando = { aunque };
+    this.empezarGesto(AL_HABLAR[this.queGesto++ % AL_HABLAR.length]);
+    this.pasar('grita');
+    this.alHablar?.();
+    return true;
   }
 
   private empezarGesto(cual: GestoChica) {
@@ -608,13 +651,25 @@ export class Latigadora extends Enemigo {
     }
     this.frenar(8, dt);
     this.encarar(Math.atan2(jugador.x - this.grupo.position.x, jugador.z - this.grupo.position.z), 5, dt);
+    const cerca = this.grupo.position.distanceTo(jugador);
+    if (this.hablando) {
+      const encima = !this.hablando.aunque && cerca < LIBRE.calla;
+      if (encima) this.alCallar?.();
+      if (encima || this.tiempo > GESTOS_CHICA.cala.dura - 0.1 || (this.tiempo > TOMA_AIRE + 0.5 && this.habla <= 0)) {
+        this.pasar('pie');
+        this.espera = Math.min(this.espera, 0.2);
+      }
+      return;
+    }
     // Te apunta hasta que acaba de hablar, respirando.
     if (this.apuntando !== undefined && this.tiempo > APUNTA.desde && antes < APUNTA.hasta && this.habla > 0 && this.apuntando < PRESENTA.aguanta) {
       this.apuntando += dt;
       this.tiempo = lerp(APUNTA.desde, APUNTA.hasta, 0.5 - 0.5 * Math.cos((this.apuntando * Math.PI) / PRESENTA.respira));
     }
     // Si te le echas encima, se deja de presentaciones.
-    if (this.tiempo > GESTOS_CHICA.apunta.dura - 0.1 || (this.tiempo > 0.6 && this.grupo.position.distanceTo(jugador) < PRESENTA.cerca)) this.pasar('pie');
+    const encima = this.tiempo > 0.6 && cerca < PRESENTA.cerca;
+    if (encima) this.alCallar?.();
+    if (encima || this.tiempo > GESTOS_CHICA.apunta.dura - 0.1) this.pasar('pie');
   }
 
   // --- Lo que se ve.

@@ -136,9 +136,17 @@ latigadora.alApuntar = () => camara.enfocar('presenta', jugador.grupo.position, 
 latigadora.alBajar = () => {
   if (camara.enPlano(latigadora.centro)) camara.desenfocar();
 };
+latigadora.alHablar = () => {
+  // Solo si ya la estás mirando: si no, le daría un tirón a la cámara.
+  const { position: p } = latigadora.grupo;
+  const donde = new THREE.Vector3(p.x, p.y + 1, p.z).project(camara.camara);
+  if (Math.abs(donde.x) < 0.8 && Math.abs(donde.y) < 1 && donde.z < 1) camara.enfocar('habla', jugador.grupo.position, latigadora.centro);
+};
+latigadora.alAcabar = () => latigadora.alBajar!();
+latigadora.alCallar = () => cuadrilla.voces.acallar(latigadora);
 latigadora.rival = jugador;
 latigadora.alAtacar = () => {
-  if (Math.random() < 0.5) cuadrilla.voces.esforzarse(latigadora);
+  if (Math.random() < 0.8) cuadrilla.voces.esforzarse(latigadora);
 };
 latigadora.alAtrapar = () => {
   ella.atrapar();

@@ -16,6 +16,8 @@ export interface Hablante {
   readonly miedo?: number;
   /** De 0 a 1, lo que abre la boca con lo que está sonando. Solo si tiene cara. */
   abreBoca?: number;
+  /** Su voz ya viene actuada: suena tal cual, igual de cerca y de fuerte que sus gritos, para que se note que es la misma persona. */
+  readonly actuada?: boolean;
 }
 
 /** Trozos por segundo en que se mide la voz para mover la boca. */
@@ -48,6 +50,8 @@ const MITAD = 12;
 const MINIMO = 0.3;
 /** Cuánto se oye el eco de la calle respecto a la voz. */
 export const ECO = 0.5;
+/** Lo mismo, para las voces actuadas: que hable ella, y no una voz de fondo. */
+const ACTUADA = { mitad: 30, eco: 0.14 };
 /** Lo que dura una frase si no puede sonar, y lo que se pisa con la siguiente, en segundos. */
 const CALLADA = 1.2;
 const PISA = 0.12;
@@ -55,7 +59,7 @@ const PISA = 0.12;
 const CADUCA = 3.5;
 /** Lo que se dice por algo que acaba de pasar: o sale al momento, o no sale. */
 const CADUCA_YA = 0.6;
-const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro', 'mordido', 'esquivo', 'tocado', 'atrapa', 'suelta'];
+const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro', 'mordido'];
 /** Charla: se deja a medias si pasa algo. */
 const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'consigna', 'pierden', 'animado'];
 /** Se quejan a cada golpe, pero no dos a la vez: milisegundos entre un quejido y otro. */
@@ -105,10 +109,10 @@ interface Dicho {
 }
 
 /** Que suene desde donde está: más flojo de lejos, y por su lado. */
-export function colocar(oido: THREE.Camera, { x, z }: { x: number; z: number }, volumen: GainNode, lado: StereoPannerNode) {
+export function colocar(oido: THREE.Camera, { x, z }: { x: number; z: number }, volumen: GainNode, lado: StereoPannerNode, mitad = MITAD) {
   const [dx, dz] = [x - oido.position.x, z - oido.position.z];
   const lejos = Math.hypot(dx, dz) || 1;
-  volumen.gain.value = VOLUMEN * Math.max(MINIMO, 1 / (1 + (lejos / MITAD) ** 2));
+  volumen.gain.value = VOLUMEN * Math.max(MINIMO, 1 / (1 + (lejos / mitad) ** 2));
   // La primera columna de la matriz de la cámara es su derecha.
   const [ex, , ez] = oido.matrixWorld.elements;
   lado.pan.value = (0.75 * (dx * ex + dz * ez)) / lejos;
@@ -212,7 +216,7 @@ export class Voces {
     const volumen = contexto.createGain();
     const lado = contexto.createStereoPanner();
     const rebote = contexto.createGain();
-    rebote.gain.value = ECO;
+    rebote.gain.value = quien.actuada ? ACTUADA.eco : ECO;
     volumen.gain.value = 0;
     fuente.connect(empuje).connect(volumen).connect(lado).connect(tope);
     lado.connect(rebote).connect(eco);
@@ -223,6 +227,12 @@ export class Voces {
   callar() {
     this.cola = [];
     this.parar();
+  }
+
+  /** Se calla ese, esté hablando o a punto. */
+  acallar(quien: Hablante) {
+    this.cola = this.cola.filter((d) => d.quien !== quien);
+    if (this.suena?.quien === quien) this.parar();
   }
 
   private parar() {
@@ -280,15 +290,15 @@ export class Voces {
         suena.fuente.buffer = audio;
         suena.fuente.playbackRate.value = tono;
         const empuje = contexto.createGain();
-        empuje.gain.value = fuerza;
+        empuje.gain.value = fuerza * (quien.actuada ? FUERZA : 1);
         const garra = contexto.createWaveShaper();
-        garra.curve = GARRA;
+        if (!quien.actuada) garra.curve = GARRA;
         const presencia = contexto.createBiquadFilter();
         presencia.type = 'peaking';
         presencia.frequency.value = 2400;
-        presencia.gain.value = 4;
+        presencia.gain.value = quien.actuada ? 0 : 4;
         const rebote = contexto.createGain();
-        rebote.gain.value = ECO;
+        rebote.gain.value = quien.actuada ? ACTUADA.eco : ECO;
         const tiembla = contexto.createGain();
         if (miedo > 0) {
           const onda = contexto.createOscillator();
@@ -329,6 +339,6 @@ export class Voces {
 
   /** Suena desde donde está quien habla. */
   private situar(oido: THREE.Camera, { quien, volumen, lado }: { quien: Hablante; volumen?: GainNode; lado?: StereoPannerNode } = this.suena!) {
-    if (volumen) colocar(oido, quien.grupo.position, volumen, lado!);
+    if (volumen) colocar(oido, quien.grupo.position, volumen, lado!, quien.actuada ? ACTUADA.mitad : MITAD);
   }
 }

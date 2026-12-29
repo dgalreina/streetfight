@@ -550,6 +550,11 @@ export class Enemigo implements Luchador, Hablante {
   private agarrado = 0;
 
   /** Sofi puede morderlo ahora; y si además puede quedarse colgado de su cara. */
+  /** Sofi lo deja en paz con el jugador a esos metros. */
+  tregua(_lejos: number) {
+    return false;
+  }
+
   get mordible() {
     return this.vida > 0 && this.enPie && !this.porrazo;
   }

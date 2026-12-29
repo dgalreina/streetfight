@@ -15,7 +15,7 @@ export const MOMENTOS = [
 ] as const;
 export type DeBanda = (typeof MOMENTOS)[number];
 /** Los de la chica del látigo (solista.ts). */
-export const DE_ELLA = ['llega', 'reta', 'esquivo', 'tocado', 'atrapa', 'suelta', 'apurada', 'gana'] as const;
+export const DE_ELLA = ['llega', 'reta', 'apurada', 'gana'] as const;
 export type DeElla = (typeof DE_ELLA)[number];
 export type Momento = DeBanda | DeElla;
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */

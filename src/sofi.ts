@@ -279,7 +279,7 @@ export class Sofi {
     const lejos = p.distanceTo(q);
     const deEl = q.distanceTo(suyo);
     // A quien no sabe de ellos no lo despierta.
-    if (!e.mordible || !e.sabe || e.escondido || lejos > 10 || deEl > RONDA.suelta || Math.abs(q.y - p.y) > 0.6) return -Infinity;
+    if (!e.mordible || !e.sabe || e.escondido || lejos > 10 || deEl > RONDA.suelta || e.tregua(deEl) || Math.abs(q.y - p.y) > 0.6) return -Infinity;
     const ante = ((q.x - suyo.x) * this.frente.x + (q.z - suyo.z) * this.frente.z) / (deEl || 1);
     const daLaEspalda = ((q.x - p.x) * Math.sin(rotation.y) + (q.z - p.z) * Math.cos(rotation.y)) / (lejos || 1);
     let valor = 3 - 0.35 * lejos + daLaEspalda + Math.random();
@@ -358,7 +358,7 @@ export class Sofi {
       this.parado = false;
     }
     const { presa } = this;
-    if (!presa || !puede || !presa.mordible) {
+    if (!presa || !puede || !presa.mordible || presa.tregua(presa.grupo.position.distanceTo(this.jugador.grupo.position))) {
       this.soltar(1.6);
       return false;
     }
