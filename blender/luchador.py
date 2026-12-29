@@ -767,6 +767,14 @@ def piel_del_cuerpo(tono=(1, 1, 1)):
     px = px.reshape(-1, 4)
     aclarar_hombros(px.reshape(im.size[1], im.size[0], 4))
     px[:, :3] = np.clip(px[:, :3] * np.array(tono, np.float32) ** (1 / 2.2), 0, 1)
+    # Los tatuajes, en su capa: cuánto cambia la tinta el color de la piel (gris medio, nada). Sin el archivo, sale sin ellos.
+    if os.path.exists(os.path.join(FIGURA, "tatuajes.png")):
+        tinta = lisa_de(os.path.join(FIGURA, "tatuajes.png"), True)
+        t = np.empty(len(tinta.pixels), np.float32)
+        tinta.pixels.foreach_get(t)
+        t = t.reshape(-1, 4)[:, :3]
+        px[:, :3] *= np.where(np.abs(t - 0.5).max(1, keepdims=True) < 0.004, 1, 4 * t * t)
+        px[:, :3] = np.clip(px[:, :3], 0, 1)
     nueva = bpy.data.images.new("piel", *im.size)
     nueva.pixels.foreach_set(px.ravel())
     nueva.pack()
