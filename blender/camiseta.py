@@ -15,6 +15,7 @@ import sastre
 
 VERDE = (0.084, 0.110, 0.119)
 BAJO = 0.950
+BAJA_SISA = 0.04  # Lo que baja la sisa al celebrar.
 RECORTA = 1.000  # Ya caída, se corta aquí, tapada por el cinturón: más larga, al levantar la pierna asomaba por la ingle.
 CINTO = 0.997  # De ahí para abajo va por dentro del pantalón: baja recta.
 TENSA, DE_LADO, APLASTA = 900, 0.16, 0.009  # Lo estirada que va por el pecho, lo que tira de lado y lo más que mete la carne (metros).
@@ -289,7 +290,7 @@ def dibujo_canale(color):
     # Las mallas de punto: uves, dos columnas en cada lomo.
     k = (c / 0.62 * 2) % 1 - 0.5
     malla = 0.5 + 0.5 * np.sin(((y * pasadas + np.abs(k) * 1.1) % 1) * 2 * math.pi)
-    alto = lomo * (0.80 + 0.20 * malla * np.cos(k * math.pi) ** 0.5)
+    alto = lomo * (0.80 + 0.20 * malla * np.clip(np.cos(k * math.pi), 0, 1) ** 0.5)
     veta = np.repeat(np.repeat(azar.normal(0, 1, (pasadas, m * 4)), n // pasadas, 0), n // (m * 4) + 1, 1)[:, :n]
     tono = 0.64 + 0.42 * alto + 0.035 * veta + azar.normal(0, 0.05, (n, n))
     rgb = np.array(color)[None, None] * tono[..., None]
@@ -389,6 +390,44 @@ def mover(P, pesos, sisas, postura):
     return np.einsum("nij,nj->ni", M[:, :3, :3], P) + M[:, :3, 3], M[:, :3, :3]
 
 
+def sisa_quieta(paño, reposo, d, sitio, sisas, caras):
+    """Celebrando, la sisa del brazo en alto se queda donde estaba, con su arco: es la piel la que sube y asoma. Cada punto del costado conserva su
+    altura y su rumbo en las costillas, y solo sale lo que pida la carne que tiene ahora detrás."""
+    _, X, R, vuelve = sitio
+    salto, G = mover(np.zeros((1, 3)), {"pecho": np.ones(1)}, sisas, "gloria")
+    G, medio = G[0], np.array((0.0, 0.02))
+    al_pecho = lambda p: (p - salto[0]) @ np.linalg.inv(G).T
+    carne = BVHTree.FromPolygons([Vector(p) for p in al_pecho(sisas["gloria"].astype(float))], caras)
+    ahora = al_pecho(X + np.einsum("nij,nj->ni", R, d))
+    parte = sastre.suave(-0.075, -0.135, reposo[:, 0]) * sastre.suave(1.10, 1.21, reposo[:, 2]) * sastre.suave(1.47, 1.38, reposo[:, 2])
+    quiere = reposo.copy()
+    quiere[:, 2] -= BAJA_SISA * parte
+    u = reposo[:, :2] - medio
+    radio = np.linalg.norm(u, axis=1)
+    u = u / np.maximum(radio, 1e-6)[:, None]
+    for i in np.nonzero(parte > 0)[0]:
+        toca = carne.ray_cast(Vector((*(medio + u[i] * 0.42), quiere[i, 2])), Vector((*-u[i], 0)), 0.42)
+        if toca[0]:
+            radio[i] = 0.42 - toca[3] + 0.006
+    radio = sastre.difuminar(paño.data, np.stack([radio] * 3, 1), 6)[:, 0]
+    quiere[:, :2] = medio + u * radio[:, None]
+    parte = sastre.difuminar(paño.data, np.stack([parte] * 3, 1), 6)
+    nuevo = ahora * (1 - parte) + quiere * parte
+    # El hombro, al subir, se comía el borde del tirante: la tela le pasa por delante.
+    toda = BVHTree.FromPolygons([Vector(p) for p in al_pecho(sisas["gloria"].astype(float))], [tuple(int(i) for i in f) for f in sisas["caras"]])
+    tirante = sastre.suave(-0.045, -0.07, reposo[:, 0]) * sastre.suave(1.31, 1.36, reposo[:, 2]) * sastre.suave(1.53, 1.49, reposo[:, 2]) * (reposo[:, 1] < 0.0)
+    for _ in range(3):
+        sale = np.zeros_like(nuevo)
+        for i in np.nonzero(tirante > 0)[0]:
+            toca = toda.ray_cast(Vector((nuevo[i, 0], nuevo[i, 1] - 0.05, nuevo[i, 2])), Vector((0, 1, 0)), 0.055)
+            if toca[0]:
+                sale[i, 1] = -(0.055 - toca[3]) * tirante[i]
+        nuevo += np.minimum(sale, 1.2 * sastre.difuminar(paño.data, sale, 4))
+    nuevo = nuevo @ G.T + salto[0]
+    print("ARRUGAS sisa, baja", f"{(ahora[:, 2] - quiere[:, 2])[parte[:, 0] > 0.8].max() * 100:.1f} cm")
+    return np.einsum("nij,nj->ni", vuelve, nuevo - X)
+
+
 def apartarse(paño, reposo, pesos, sisas, posturas, baja=None):
     """Con el brazo levantado: en el pecho y los tirantes la tela sigue a la carne; en la sisa y el costado se queda con las costillas y, si la
     carne sale, la aparta. `posturas`: de cada una, lo que mueven a la carne los músculos. `baja`: lo que resbala la tela por la carne, pecho abajo. Devuelve lo que hay que sumar en reposo."""
@@ -443,7 +482,7 @@ def apartarse(paño, reposo, pesos, sisas, posturas, baja=None):
             if abs(sobra) < 0.08:
                 sale[i] = vuelve[i] @ (np.array(pie - p) / max(lejos, 1e-6) * abs(sobra) if abs(lejos) > 0.006 else np.array(normal) * -sobra) * costado[i]
         d = d + sastre.difuminar(paño.data, sale, 5)
-    return d
+    return sisa_quieta(paño, reposo, d, sitios[0], sisas, caras)
 
 
 def tensar(paño, P):

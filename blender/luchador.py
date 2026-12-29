@@ -65,6 +65,7 @@ H = "mixamorig:"
 LADOS_JUEGO = (("i", "Left", 1), ("d", "Right", -1))
 DEDOS = ("Index", "Middle", "Ring", "Pinky", "Thumb")
 # Las articulaciones del muñeco, de pie: ver las medidas de src/muneco.ts.
+EN_ESPALDA = np.array((-0.16, 0.36, -0.144))
 CADERA, CINTURA, PECHO, CUELLO = 0.94, 1.06, 1.19, 1.51
 HOMBRO, CLAVICULA, ALTO_HOMBRO = 0.215, 0.045, 1.41
 BRAZO, ANTEBRAZO, INGLE, MUSLO, PANTORRILLA = 0.29, 0.26, 0.095, 0.48, 0.46
@@ -120,6 +121,10 @@ def esqueleto(rig):
     poner("pelvis", None, *centro(CADERA, ingles, CADERA))
     poner("cintura", "pelvis", *centro(CINTURA, (ingles + hombros) / 2, (CADERA + ALTO_HOMBRO) / 2))
     poner("pecho", "cintura", *centro(PECHO, hombros, ALTO_HOMBRO))
+    # La funda, donde va la espada a la espalda (EN_ESPALDA y `vaina`, en src/muneco.ts): el eje Z, hacia la punta.
+    hoja = unidad(np.array((0.42, -0.85, -0.035)))
+    plano = unidad(np.array((0, 0, 1.0)) - hoja * hoja[2])
+    poner("funda", "pecho", (0, 0, 0), np.array((0, PECHO, 0)) + EN_ESPALDA, np.column_stack((plano, np.cross(hoja, plano), hoja)))
     nuca = donde("Neck")
     for n in ("nuca", "cuello"):
         poner(n, "pecho", (0, nuca[1], nuca[2]), (0, CUELLO, 0))
@@ -1311,7 +1316,7 @@ def main():
     puesta = camiseta.hacer(cuerpo, pelos, huesos, trozo, args.telas.split(","), gestos_de)
     pantalon = next(o for o in bpy.data.objects if o.name == "vaqueros")
     sastre.ceñir(pantalon, puesta)
-    cuero.hacer(pantalon, zapatos)  # Los zapatos solo sirven para que caiga el pantalón: aquí se cambian por las botas.
+    cuero.hacer(pantalon, zapatos, cuerpo, puesta, pelos, huesos)  # Los zapatos solo sirven para que caiga el pantalón: aquí se cambian por las botas.
     bpy.data.objects.remove(viejo, do_unlink=True)
     for o in list(bpy.data.objects):
         if o.type not in ("MESH",):

@@ -108,6 +108,7 @@ jugador.alCelebrar = (rumbo) => {
   camara.enfocar('victoria', jugador.grupo.position, new THREE.Vector3(x - Math.sin(rumbo), y, z - Math.cos(rumbo)));
 };
 jugador.alAcabarVictoria = () => camara.desenfocar();
+jugador.alGuardar = () => sonido.encaja();
 cuadrilla.mando.rival = cuadrilla.presa = jugador;
 cuadrilla.reiniciar(jugador.grupo.position);
 const { sigilo } = cuadrilla;

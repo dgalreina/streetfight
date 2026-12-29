@@ -157,7 +157,7 @@ export function gesticular(malla: THREE.SkinnedMesh) {
       gestos.push(g.getAttribute(`_caida${k}`) as THREE.BufferAttribute);
       g.deleteAttribute(`_caida${k}`);
     }
-    if (/^cabeza|body|camiseta/.test(malla.name)) {
+    if (/^cabeza|body|camiseta|correa|munequera/.test(malla.name)) {
       const reposo = g.getAttribute('position') as THREE.BufferAttribute;
       const iguales = juntar(reposo);
       const recta = normales(reposo.array, undefined, g.index!.array, iguales);
@@ -196,8 +196,8 @@ export class Expresion {
 
   constructor(mallas: THREE.SkinnedMesh[]) {
     this.ojos = mallas.filter((m) => m.name === 'ojos');
-    this.cara = mallas.filter((m) => m.morphTargetInfluences?.length === GESTOS.length && !/body|^vello|camiseta/.test(m.name));
-    this.tronco = mallas.filter((m) => m.morphTargetInfluences && /body|^vello|camiseta/.test(m.name));
+    this.cara = mallas.filter((m) => m.morphTargetInfluences?.length === GESTOS.length && !/body|^vello|camiseta|correa|munequera/.test(m.name));
+    this.tronco = mallas.filter((m) => m.morphTargetInfluences && /body|^vello|camiseta|correa|munequera/.test(m.name));
   }
 
   /** Lo que hace fuerza cada músculo, de 0 a 1. */

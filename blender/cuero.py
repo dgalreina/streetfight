@@ -2,6 +2,7 @@
 (referencias/diseno/c_frente.png, c_lado.png, c_espalda.png y v_con.png). Todo comparte un solo dibujo, para que el juego lo pinte de una vez.
 Ejes de Blender: metros, mira hacia -Y; el suelo, en SUELO."""
 import math
+import os
 
 import bpy
 import numpy as np
@@ -11,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 import sastre
 from cara import borroso
 
+MUESTRAS = {}
 SUELO = -sastre.SUBE - 0.001
 suave = sastre.suave
 
@@ -18,7 +20,8 @@ suave = sastre.suave
 
 LADO = 2048
 CAÑA, CANTO, CORREA, TRABILLA, METAL, LATON, CORDON, FORRO = (0, 0, 1180, 2048), (1190, 0, 230, 2048), (1430, 0, 300, 2048), (1740, 0, 300, 210), (1740, 230, 140, 140), (1740, 390, 140, 140), (1740, 550, 140, 140), (1740, 710, 300, 300)
-MARRON, CLARO, PESPUNTE = np.array((0.054, 0.041, 0.039)), np.array((0.32, 0.18, 0.105)), np.array((0.21, 0.105, 0.058))
+MUÑEQUERA, TIRILLA, HIERRO = (1740, 1020, 190, 1020), (1936, 1020, 104, 1020), (1890, 230, 140, 140)  # Las dibuja correas.py.
+MARRON, CLARO, PESPUNTE = np.array((0.058, 0.039, 0.037)), np.array((0.36, 0.20, 0.115)), np.array((0.165, 0.090, 0.056))
 
 
 def uv_de(trozo, u, v):
@@ -61,28 +64,51 @@ def nube(azar, alto, ancho, radio):
     return n / n.std()
 
 
+def muestra(nombre):
+    """Una muestra de material (blender/muestras, hechas a partir de la lámina): se repite sin junta. Lineal, con la primera fila arriba."""
+    if nombre not in MUESTRAS:
+        im = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "muestras", nombre + ".jpg"))
+        px = np.empty(im.size[0] * im.size[1] * 4, np.float32)
+        im.pixels.foreach_get(px)
+        c = px.reshape(im.size[1], im.size[0], 4)[::-1, :, :3]
+        MUESTRAS[nombre] = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4).astype(np.float32)
+        bpy.data.images.remove(im)
+    return MUESTRAS[nombre]
+
+
+def calcar(azar, nombre, alto, ancho, mm, lado, girar=True):
+    """Un trozo de esa muestra, que mide `lado` milímetros: dos sitios distintos, mezclados a rodales para que no se note que se repite."""
+    tela = muestra(nombre)
+    n = len(tela)
+    y, x = np.mgrid[0:alto, 0:ancho].astype(np.float32) * (n / lado / mm)
+
+    def coger(y, x):
+        a, b = np.floor(y).astype(int), np.floor(x).astype(int)
+        p, q = (y - a)[..., None], (x - b)[..., None]
+        t = lambda i, j: tela[(a + i) % n, (b + j) % n]
+        return (t(0, 0) * (1 - q) + t(0, 1) * q) * (1 - p) + (t(1, 0) * (1 - q) + t(1, 1) * q) * p
+
+    una = coger(y + azar.uniform(0, n), x + azar.uniform(0, n))
+    otra = coger(x + azar.uniform(0, n), n - y) if girar else coger(y + azar.uniform(0, n), n - x)
+    w = suave(-0.25, 0.25, nube(azar, alto, ancho, 13 * mm))[..., None]
+    return una * w + otra * (1 - w)
+
+
 def cuero(azar, alto, ancho, mm, gasta=0.0):
-    """Cuero marrón muy oscuro, con manchas, poro y arañazos claros. `mm`, puntos por milímetro; `gasta`, dónde se pela más."""
-    mancha = 0.6 * nube(azar, alto, ancho, 14 * mm) + 0.4 * nube(azar, alto, ancho, 4 * mm)
-    poro = nube(azar, alto, ancho, 0.32 * mm)
-    arruga = np.abs(nube(azar, alto, ancho, 1.5 * mm))
-    tono = 1 + 0.26 * mancha + 0.07 * poro
-    # Pelado: motas sueltas y arañazos cortos.
-    motas = suave(2.1, 2.9, nube(azar, alto, ancho, 0.9 * mm) + 0.45 * mancha + 1.5 * gasta)
-    raya = np.zeros((alto, ancho), np.float32)
-    for _ in range(int(alto * ancho / mm ** 2 / 270)):
-        x, y, a, largo = azar.uniform(0, ancho), azar.uniform(0, alto), azar.uniform(0, math.pi), azar.exponential(6) * mm + 3 * mm
-        s = np.arange(0, largo, 0.5)
-        curva = azar.normal(0, 0.25 / largo)
-        a = a + curva * s
-        px, py = (x + np.cumsum(np.cos(a)) * 0.5).astype(int) % ancho, (y + np.cumsum(np.sin(a)) * 0.5).astype(int) % alto
-        raya[py, px] = np.maximum(raya[py, px], azar.uniform(0.15, 0.9) * np.sin(np.pi * s / largo))
-    raya = np.clip(borroso(raya, 0.22 * mm) * 2.7, 0, 1)
-    pela = np.clip(0.8 * motas + 0.8 * raya, 0, 1)[..., None]
-    color = MARRON * np.clip(tono, 0.4, 2)[..., None]
-    color = color * (1 - pela) + CLARO * (0.75 + 0.25 * mancha[..., None]) * pela
-    relieve = 0.000045 * poro - 0.00006 * suave(0.22, 0.0, arruga) - 0.00008 * pela[..., 0]
-    brillo = np.clip(0.41 + 0.05 * mancha + 0.22 * pela[..., 0] + 0.03 * poro, 0.25, 0.9)
+    """Cuero marrón muy oscuro, calcado de la muestra: color, relieve y brillo. `mm`, puntos por milímetro; `gasta`, dónde se pela más."""
+    color = calcar(azar, "cuero", alto, ancho, mm, 120)
+    luz = color.mean(-1)
+    # Lo pelado es lo que tira a rojizo; donde más se gasta, además, motas sueltas.
+    pela = suave(0.028, 0.075, color[..., 0] - color[..., 2])
+    motas = suave(1.95, 2.6, nube(azar, alto, ancho, 0.9 * mm) + 0.45 * nube(azar, alto, ancho, 4 * mm) + 1.5 * gasta) * np.clip(gasta, 0, 1) * 0.7
+    color = color * (1.12 * MARRON / muestra("cuero").mean((0, 1)))  # Al tono de la lámina.
+    color = color * (1 - motas)[..., None] + CLARO * motas[..., None]
+    pela = np.maximum(pela, motas)
+    # Las arrugas del cuero, más oscuras, se hunden.
+    grano = np.clip((luz - borroso(luz, 1.1 * mm)) / np.maximum(borroso(luz, 6 * mm), 0.01), -0.8, 0.8) * (1 - pela)
+    grano = borroso(grano, 0.10 * mm)
+    relieve = 0.00013 * grano - 0.00008 * pela
+    brillo = np.clip(0.44 - 0.10 * grano + 0.24 * pela + 0.03 * nube(azar, alto, ancho, 8 * mm), 0.25, 0.9)
     return color, relieve, brillo
 
 
@@ -104,9 +130,9 @@ def forrar(azar, p, normal, gasta, tamaño=0.20, lado=1024):
     return sale
 
 
-def coser(color, alto, lejos, largo, cada=0.0036):
+def coser(color, alto, lejos, largo, cada=0.0036, gordo=1.0):
     """Un pespunte donde `lejos` (metros con signo hasta la línea) vale cero; `largo`, lo que se lleva andado por ella."""
-    d = (largo / cada) % 1 - 0.5
+    d, lejos = (largo / cada) % 1 - 0.5, lejos / gordo
     hilo = suave(0.00075, 0.0004, np.abs(lejos)) * suave(0.40, 0.30, np.abs(d))
     surco = suave(0.0015, 0.0004, np.abs(lejos))
     color[:] = color * (1 - 0.5 * surco[..., None]) * (1 - hilo[..., None]) + PESPUNTE * hilo[..., None]
@@ -172,10 +198,10 @@ CERCO = np.array(((0.0, 0.050), (0.07, 0.049), (0.12, 0.043), (0.17, 0.037), (0.
 # El borde de arriba, de la punta a la caña; por qué punto de la planta (o, pasado el talón, a qué altura por detrás) pasa cada aro; y lo que abulta por fuera y por dentro.
 AROS = np.array((
     # f arriba, z arriba, f abajo, z abajo, fuera, dentro
-    (0.3068, 0.0470, 0.3068, 0.0425, 0.0015, 0.0015), (0.3040, 0.067, 0.3040, 0.0420, 0.017, 0.021), (0.2960, 0.079, 0.2960, 0.0405, 0.030, 0.034), (0.2800, 0.0890, 0.2800, 0.0385, 0.042, 0.044), (0.2600, 0.0945, 0.2600, 0.037, 0.0505, 0.0505),
-    (0.2350, 0.0990, 0.2350, 0.0355, 0.0555, 0.0515), (0.2100, 0.108, 0.2050, 0.0355, 0.0555, 0.0485), (0.1900, 0.119, 0.1720, 0.037, 0.0520, 0.0445), (0.1730, 0.134, 0.1360, 0.041, 0.0475, 0.0415), (0.1600, 0.151, 0.0980, 0.0455, 0.0450, 0.0405),
-(0.1500, 0.164, 0.0580, 0.049, 0.0440, 0.0405), (0.1430, 0.173, 0.0240, 0.050, 0.0425, 0.0400), (0.1375, 0.181, 0.0080, 0.056, 0.0415, 0.0400), (0.1330, 0.188, 0.0065, 0.080, 0.0415, 0.0400), (0.1300, 0.196, 0.0120, 0.115, 0.0415, 0.0400), (0.1280, 0.204, 0.0170, 0.150, 0.0415, 0.0400), (0.1270, 0.212, 0.0180, 0.196, 0.0415, 0.0400)))
-TACOS, HUECO, HONDO = 44, 0.27, 0.0070  # Las muescas que dan la vuelta a la suela, la parte que ocupa cada una y lo que se mete.
+    (0.3068, 0.0465, 0.3068, 0.0425, 0.0015, 0.0015), (0.3040, 0.065, 0.3040, 0.0420, 0.017, 0.021), (0.2960, 0.0765, 0.2960, 0.0405, 0.030, 0.034), (0.2800, 0.0860, 0.2800, 0.0385, 0.042, 0.044), (0.2600, 0.0905, 0.2600, 0.037, 0.0505, 0.0505),
+    (0.2350, 0.0935, 0.2350, 0.0355, 0.0555, 0.0515), (0.2100, 0.1005, 0.2050, 0.0355, 0.0555, 0.0485), (0.1900, 0.110, 0.1720, 0.037, 0.0520, 0.0445), (0.1730, 0.125, 0.1360, 0.041, 0.0475, 0.0415), (0.1600, 0.142, 0.0980, 0.0455, 0.0450, 0.0405),
+(0.1500, 0.157, 0.0580, 0.049, 0.0440, 0.0405), (0.1430, 0.169, 0.0240, 0.050, 0.0425, 0.0400), (0.1375, 0.181, 0.0080, 0.056, 0.0415, 0.0400), (0.1330, 0.188, 0.0065, 0.080, 0.0415, 0.0400), (0.1300, 0.196, 0.0120, 0.115, 0.0415, 0.0400), (0.1280, 0.204, 0.0170, 0.150, 0.0415, 0.0400), (0.1270, 0.212, 0.0180, 0.196, 0.0415, 0.0400)))
+TACOS, HUECO, HONDO = 32, 0.27, 0.0080  # Las muescas que dan la vuelta a la suela, la parte que ocupa cada una y lo que se mete.
 ANCHO_CERCO = 0.0065  # Lo que asoma la suela.
 A_LO_ANCHO, A_LO_ALTO = 40, 52
 
@@ -248,9 +274,9 @@ def en_rejilla(tabla, i, j):
 
 
 # La puntera acaba, y el cuarto (lo que lleva los ojales) empieza, a esa distancia del talón según la altura.
-FIN_PUNTERA = np.array(((0.03, 0.222), (0.06, 0.226), (0.08, 0.234), (0.095, 0.242), (0.11, 0.246)))
-CUARTO = np.array(((0.03, 0.108), (0.05, 0.112), (0.062, 0.124), (0.074, 0.146), (0.083, 0.170), (0.092, 0.194), (0.101, 0.212), (0.3, 0.212)))
-ABRE = 0.0125  # Lo que se separan los dos lados de los ojales, desde el medio.
+FIN_PUNTERA = np.array(((0.03, 0.206), (0.05, 0.209), (0.066, 0.220), (0.078, 0.232), (0.10, 0.240)))
+CUARTO = np.array(((0.03, 0.104), (0.042, 0.109), (0.053, 0.122), (0.059, 0.145), (0.0625, 0.172), (0.068, 0.190), (0.080, 0.199), (0.3, 0.203)))
+ABRE = 0.0160  # Lo que se separan los dos lados de los ojales, desde el medio.
 
 
 def partes(p, medio):
@@ -277,22 +303,22 @@ def dibujar_bota(lienzo, P, medio, azar):
     color, relieve, brillo = forrar(azar, p, gira, np.clip(gasta, 0, 1))
     # En la punta, más pulido.
     pulido = suave(0.235, 0.275, p[..., 1])
-    brillo = np.clip(brillo - 0.02 - 0.03 * pulido, 0.25, 0.9)
+    brillo = np.clip(brillo - 0.06 - 0.05 * pulido, 0.22, 0.9)
     # El brillo ancho de arriba, que en la lámina es el reflejo del estudio y en la calle no lo hay.
     gira *= np.sign(gira[alto // 3, ancho // 2, 2])
     cielo = suave(0.45, 0.98, gira[..., 2] + 0.12 * nube(azar, alto, ancho, 40)) * suave(0.16, 0.12, p[..., 2])
     color = color * (0.72 + 0.20 * pulido + 0.75 * cielo)[..., None] + np.array((0.010, 0.010, 0.011)) * cielo[..., None]
     largo = p[..., 2] * 0.8 + np.abs(m) * 0.9
-    relieve = relieve + 0.0010 * suave(-0.0005, 0.0005, puntera) + 0.0013 * suave(-0.0005, 0.0005, cuarto)
-    color = color * (1 - 0.55 * (suave(0.0022, 0.0, -cuarto) * (cuarto < 0) + suave(0.0018, 0.0, -puntera) * (puntera < 0)))[..., None]
+    relieve = relieve + 0.0016 * suave(-0.0005, 0.0005, puntera) + 0.0013 * suave(-0.0005, 0.0005, cuarto)
+    color = color * (1 - 0.72 * (suave(0.0030, 0.0, -cuarto) * (cuarto < 0) + suave(0.0018, 0.0, -puntera) * (puntera < 0)))[..., None]
     andado = np.abs(m)
-    coser(color, relieve, puntera - 0.0030, andado)
-    coser(color, relieve, puntera - 0.0062, andado)
+    coser(color, relieve, puntera - 0.0030, andado, 0.0044, 1.5)
+    coser(color, relieve, puntera - 0.0066, andado, 0.0044, 1.5)
     por = np.where(np.abs(m) < ABRE + 0.012, p[..., 2] - p[..., 1], p[..., 1] + 0.6 * p[..., 2])
-    coser(color, relieve, cuarto - 0.0032, por)
-    coser(color, relieve, cuarto - 0.0060, por)
+    coser(color, relieve, cuarto - 0.0032, por, 0.0044, 1.5)
+    coser(color, relieve, cuarto - 0.0068, por, 0.0044, 1.5)
     # Las arrugas de doblarse al andar, entre la puntera y los ojales.
-    dobla = suave(0.196, 0.210, p[..., 1]) * suave(0.232, 0.218, p[..., 1]) * suave(0.055, 0.075, p[..., 2])
+    dobla = suave(0.200, 0.210, p[..., 1]) * suave(0.232, 0.218, p[..., 1]) * suave(0.055, 0.075, p[..., 2])
     onda = np.sin((p[..., 1] + 0.0012 * nube(azar, alto, ancho, 60)) * 2 * np.pi / 0.0105)
     relieve = relieve - 0.00035 * dobla * suave(0.2, 0.95, onda)
     # Al fondo, junto a la suela, se junta la mugre.
@@ -341,7 +367,7 @@ def suela(pieza, lado):
     f = p[:, 1]
     arriba = np.interp(f, CERCO[:, 0], CERCO[:, 1])
     # Por debajo: el tacón, el puente y la punta, que se levanta un poco.
-    baja = 0.026 * suave(0.066, 0.071, f) * suave(0.126, 0.108, f) + 0.010 * suave(0.255, LARGO, f)
+    baja = 0.021 * suave(0.066, 0.071, f) * suave(0.126, 0.108, f) + 0.010 * suave(0.255, LARGO, f)
     muesca = (por * TACOS % 1 < HUECO) * (1 - suave(0.066, 0.070, f) * suave(0.130, 0.120, f))
     pide = np.minimum(0.011, (arriba - baja) * 0.45)
     filas = [  # Lo que sale, a qué altura, y su sitio en el dibujo.
@@ -367,7 +393,7 @@ def colocar(p, lado):
     return np.stack((lado * (EJE_X + p[..., 0]), TALON_Y - p[..., 1], SUELO + p[..., 2]), -1)
 
 
-OJALES = (0.1085, 0.1175, 0.131)  # A qué altura está cada par.
+OJALES = (0.1000, 0.1120, 0.126)  # A qué altura está cada par.
 
 
 def bota(lado, lienzo=None):
@@ -384,7 +410,7 @@ def bota(lado, lienzo=None):
     N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
     N *= np.sign((N[len(N) // 3, m * 2 - 2] * (0, 0, 1)).sum())
     puntera, cuarto = partes(fina, medio)
-    P = fina + N * (0.0012 * suave(-0.002, 0.001, cuarto) + 0.0008 * suave(-0.002, 0.001, puntera))[..., None]
+    P = fina + N * (0.0022 * suave(-0.0015, 0.0005, cuarto) + 0.0008 * suave(-0.002, 0.001, puntera))[..., None]
     pieza = Pieza()
     v, u = np.linspace(0, 1, n)[:, None], np.linspace(0, 1, m)[None]
     pieza.rejilla(colocar(P[::4, ::4], lado), CAÑA, u, v)
@@ -402,8 +428,10 @@ def bota(lado, lienzo=None):
             e = np.cross(normal, (1.0, 0, 0))
             e /= np.linalg.norm(e)
             g = np.cross(normal, e)
-            aro = sitio + 0.0030 * (np.cos(a)[:, None] * e + np.sin(a)[:, None] * g)
-            pieza.tubo(colocar(aro, lado), 0.00125, LATON, 5, True, arriba=colocar(normal, lado) - colocar(np.zeros(3), lado))
+            fondo = sitio + normal * 0.0003 + 0.0030 * (np.cos(a)[:, None] * e + np.sin(a)[:, None] * g)
+            pieza.rejilla(colocar(np.stack((fondo, np.repeat((sitio + normal * 0.0003)[None], len(a), 0))), lado), CORDON, np.linspace(0, 1, len(a) + 1)[None], np.array((0.2, 0.8))[:, None], True, colocar(normal, lado) - colocar(np.zeros(3), lado))
+            aro = sitio + 0.0036 * (np.cos(a)[:, None] * e + np.sin(a)[:, None] * g)
+            pieza.tubo(colocar(aro, lado), 0.00135, LATON, 5, True, arriba=colocar(normal, lado) - colocar(np.zeros(3), lado))
     for k, par in enumerate(pares):
         cruces = [(par[0], par[1])] if k == 0 else []
         if k + 1 < len(pares):
@@ -416,7 +444,7 @@ def bota(lado, lienzo=None):
             linea = np.array([sobre(i, e, h) for i, e, h in zip(filas, d, alto)])
             for _ in range(2):
                 linea[1:-1] = 0.5 * linea[1:-1] + 0.25 * (linea[:-2] + linea[2:])
-            pieza.tubo(colocar(linea, lado), 0.0016, CORDON, 6, arriba=np.array((0, -0.6, 0.8)))
+            pieza.tubo(colocar(linea, lado), 0.0019, CORDON, 6, arriba=np.array((0, -0.6, 0.8)))
     o = pieza.objeto("bota")
     # El pie la mueve entera; la punta se dobla con los dedos y la caña sigue a la pierna.
     Q = np.array([w.co[:] for w in o.data.vertices])
@@ -468,7 +496,7 @@ def dibujar_menudo(lienzo, azar, vaquero):
     for fila in (0.075, 0.925):
         coser(trozo, relieve, (y / alto - fila) * 0.062, x * metros, 0.0014)
     lienzo.poner(TRABILLA, trozo, relieve, 0.88, (metros, 0.062 / alto))
-    for sitio, tono, mate, metal in ((METAL, (0.70, 0.65, 0.59), 0.33, 0.35), (LATON, (0.56, 0.36, 0.14), 0.36, 0.55), (CORDON, (0.013, 0.011, 0.010), 0.8, 0.0)):
+    for sitio, tono, mate, metal in ((METAL, (0.70, 0.65, 0.59), 0.33, 0.35), (HIERRO, (0.40, 0.335, 0.31), 0.36, 0.45), (LATON, (0.56, 0.36, 0.14), 0.36, 0.55), (CORDON, (0.013, 0.011, 0.010), 0.8, 0.0)):
         _, _, a, b = sitio
         ruido = nube(azar, a, b, 2.2)
         # El brillo del metal, pintado alrededor del alambre: claro por arriba y por fuera, oscuro por el canto.
@@ -634,8 +662,8 @@ def apartar_bajos(vaqueros, botas, aire=0.0085):
     vaqueros.data.update()
 
 
-def hacer(vaqueros, zapatos):
-    """Las botas, en el sitio de los zapatos, y el cinturón, sobre la pretina."""
+def hacer(vaqueros, zapatos, cuerpo=None, camisa=None, pelos=(), huesos=None):
+    """Las botas, en el sitio de los zapatos; el cinturón, sobre la pretina; y la correa del pecho y la muñequera (correas.py)."""
     lienzo = Lienzo()
     im = next(m.node_tree.nodes for m in vaqueros.data.materials)
     im = next(n.image for n in im if n.type == "TEX_IMAGE" and n.image.colorspace_settings.name == "sRGB")
@@ -646,8 +674,14 @@ def hacer(vaqueros, zapatos):
     izquierda, derecha = bota(1, lienzo), bota(-1)
     apartar_bajos(vaqueros, (izquierda, derecha))
     correa = cinturon(vaqueros, lienzo, vaquero)
+    otras = ()
+    if cuerpo:
+        import correas
+
+        correas.dibujar(lienzo, np.random.default_rng(31))
+        otras = correas.correa(cuerpo, camisa, huesos), correas.funda(huesos), correas.munequera(cuerpo, pelos, huesos)
     mat = lienzo.material()
-    for o in (izquierda, derecha, correa):
+    for o in (izquierda, derecha, correa, *otras):
         o.data.materials.append(mat)
         print("ARRUGAS cuero", o.name, len(o.data.polygons), "caras")
     bpy.ops.object.select_all(action="DESELECT")

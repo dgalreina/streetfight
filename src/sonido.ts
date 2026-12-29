@@ -202,6 +202,13 @@ export function roce() {
   soplo('bandpass', f, f * 1.25, 5, 0.3, 0.01, 0.09);
 }
 
+/** La espada llega al fondo de la funda. */
+export function encaja() {
+  soplo('bandpass', 3400, 1500, 2, 0.16, 0.002, 0.07);
+  nota('triangle', 1480, 1390, 0.05, 0.12);
+  nota('sine', 210, 95, 0.16, 0.07);
+}
+
 /** Un escudo para el golpe, o se aparta. */
 export function escudo(abierto: boolean) {
   for (const f of abierto ? [520, 830, 1310] : [980, 1570, 2480]) nota('triangle', f, f * 0.97, 0.16, abierto ? 0.6 : 0.3);

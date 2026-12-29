@@ -24,6 +24,8 @@ export interface Piezas {
   brazos: readonly { hombro?: THREE.Object3D; raiz: THREE.Object3D; medio: THREE.Object3D; punta: THREE.Object3D }[];
   piernas: readonly { raiz: THREE.Object3D; medio: THREE.Object3D; punta: THREE.Object3D }[];
   manos: readonly Mano[];
+  /** La media funda, a la espalda. */
+  funda?: THREE.Object3D;
 }
 
 interface Modelo {
@@ -37,6 +39,15 @@ interface Modelo {
 }
 
 let modelo: Promise<Modelo> | undefined;
+
+/** La espada, de blender/espada.py: la mano, en el origen, y la hoja hacia +Z. */
+export async function cargarEspada(url: string) {
+  const { scene } = await new GLTFLoader().parseAsync(await bajar(url), '');
+  scene.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.castShadow = true;
+  });
+  return scene;
+}
 
 /** Lo descarga una sola vez. */
 export function cargarCuerpo(url: string) {
@@ -224,6 +235,7 @@ export class Cuerpo extends THREE.Group {
     igual('cintura', piezas.cintura);
     igual('pecho', piezas.pecho);
     igual('cuello', piezas.cuello);
+    if (piezas.funda) igual('funda', piezas.funda);
     const giro = new THREE.Quaternion();
     // La nuca gira la mitad que la cabeza.
     this.mueve.push(() => {

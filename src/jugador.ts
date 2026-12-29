@@ -211,7 +211,7 @@ export class Jugador implements Luchador {
     this.modelo.add(this.muneco.grupo);
     this.muneco.ponerCorrea();
     // Con ?muneco en la dirección, el de antes.
-    this.listo = new URLSearchParams(location.search).has('muneco') ? Promise.resolve() : this.muneco.encarnar(`${import.meta.env.BASE_URL}modelos/protagonista.glb`);
+    this.listo = new URLSearchParams(location.search).has('muneco') ? Promise.resolve() : this.muneco.encarnar(`${import.meta.env.BASE_URL}modelos/protagonista.glb`, `${import.meta.env.BASE_URL}modelos/espada.glb`);
     this.listo.catch(() => {}); // Lo enseña main.ts, que es quien lo espera.
     this.grupo.add(this.modelo);
   }
@@ -938,6 +938,7 @@ export class Jugador implements Luchador {
       hechizo: lanza ? 2 : this.carga > 0 ? 1 : 0,
       voltereta: this.estado === 'esquiva' && !this.brinco ? Math.min(1, this.reloj / ESQUIVA.dura) : 0,
     });
+    if (this.muneco.alFondo) this.alGuardar?.();
     if (this.estado === 'esquiva' && !this.brinco) this.muneco.apoyar();
     this.expresar(dt);
   }
@@ -951,6 +952,8 @@ export class Jugador implements Luchador {
   /** Se planta a celebrarlo mirando hacia ahí, y acaba. */
   alCelebrar?: (rumbo: number) => void;
   alAcabarVictoria?: () => void;
+  /** La espada ha llegado al fondo de la funda. */
+  alGuardar?: () => void;
   private gana = 0;
   private readonly mirado = new THREE.Vector3();
 

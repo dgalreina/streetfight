@@ -17,6 +17,10 @@ hechas con OpenAI (frente, espalda, perfil y tres cuartos), que no se suben.
 - **Vaqueros** (`sastre.py`, `caidas/`): la tela se deja caer en varias posturas, pero de pie llevan la forma y el dibujo calcados de las láminas
   (`calcar_vaqueros.py`). Lo que cambia en cada postura se cuenta desde esa forma; si no, el muslo se infla.
 - **Cuero** (`cuero.py`): cinturón con hebilla y trabillas, y botas, hechos por código con las medidas de las láminas; un solo dibujo para todo. Los zapatos de MPFB
+- **Correa y muñequera** (`correas.py`): se hacen en plano (a lo largo, a lo ancho, lo que sale) y `Doblez` las dobla sobre la camiseta o el antebrazo, con sus huesos y sus formas suavizados. Comprobar siempre la correa en la victoria: al girar el hombro, el cuello de la camiseta le asomaba por encima y hay que medirlo en esa postura (`sisas.npz`), no en reposo. La correa lleva siempre el mismo ancho: cortada con planos inclinados, en el costado salía casi el doble (lo señaló el 29-12-2026). Al ladearla para que apoye, contar solo donde hay tela debajo; si no, en el hombro se queda en el aire.
+- **Media funda** (`funda`, en `correas.py`): 11 cm, con su propio hueso (`funda`), para que la hoja pase por dentro, y abierta por el canto de la columna (`abre`). Si se cambia la espada, comprobar que la hoja cabe (`FUNDA`).
+- **Espada** (`espada.py`, aparte del personaje: `blender -b --python blender/espada.py -- --glb …`): 120 cm, con el dibujo proyectado de `c_detalle.png` y el grano de `blender/muestras`. El GLB sustituye a la espada provisional sin tocar por dónde se coge ni hasta dónde llega la hoja.
+- **Materiales**: `blender/muestras` (cuero, bronce, acero) son muestras planas; `cuero()` las calca y las lleva al tono medido en la lámina (`MARRON`).
   solo sirven para que caiga el pantalón: luego se cambian por las botas, que apartan el bajo por donde lo tocarían (`apartar_bajos`).
 - El cuerpo sube 8 cm al final del montaje (`SUBE`; mide 1,88 m). Lo que se saque del juego viene ya subido: hay que restárselo antes de usarlo en
   Blender. `sisas.py` lo hace; a `esculpir_dobleces.py`, `esculpir_victoria.py` y `calcar_piel.py` les falta.
