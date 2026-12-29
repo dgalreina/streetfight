@@ -11,7 +11,7 @@ import { Chica, montarChica } from './chica';
 import type { Bloque } from './colisiones';
 import type { Golpe } from './combate';
 import { Enemigo } from './enemigo';
-import { type Claves, GESTOS_CHICA, type GestoChica, muestra, type Postura } from './gestos-chica';
+import { APUNTA, type Claves, GESTOS_CHICA, type GestoChica, muestra, type Postura } from './gestos-chica';
 import type { Jugador } from './jugador';
 import type { Tajo } from './tajos';
 import { primerTope } from './topes';
@@ -60,6 +60,9 @@ const ENLAZA = 0.2;
 const ACABA = { empieza: 1.15, alto: 1.42 };
 /** Lo mismo, si cae tumbada. */
 const TENDIDA = { empieza: 0.45, alto: 0.5 };
+
+/** Al presentarse, lo más que aguanta apuntándote, lo que tarda en ir y venir la postura, y lo cerca que hay que ponerse para que lo deje. */
+const PRESENTA = { aguanta: 7, respira: 1.5, cerca: 2.8 };
 
 /** Un golpe suyo. `parte`, con qué da. Los tiempos, los de su gesto. */
 interface Suyo extends Tajo {
@@ -117,6 +120,11 @@ export class Latigadora extends Enemigo {
   private seguidas = 0;
   private sinEsquivar = 0;
   private presentada = false;
+  /** Segundos que lleva apuntándote con la espada; nada, si no lo está haciendo. */
+  private apuntando?: number;
+  /** Empieza a presentarse, y acaba. */
+  alApuntar?: () => void;
+  alBajar?: () => void;
   private mide = 2.8;
   private gira = 1;
   private readonly previa = new THREE.Vector3();
@@ -401,8 +409,11 @@ export class Latigadora extends Enemigo {
     }
     if (pelea && this.estado === 'pie' && this.sabe && this.aturdido <= 0 && !this.presentada) {
       this.presentada = true;
-      this.empezarGesto('provoca');
+      this.empezarGesto('apunta');
       this.pasar('grita');
+      this.apuntando = 0;
+      this.centro.copy(this.grupo.position);
+      this.alApuntar?.();
     }
     const antes = this.estado;
     super.actualizar(jugador, pelea, true, dt); // Está sola: no espera turno.
@@ -410,6 +421,10 @@ export class Latigadora extends Enemigo {
     if (pelea && antes === 'levanta' && this.estado === 'pie') {
       this.espera = 0;
       if (this.grupo.position.distanceTo(jugador) < 2.6) this.escapar();
+    }
+    if (this.apuntando !== undefined && this.estado !== 'grita') {
+      this.apuntando = undefined;
+      this.alBajar?.();
     }
     if (this.pillado && (this.estado !== 'ataca' || this.ataque !== 'agarre' || !pelea)) this.soltar(true);
     this.dibujarse(dt);
@@ -576,7 +591,7 @@ export class Latigadora extends Enemigo {
     if (this.rival?.estado === 'atado') this.rival.desatar(gana);
   }
 
-  /** La esquiva, la provocación y la derrota. */
+  /** La esquiva, la presentación y la derrota. */
   protected override propio(jugador: THREE.Vector3, dt: number) {
     const antes = this.tiempo - dt;
     if (this.estado === 'roto') {
@@ -593,8 +608,13 @@ export class Latigadora extends Enemigo {
     }
     this.frenar(8, dt);
     this.encarar(Math.atan2(jugador.x - this.grupo.position.x, jugador.z - this.grupo.position.z), 5, dt);
-    // Si te le acercas, se deja de chulerías.
-    if (this.tiempo > GESTOS_CHICA.provoca.dura - 0.2 || (this.tiempo > 0.6 && this.grupo.position.distanceTo(jugador) < 3.4)) this.pasar('pie');
+    // Te apunta hasta que acaba de hablar, respirando.
+    if (this.apuntando !== undefined && this.tiempo > APUNTA.desde && antes < APUNTA.hasta && this.habla > 0 && this.apuntando < PRESENTA.aguanta) {
+      this.apuntando += dt;
+      this.tiempo = lerp(APUNTA.desde, APUNTA.hasta, 0.5 - 0.5 * Math.cos((this.apuntando * Math.PI) / PRESENTA.respira));
+    }
+    // Si te le echas encima, se deja de presentaciones.
+    if (this.tiempo > GESTOS_CHICA.apunta.dura - 0.1 || (this.tiempo > 0.6 && this.grupo.position.distanceTo(jugador) < PRESENTA.cerca)) this.pasar('pie');
   }
 
   // --- Lo que se ve.

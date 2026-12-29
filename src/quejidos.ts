@@ -1,8 +1,9 @@
 /**
  * Lo único grabado de lo que se oye: los gritos al recibir un golpe y al morir. Una voz inventada los lee, no los grita: son de personas
  * de verdad, una por personaje, de dominio público (CC0), sacadas de opengameart.org: «Male Grunt/Yelling sounds», de HaelDB, y para el
- * Mudo, «grunts of male death and pain», de thebardofblasphemy. Los de la chica del látigo, «Female RPG Voice Starter Pack», de
- * cicifyre, y «Female Hurt Grunts & Groans».
+ * Mudo, «grunts of male death and pain», de thebardofblasphemy. Los de la chica del látigo los grita su propia voz, con
+ * el motor de ElevenLabs que actúa (eleven_v3 y v4, «[shouting in pain] ¡AAAGH!»), para que suene siempre a la misma persona: si cambia de
+ * voz, hay que volver a hacerlos.
  */
 
 /** Cada archivo es `personaje-cual.wav`, con el número de caracteres.ts, `personaje-mcual.wav` los de morir y `personaje-acual.wav` los de hacer fuerza al atacar. */

@@ -10,7 +10,8 @@ import { declamar } from './eleven.ts';
 import type { Claves } from './voz.ts';
 
 // Lo que dice la chica del látigo, que pelea sola y le habla al guerrero: se lo inventa Haiku, aparte de la banda, y con su propia voz,
-// de ElevenLabs (`eleven`, en voces/latigadora.json); si esa falla, con la de reserva de Google.
+// de ElevenLabs (`eleven`, en voces/latigadora.json); solo si no quedan créditos, con la de reserva
+// de Google: que en una pelea no se mezclen dos voces.
 
 const MODELO = 'claude-haiku-5-5';
 const RESPUESTA = 900;
@@ -21,8 +22,8 @@ const RECUERDA = 40;
 const EMPALAGA = /\b(cariño|guap[oa]|cielo|encanto|mi amor)\b/i;
 
 const CUANDO: Record<DeElla, string> = {
-  llega: 've acercarse al guerrero, solo, y le cierra el paso antes de pelear',
-  reta: 'hay un respiro en plena pelea y le dice lo que ha visto de él: un punto flaco, o lo que va a pasarle',
+  llega: 'acaba de dar con el guerrero: lo señala con la espada, sin bajarla, y le habla antes de pelear. No es un saludo: es una amenaza tranquila, que deje con ganas de oírla (de 5 a 11 palabras, en una o dos frases; cada vez empieza de otra manera, y no con «Ahí estás»)',
+  reta: 'hay un respiro en plena pelea y le dice lo que ha visto de él: un punto flaco, o lo que va a pasarle (de 4 a 10 palabras)',
   esquivo: 'el guerrero acaba de dar un espadazo al aire (de 1 a 4 palabras)',
   tocado: 'acaba de darle un buen golpe (de 1 a 4 palabras)',
   atrapa: 'lo tiene enroscado en el látigo y va a tirar de él (de 1 a 4 palabras)',
@@ -30,9 +31,15 @@ const CUANDO: Record<DeElla, string> = {
   apurada: 'está malherida y no piensa retirarse (de 2 a 5 palabras)',
   gana: 'acaba de derrotar al guerrero, que está en el suelo',
 };
+/** Cómo lo dice: fría y amenazante cuando habla con calma, y a gritos en caliente (lo eligió el usuario el 29-12-2026). */
+const FRIA = '[cold, menacing, low voice]';
+const A_GRITOS = '[shouting aggressively in the middle of a sword fight]';
+const EN_CALIENTE: readonly DeElla[] = ['tocado', 'atrapa', 'apurada'];
 /** Sin esto, a Haiku se le ocurre siempre lo mismo. Solo para lo que tiene sitio. */
 const GIROS = ['como un diagnóstico', 'como una orden', 'como una advertencia', 'con tres palabras', 'como quien ha visto caer a muchos', 'como quien instruye a un recluta', 'hablando de lo que hace con los pies', 'hablando de su cansancio', 'hablando de su prisa', 'con una verdad incómoda'];
 const CON_GIRO: readonly DeElla[] = ['llega', 'reta', 'gana'];
+/** Y para cuando lo señala. */
+const AL_VERLO = ['lo estaba esperando', 'sabía que vendría por aquí', 'de aquí no pasa', 'lo que les pasó a los que vinieron antes', 'lo que ha visto en cómo anda', 'le han hablado de él y esperaba más', 'le da una última orden', 'cuánto va a durar esto', 'se le ha acabado el camino', 'lo elige a él, entre todos los que hay en la guerra'];
 /** Lo mismo, para las cortas. */
 const GOLPES = ['una sola palabra', 'una orden', 'lo que él ha hecho mal', 'lo que viene ahora', 'lo que él debería haber hecho', 'una constatación fría', 'una advertencia', 'una pregunta seca', 'como un instructor', 'lo que ella ya sabía que iba a pasar'];
 
@@ -40,7 +47,7 @@ const INSTRUCCIONES = `Eres guionista de un videojuego de acción y espadas, par
 Lo que ella sabe de sí misma y no le cuenta a nadie; es un secreto, así que nunca lo dice ni lo insinúa: ${latigadora.historia}
 Así habla: ${latigadora.ejemplos.map((e) => `«${e}»`).join(' ')}
 
-- Español de España, natural y bien hablado. Frases secas, de 2 a 7 palabras y nunca más de 42 letras. Que se entienda a la primera y pegue con el momento.
+- Español de España, natural y bien hablado. Frases secas, de 2 a 7 palabras y nunca más de 42 letras, salvo que el encargo pida más, y entonces hasta 65. Que se entienda a la primera y pegue con el momento.
 - Habla como una persona, no como una máquina: nada de «analizando», «objetivo», «sistema», «datos» ni parecidos, y nada de recuerdos ni de su pasado.
 - Va en serio: nada de chistes, ironía, coqueteo, regodeo, coletillas («¿verdad?», «¿eh?»), amenazas de villana de dibujos ni frases de anuncio.
 - Le habla a él, de tú. Está sola: no menciona a compañeros ni a quien la manda, ni pone nombre a nadie, a la guerra ni a ningún sitio. No describe lo que hace con el látigo.
@@ -82,7 +89,7 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
             pasado.length ? `Lo último que ha pasado: ${pasado.join('; ')}.` : 'Aún no ha empezado.',
             dichas.length ? `Gastado, prohibido repetirlo: ${dichas.map((t) => `«${t}»`).join(' ')}` : '',
             'Escribe una frase para cada encargo:',
-            ...pide.map((m, i) => `${i}. ${CUANDO[m]}; enfoque: ${alAzar(CON_GIRO.includes(m) ? GIROS : GOLPES)}`),
+            ...pide.map((m, i) => `${i}. ${CUANDO[m]}; enfoque: ${alAzar(m === 'llega' ? AL_VERLO : CON_GIRO.includes(m) ? GIROS : GOLPES)}`),
           ].join('\n'),
         },
       ],
@@ -106,19 +113,17 @@ export async function* improvisar(datos: unknown, claves: Claves, corte: AbortSi
   if (buenas.size) {
     try {
       const textos = [...buenas.values()];
-      let audios = textos.map(() => '');
-      if (claves.eleven) {
-        const suya = await declamar(textos, latigadora.eleven, claves.eleven, corte);
-        ({ audios, fallo } = suya);
-        gasto.eleven = suya.gastado;
+      const suya = claves.eleven ? await declamar([...buenas].map(([m, texto]) => `${EN_CALIENTE.includes(m) ? A_GRITOS : FRIA} ${texto}`), latigadora.eleven, claves.eleven, corte) : undefined;
+      let audios = suya?.audios ?? [];
+      gasto.eleven = suya?.gastado ?? 0;
+      fallo = suya?.fallo;
+      const prestada = (!suya || suya.agotada) && !audios.some(Boolean);
+      if (prestada) {
+        const reserva = await recitar(textos, LATIGADORA, claves.chirp, corte);
+        gasto.chirp = reserva.gastado;
+        audios = reserva.audios;
       }
-      const mudas = textos.flatMap((_, i) => (audios[i] ? [] : [i]));
-      if (mudas.length && !corte.aborted) {
-        const reserva = await recitar(mudas.map((i) => textos[i]), LATIGADORA, claves.chirp, corte);
-        gasto.chirp += reserva.gastado;
-        mudas.forEach((i, n) => (audios[i] = reserva.audios[n]));
-      }
-      for (const [i, [momento, texto]] of [...buenas].entries()) if (audios[i]) yield { quien: LATIGADORA, momento, texto, audio: audios[i] };
+      for (const [i, [momento, texto]] of [...buenas].entries()) if (audios[i]) yield { quien: LATIGADORA, momento, texto, audio: audios[i], ...(prestada && { prestada }) };
     } catch (error) {
       fallo = error instanceof Error ? error.message : String(error);
     }

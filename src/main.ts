@@ -132,6 +132,10 @@ for (const e of enemigos) e.presa = jugador;
 // Desde que la vence, la cámara es para ella.
 latigadora.alDeshacerse = () => sonido.deshace(1);
 latigadora.alVencida = () => camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
+latigadora.alApuntar = () => camara.enfocar('presenta', jugador.grupo.position, latigadora.centro);
+latigadora.alBajar = () => {
+  if (camara.enPlano(latigadora.centro)) camara.desenfocar();
+};
 latigadora.rival = jugador;
 latigadora.alAtacar = () => {
   if (Math.random() < 0.5) cuadrilla.voces.esforzarse(latigadora);

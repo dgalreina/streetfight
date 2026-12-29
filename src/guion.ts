@@ -4,7 +4,7 @@
  */
 import type { Aprendido } from './aprender';
 import { Archivo } from './archivo';
-import { BOCAS, OLFATOS, PRIMO, RISAS } from './caracteres';
+import { LATIGADORA, BOCAS, OLFATOS, PRIMO, RISAS } from './caracteres';
 import { apuntar, type Cuenta } from './gasto';
 
 /** Los momentos para los que se inventan frases, de más a menos urgentes. */
@@ -63,7 +63,7 @@ export interface Encargo {
 interface Dicha {
   quien: number;
   texto: string;
-  /** WAV en base64. */
+  /** WAV o MP3, en base64. */
   audio: string;
   /** Lo que le contesta otro, y así hasta que acaben. */
   replica?: Dicha;
@@ -74,11 +74,14 @@ export interface Ocurrencia extends Dicha {
   con?: number[];
   golpe?: Aprendido;
   de?: number;
+  /** Dicha con la voz de reserva, que no es la suya. */
+  prestada?: boolean;
 }
 
 export interface Lista {
   quien: number;
   audio: ArrayBuffer;
+  prestada?: boolean;
   replica?: Lista;
 }
 
@@ -133,7 +136,9 @@ function recordar(): [momento: string, texto: string][] {
 
 /** Quiénes están, en una palabra. */
 const firmar = (estan: readonly number[]) => [...estan].sort().join('');
-const claveDe = (quien: number, momento: Momento, firma: string) => (DE_GRUPO.includes(momento) ? `${quien} ${momento} ${firma}` : `${quien} ${momento}`);
+/** La voz de la chica del látigo: lo guardado con otra no vuelve a sonar. Se cambia a la vez que `eleven`, en voces/latigadora.json, o que su manera de hablar. */
+const VOZ = 'sira mala';
+const claveDe = (quien: number, momento: Momento, firma: string) => (DE_GRUPO.includes(momento) ? `${quien} ${momento} ${firma}` : `${quien} ${momento}${quien === LATIGADORA ? ` ${VOZ}` : ''}`);
 const barajar = <T>(cosas: readonly T[]) => cosas.map((c) => [Math.random(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 
 const binario = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
@@ -181,7 +186,7 @@ export class Guion {
     const lista = this.listas.get(clave);
     if (!lista) return this.archivo.sacar(clave);
     this.listas.delete(clave);
-    this.archivo.guardar(clave, lista);
+    if (!lista.prestada) this.archivo.guardar(clave, lista);
     return lista;
   }
 
@@ -403,7 +408,7 @@ export class Guion {
     }
     const { momento, texto, replica } = entrega;
     const montar = (d: Dicha): Lista => ({ quien: d.quien, audio: binario(d.audio), ...(d.replica && { replica: montar(d.replica) }) });
-    const lista = montar(entrega);
+    const lista = { ...montar(entrega), ...(entrega.prestada && { prestada: true }) };
     if (PALIQUE.includes(momento)) {
       const quienes = [entrega.quien];
       for (let d = entrega.replica; d; d = d.replica) if (momento === 'charla' && !quienes.includes(d.quien)) quienes.push(d.quien);

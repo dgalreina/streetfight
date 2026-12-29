@@ -81,14 +81,15 @@ export interface Toma {
   orbita?: number;
   /** Lo que sube la mirada en la segunda mitad, en metros. */
   sube?: number;
-  /** Con el móvil en vertical, a qué distancia se queda y cuánto abre de más, si no vale lo de siempre. */
-  vertical?: { minimo: number; abre: number };
+  /** Con el móvil en vertical, a qué distancia se queda, cuánto abre de más y por qué lado se pone, si no vale lo de siempre. */
+  vertical?: { minimo: number; abre: number; lado?: number };
 }
 
 /** Los planos, por orden de importancia: uno no corta a otro que valga más. */
 export const TOMAS = {
   golpazo: { entra: 0.05, dura: 0.26, sale: 0.4, distancia: 0.68, abre: 46, ladea: 0.05 },
   perfecta: { entra: 0.1, dura: 0.62, sale: 0.5, distancia: 0.8, abre: 46, ladea: -0.06 },
+  presenta: { entra: 0, dura: 9, sale: 0, distancia: 2.7, lado: 0.5, inclinacion: -0.04, altura: 1.22, entre: 1, abre: 40, orbita: 0.04, vertical: { minimo: 3.4, abre: 20, lado: -0.46 } },
   parada: { entra: 0, dura: 0.42, sale: 0.35, distancia: 3.1, lado: 1.05, inclinacion: 0.02, altura: 1.02, entre: 0.5, abre: 44, ladea: 0.07 },
   remate: { entra: 0.12, dura: 1.3, sale: 0.45, distancia: 2.7, lado: 1.2, inclinacion: 0.05, altura: 1.15, entre: 0.5, abre: 42, ladea: -0.05 },
   ultimo: { entra: 0.06, dura: 0.95, sale: 0.6, distancia: 3.6, lado: 0.9, inclinacion: 0.02, altura: 1.05, entre: 0.5, abre: 46, ladea: 0.06 },
@@ -143,7 +144,7 @@ export class CamaraOrbital {
     const toma: Toma = { ...TOMAS[cual] };
     if (toma.lado !== undefined) toma.distancia *= talla;
     else if (this.estrecho) Object.assign(toma, { distancia: Math.max(toma.distancia, ESTRECHO.cerca), entre: 0.36 });
-    const lateral = toma.lado !== undefined && this.estrecho && toma.entre !== 1 ? toma.lado * ESTRECHO.lado : toma.lado;
+    const lateral = toma.lado !== undefined && this.estrecho ? (toma.vertical?.lado ?? (toma.entre !== 1 ? toma.lado * ESTRECHO.lado : toma.lado)) : toma.lado;
     if (this.toma && this.tiempoToma < this.toma.dura && this.rango > ORDEN.indexOf(cual)) return;
     this.rango = ORDEN.indexOf(cual);
     // Si aún está volviendo de otro, sigue desde donde va.
@@ -158,10 +159,12 @@ export class CamaraOrbital {
     apartarDeParedes(this.mirada, MARGEN + 0.05);
     // De los dos lados, el que tenga sitio; y si los dos lo tienen, el que esté más a mano.
     let mejor = -Infinity;
+    // Con el lado puesto para el móvil en vertical, ese, si cabe: por el otro se saldría la espada.
+    const preferido = this.estrecho && toma.vertical?.lado !== undefined;
     let sitio = 0;
     for (const lado of [lateral, -lateral]) {
       const giro = eje + lado;
-      const falta = Math.abs(Math.atan2(Math.sin(giro - this.giro), Math.cos(giro - this.giro)));
+      const falta = preferido ? (lado === lateral ? 0 : Math.PI) : Math.abs(Math.atan2(Math.sin(giro - this.giro), Math.cos(giro - this.giro)));
       const cabe = Math.min(this.probar(toma.inclinacion ?? 0, giro, toma.distancia), toma.distancia);
       const nota = cabe * 3 - falta;
       if (nota > mejor) [mejor, this.giroToma, sitio, this.sentido] = [nota, giro, cabe, Math.sign(lado)];

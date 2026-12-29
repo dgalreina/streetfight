@@ -49,8 +49,6 @@ const FINA = [0.02, 0.18, 0.2, 0.35, 0.34, 0.5, 0.42, 0.55, 0.05, 0.45, 0.3, 0.1
 const TENSA = [-0.12, 0.1, -0.05, 0.22, 0.02, 0.32, 0.0, 0.3, 0.16, 0.8, 0.12, 0, 0];
 const CADERA = [0.35, 0.35, 0.4, 0.4, 0.45, 0.45, 0.5, 0.5, 0.03, 0.9, -0.1, 0.1, 0.1];
 
-const LLAMA = { abre: [0.1, 0.15, 0.12, 0.2, 0.2, 0.25, 0.28, 0.3, 0.06, 0.6, 0.2, 0.1, 0.1], cierra: [0.75, 1.1, 0.85, 1.15, 0.95, 1.2, 1.0, 1.2, 0.02, 0.6, 0.2, 0.1, 0.1] };
-
 const canales = new WeakMap<Claves, Record<string, { t: number[]; v: number[][]; m: number[][] }>>();
 
 /** Cada parte del cuerpo va por su cuenta: solo cuentan las claves que la nombran. Entre dos, sin pasarse de largo (Fritsch y Carlson). */
@@ -205,6 +203,9 @@ const UNO_DOS: Clave[] = [
   { t: 1.24, codo: [-0.28, -0.94, 0.19], va: [0, 0.08, -6.283], cad: [-0.02, 0.9, 0.34], gc: [0.06, -0.55, 0], cin: [0.03, -0.15, 0], pec: [-0.05, -0.3, -0.02], md: [-0.52, -0.1, 0.12], bl: [-0.92, 0.28, 0.05], cab: [0.08, 0.05, 0.03], mi: [0.2, -0.1, 0.42], di: [-0.1, 0.75, 0.6], ni: [-0.1, -0.5, 0.85], codi: [0.6, -0.7, 0], hi: TENSA, pd: [-0.16, -0.02, 0, -1.0, 0.1], pi: [0.12, 0.72, 0, 0.05, 0] },
   { t: 1.5, codo: [-0.28, -0.94, 0.19], va: [0, 0.08, -6.283], cad: [-0.02, 0.89, 0.34], md: [-0.51, -0.12, 0.13], bl: [-0.88, 0.34, 0.08], pd: [-0.16, -0.02, 0, -1.0, 0.1], pi: [0.12, 0.72, 0, 0.05, 0], gc: [0.06, -0.6, 0], pec: [-0.05, -0.32, -0.02], cab: [0.08, 0.05, 0.03] },
 ];
+
+/** Al presentarse, entre qué dos momentos de su gesto espera a acabar de hablar. */
+export const APUNTA = { desde: 1, hasta: 1.9 };
 
 export const GESTOS_CHICA = {
   /** Espera: respira, cambia el peso y hace girar la punta de la espada, aburrida. */
@@ -391,20 +392,22 @@ export const GESTOS_CHICA = {
     guardia(4.0, { cad: [-0.02, 0.985, -0.67], pi: [0.09, -0.3, 0, -0.05, 0.02], pd: [-0.16, -0.96, 0, -1.05, 0.28] }),
   ] },
 
-  /** Te provoca: la hoja al hombro, te llama con los dedos y se aparta de lado, como si no corriera prisa. */
-  provoca: { dura: 3.4, claves: [
+  /**
+   * Se presenta: te ve, sube la espada con un giro de muñeca y te apunta a la cara, plantada y con la barbilla alta, mientras te habla
+   * (lo pidió el 29-12-2026). De `APUNTA.desde` a `APUNTA.hasta` aguanta lo que dure la frase; luego sacude la hoja y se pone en guardia.
+   */
+  apunta: { dura: 3, claves: [
     { t: 0, ...PLANTADA },
-    { t: 0.45, cad: [-0.05, 1.06, 0.0], gc: [0.0, -0.35, -0.14], cin: [0.0, 0.1, 0.14], pec: [-0.12, 0.05, 0.06], cab: [0.0, 0.05, -0.1], md: [-0.27, -0.14, 0.2], bl: [-0.35, 0.75, -0.5], codo: [-0.6, -0.8, 0.1], pi: [0.13, 0.22, 0, 0.12, 0.05], pd: [-0.17, -0.06, 0, -0.5, 0], mi: [0.24, -0.3, 0.28], di: [0.1, 0.1, 1], ni: [-0.65, 0.75, -0.1], codi: [0.5, -0.9, 0], hi: LLAMA.abre },
-    { t: 0.8, mi: [0.14, -0.13, 0.52], di: [-0.05, 0.15, 1], ni: [-0.65, 0.75, -0.1], hi: LLAMA.abre, bl: [-0.35, 0.55, -0.75] },
-    { t: 0.98, hi: LLAMA.cierra, mi: [0.14, -0.1, 0.48], cab: [-0.04, 0.05, -0.14] },
-    { t: 1.18, hi: LLAMA.abre, mi: [0.14, -0.13, 0.52] },
-    { t: 1.36, hi: LLAMA.cierra, mi: [0.14, -0.1, 0.48], cab: [0.02, 0.05, -0.12], cad: [-0.055, 1.055, 0.0] },
-    { t: 1.6, hi: LLAMA.cierra, mi: [0.15, -0.12, 0.46], bl: [-0.35, 0.55, -0.75], md: [-0.27, -0.14, 0.2] },
-    // Baja la espada con un giro de muñeca y se vuelve a plantar.
-    { t: 2.0, md: [-0.42, -0.2, 0.28], bl: [-0.7, 0.35, 0.6], codo: [-0.8, -0.5, -0.3], mi: [0.32, -0.36, 0.2], di: [-0.1, -0.6, 0.75], ni: [-0.6, 0.1, -0.7], cad: [0.0, 1.06, 0], gc: [0.02, -0.25, 0.0] },
-    { t: 2.25, bl: [-0.4, -0.55, 0.75], md: [-0.38, -0.45, 0.18] },
-    { t: 2.7, ...PLANTADA },
-    { t: 3.4, ...PLANTADA },
+    { t: 0.28, md: [-0.42, -0.47, -0.02], bl: [-0.55, -0.75, 0.1], gc: [0.02, -0.38, 0.13], pec: [-0.08, -0.08, -0.05], cab: [0.1, 0.02, 0.04], codo: [-0.95, -0.2, -0.25] },
+    { t: 0.52, md: [-0.38, -0.12, 0.36], bl: [-0.5, 0.75, 0.35], gc: [0.02, -0.1, 0.13], pec: [-0.1, 0.22, -0.06], codo: [-0.85, -0.55, -0.1] },
+    { t: 0.76, md: [-0.2, -0.05, 0.68], bl: [0.08, -0.1, 1], gc: [0.03, 0.06, 0.14], cin: [0.02, 0.12, -0.12], pec: [-0.09, 0.32, -0.07], cab: [-0.02, 0.0, 0.0], codo: [-0.7, -0.75, 0], cad: [0.045, 1.064, 0.03] },
+    { t: 1, md: [-0.2, -0.06, 0.67], bl: [0.08, -0.05, 1], cab: [-0.06, 0.0, -0.06], cad: [0.047, 1.066, 0.025], mi: [0.262, -0.455, -0.015], di: [-0.62, -0.42, 0.66], ni: [-0.75, 0.1, -0.65], hi: CADERA, codi: [1, 0.05, -0.55], pi: PLANTADA.pi, pd: PLANTADA.pd },
+    { t: 1.9, md: [-0.195, -0.075, 0.665], bl: [0.06, -0.035, 1], cab: [-0.05, 0.03, -0.12], cad: [0.055, 1.058, 0.03], pec: [-0.12, 0.33, -0.08], gc: [0.03, 0.06, 0.15], cin: [0.02, 0.12, -0.12], codo: [-0.7, -0.75, 0], mi: [0.262, -0.455, -0.015], di: [-0.62, -0.42, 0.66], ni: [-0.75, 0.1, -0.65], hi: CADERA, codi: [1, 0.05, -0.55], pi: PLANTADA.pi, pd: PLANTADA.pd },
+    { t: 2.15, md: [-0.4, -0.2, 0.36], bl: [-0.75, -0.35, 0.6], codo: [-0.85, -0.55, -0.1], gc: [0.03, -0.12, 0.08], pec: [-0.06, 0.2, 0] },
+    { t: 2.32, md: [-0.38, -0.26, 0.32], bl: [-0.6, 0.6, 0.5], pd: [-0.18, -0.08, 0.05, -0.75, 0.3] },
+    { t: 2.5, pi: [0.1, 0.15, 0.03, 0.08, 0.05], pd: [-0.16, -0.36, 0, -1.05, 0.28] },
+    guardia(2.7),
+    guardia(3),
   ] },
 
   /** Cae para no levantarse: de rodillas, con la espada cerrada, y levanta la cara y abre los brazos mientras se deshace. */
