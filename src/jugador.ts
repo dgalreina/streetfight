@@ -470,7 +470,8 @@ export class Jugador implements Luchador {
     this.temblor = Math.max(0, this.temblor - dt / 0.16);
     this.muneco.grupo.position.x = this.muneco.apartado + (this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0);
     this.brillo = Math.max(0, this.brillo - dt / 0.3);
-    this.muneco.destellar(this.temblor ** 2, 1.3 * this.brillo, 0, 0.42 * this.brillo);
+    // Encendido, pero no tanto que deje de vérsele el cuerpo.
+    this.muneco.destellar(this.temblor ** 2, 0.5 * this.brillo, 0, 0.16 * this.brillo);
   }
 
   /** Pierde el fuego que tuviera entre manos. */
@@ -577,6 +578,11 @@ export class Jugador implements Luchador {
   /** Lo que se dibuja del personaje. */
   get cuerpo(): THREE.Object3D {
     return this.muneco.grupo;
+  }
+
+  /** De dónde sale el teletransporte, a dónde va y si va por el suelo. */
+  get viaje() {
+    return { origen: this.origen, meta: this.meta, pisa: this.enSuelo };
   }
 
   get magiaLista() {

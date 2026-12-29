@@ -203,7 +203,7 @@ combate.alSorprender = () => {
   marcador.anunciar('¡Por sorpresa!', '', 900);
   cuadrilla.voces.guion.contar('el guerrero ha salido de su escondite y ha pillado a uno por sorpresa');
 };
-const magia = new EfectoMagia(escena, jugador.cuerpo);
+const magia = new EfectoMagia(escena, () => jugador.viaje);
 /** De dónde sale el teletransporte. */
 const partida = new THREE.Vector3();
 jugador.alSalir = () => {
@@ -326,7 +326,7 @@ renderer.setAnimationLoop(() => {
   seguir(jugador.grupo.position);
   estilo.actualizar(paso);
   latigadora.brillar(pasoEnemigos);
-  magia.actualizar(paso, dt, camara.camara);
+  magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
   efectos.frenar(combate.lento > 0);
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);
