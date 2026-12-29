@@ -20,7 +20,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 REPOSO = {k: np.array(m).reshape(4, 4).T for k, m in json.load(open(os.path.join(AQUI, "sofi", "reposo.json"))).items()}
 SITIO = {k: m[:3, 3] * 100 for k, m in REPOSO.items()}
 CABEZA = SITIO["cabeza"]
-COLORES = dict(blanco=(0.93, 0.91, 0.86), tostado=(0.62, 0.42, 0.27), rosa=(0.95, 0.44, 0.37), negro=(0.018, 0.016, 0.016), labio=(0.05, 0.035, 0.035), boca=(0.55, 0.20, 0.21), lengua=(0.80, 0.36, 0.38), diente=(0.90, 0.86, 0.76), collar=(0.36, 0.66, 0.90), una=(0.10, 0.085, 0.08), iris=(0.05, 0.022, 0.012), pelo=(0.98, 0.925, 0.835), piel=(0.82, 0.76, 0.66), crema=(0.86, 0.77, 0.62))
+COLORES = dict(blanco=(0.93, 0.91, 0.86), tostado=(0.56, 0.345, 0.215), rosa=(0.97, 0.53, 0.45), negro=(0.018, 0.016, 0.016), labio=(0.05, 0.035, 0.035), boca=(0.55, 0.20, 0.21), lengua=(0.80, 0.36, 0.38), diente=(0.90, 0.86, 0.76), collar=(0.36, 0.66, 0.90), una=(0.10, 0.085, 0.08), iris=(0.05, 0.022, 0.012), pelo=(0.98, 0.925, 0.835), piel=(0.82, 0.76, 0.66), crema=(0.86, 0.77, 0.62))
 
 
 # --- Volúmenes -------------------------------------------------------------------
@@ -95,7 +95,7 @@ def cuerpo():
     return v
 
 
-OJO, OJO_R = np.array((2.72, 3.4, 4.45)), 0.88
+OJO, OJO_R = np.array((2.72, 3.4, 4.45)), 0.80
 MIRA_OJO = np.array((0.30, 0.02, 0.95))
 
 
@@ -133,7 +133,7 @@ def d_cabeza(P):
     d = fundir([f(P) for _, f in cabeza()], 1.1)
     for l in (1, -1):
         s = np.array((l, 1, 1))
-        d = quitar(d, bola(en_cabeza(*((OJO + MIRA_OJO * 0.95) * s)), (0.80, 0.68, 0.9))(P), 0.10)
+        d = quitar(d, bola(en_cabeza(*((OJO + MIRA_OJO * 0.95) * s)), (0.69, 0.60, 0.85))(P), 0.06)
         d = quitar(d, bola(en_cabeza(*(OJO * s)), OJO_R - 0.04)(P), 0.03)
     d = quitar(d, bola(en_cabeza(0, -1.1, 10.75), (0.05, 0.7, 0.3))(P), 0.1)  # El surco de debajo de la trufa.
     d = quitar(d, MANDIBULA(P) - 0.10, 0.10)
@@ -251,13 +251,15 @@ def hacer_cabeza():
     pesar(o, pesos_de(P, cabeza() + [("cuello", cuerpo()[5][1])], 1.4))
     q = P - CABEZA
     C = np.tile(np.array(COLORES["piel"]), (len(P), 1))  # Oscura: es lo que se ve al fondo, entre mechón y mechón.
-    C = mezclar(C, "tostado", 0.75 * rampa(-0.4, -2.2, q[:, 1]) * rampa(4.0, 7.2, q[:, 2]))
+    C = mezclar(C, "tostado", 0.35 * rampa(-0.4, -2.2, q[:, 1]) * rampa(4.0, 7.2, q[:, 2]))
     C = mezclar(C, "labio", rampa(0.2, 0.06, MANDIBULA(P)) * rampa(4.0, 5.5, q[:, 2]))
     C = mezclar(C, "boca", rampa(0.25, 0.05, HUECO(P)))
+    C = mezclar(C, "labio", rampa(0.32, 0.14, HUECO(P)) * rampa(6.9, 7.5, q[:, 2]))
     for l in (1, -1):
-        C = mezclar(C, "negro", rampa(1.36, 1.1, np.linalg.norm(q - OJO * (l, 1, 1), axis=1)) * rampa(-0.1, 0.4, (q - OJO * (l, 1, 1)) @ (MIRA_OJO * (l, 1, 1))))
-    C = mezclar(C, "labio", 0.95 * rampa(0.4, 0.12, np.abs(q[:, 0])) * rampa(-1.7, -1.2, q[:, 1]) * rampa(0.3, -0.3, q[:, 1]) * rampa(8.2, 9.0, q[:, 2]))  # Entre la trufa y la boca.
-    C = mezclar(C, "negro", rampa(0.16, 0.02, TRUFA(P)))
+        C = mezclar(C, "negro", rampa(1.30, 1.10, np.linalg.norm(q - OJO * (l, 1, 1), axis=1)) * rampa(-0.1, 0.4, (q - OJO * (l, 1, 1)) @ (MIRA_OJO * (l, 1, 1))))
+    C = mezclar(C, "labio", 0.95 * rampa(0.2, 0.05, np.abs(q[:, 0])) * rampa(-1.7, -1.2, q[:, 1]) * rampa(0.3, -0.3, q[:, 1]) * rampa(8.2, 9.0, q[:, 2]))  # Entre la trufa y la boca.
+    C = mezclar(C, "pelo", rampa(1.2, 0.6, TRUFA(P)) * rampa(0.15, 0.3, np.abs(q[:, 0])) * rampa(-1.7, -1.2, q[:, 1]))  # Pegado a la trufa, claro: ahí el pelo ralea.
+    C = mezclar(C, "negro", rampa(0.22, 0.02, TRUFA(P)))
     for l in (1, -1):  # Los orificios, negros del todo.
         C = C * (1 - 0.9 * rampa(1.25, 0.8, np.linalg.norm((q - (l * 0.7, 0.37, 10.9)) / (0.42, 0.35, 0.6), axis=1)))[:, None]
     pintar(o, C)
@@ -272,6 +274,7 @@ def hacer_mandibula():
     C = mezclar(np.tile(np.array(COLORES["piel"]), (len(P), 1)), "tostado", 0.6 * rampa(4.0, 8.0, q[:, 2]))
     C = mezclar(C, "labio", rampa(-2.95, -2.5, q[:, 1]) * rampa(4.0, 5.5, q[:, 2]))
     C = mezclar(C, "boca", rampa(0.2, 0.05, HUECO(P)))
+    C = mezclar(C, "labio", rampa(0.35, 0.15, HUECO(P)) * rampa(6.6, 7.2, q[:, 2]))
     pintar(o, C)
     return o
 
@@ -299,7 +302,7 @@ def hacer_ojos():
         c = en_cabeza(*(OJO * (l, 1, 1)))
         mira = MIRA_OJO * (l, 1, 1)
         mira /= np.linalg.norm(mira)
-        o = suelta("ojo_" + s, c + V * (OJO_R - 0.05), F, "cabeza")
+        o = suelta("ojo_" + s, c + mira * 0.14 + V * (OJO_R - 0.03), F, "cabeza")
         a = np.degrees(np.arccos(np.clip(V @ mira, -1, 1)))
         C = np.tile(np.array(COLORES["iris"]), (len(V), 1))
         C = mezclar(C, "negro", np.maximum(rampa(30, 20, a), rampa(34, 50, a)))
@@ -487,8 +490,8 @@ def juntar_puntas(X, raiz, L, tono):
     return X, tono * suyo[:, None]
 
 
-def mechones(raiz, N, D, L, alza, cae, ancho, onda, tono, f, fino=0.12, suelo=0.25, filas=5):
-    """Las tiras: nacen en la piel hacia `D`, se levantan `alza` y caen por su peso sin meterse en el cuerpo (`f`)."""
+def mechones(raiz, N, D, L, alza, cae, ancho, onda, tono, f, fino=0.12, suelo=0.25, filas=5, vuelta=None):
+    """Las tiras: nacen en la piel hacia `D`, se levantan `alza` y caen por su peso sin meterse en el cuerpo (`f`). Con `vuelta` (hacia dónde y cuánto), se curvan a medio camino."""
     n = len(raiz)
     D = unir(D - (D * N).sum(1, keepdims=True) * N)
     gira = np.radians(14) * ruido(raiz, 9.0, 0) + np.radians(6) * AZAR.normal(0, 1, n)
@@ -503,6 +506,8 @@ def mechones(raiz, N, D, L, alza, cae, ancho, onda, tono, f, fino=0.12, suelo=0.
     for k in range(pasos):
         t = (k + 1) / pasos
         va = unir(va + v3(0, -1, 0) * (cae * (0.1 + 0.32 * t))[:, None])
+        if vuelta is not None:
+            va = unir(va + vuelta[0] * (vuelta[1] * rampa(0.2, 0.6, t))[:, None])
         p = p + va * (L / pasos)[:, None]
         d = por_trozos(f, p)
         hondo = np.maximum(fino + 0.35 * np.sin(alza) * L * min(t, 1 - 0.6 * t) * 0.5 - d, 0)
@@ -602,7 +607,7 @@ def pelaje_cuerpo(o):
 def pelaje_cabeza(o):
     """La cara redonda: el pelo sale en corro alrededor de la trufa, las cejas caen sobre los ojos y la barba va tostada."""
     f = lambda P: np.minimum(d_cabeza_gorda(P), cuerpo()[5][1](P))
-    raiz, N, nombres, W = sembrar(o, lambda P, N: np.full(len(P), 10.5) + 4.0 * rampa(3, 6, P[:, 2] - CABEZA[2]) + 14 * (P[:, 2] - CABEZA[2] > 8.8) * (np.abs(P[:, 0]) < 1.5))
+    raiz, N, nombres, W = sembrar(o, lambda P, N: np.full(len(P), 10.5) + 4.0 * rampa(3, 6, P[:, 2] - CABEZA[2]) + 26 * (TRUFA(P) < 1.1) + 34 * (np.abs(P[:, 0]) < 1.5) * (P[:, 1] - CABEZA[1] < -0.3) * (P[:, 2] - CABEZA[2] > 6.6) + 8 * (P[:, 2] - CABEZA[2] > 6.5) + 7 * (P[:, 1] - CABEZA[1] > 3.2) * (P[:, 2] - CABEZA[2] > 0.5))
     N = grad(f, raiz)
     q = raiz - CABEZA
     x, y, z = q.T
@@ -617,28 +622,31 @@ def pelaje_cabeza(o):
     corro = v3(x, y + 0.6, -0.30 * np.ones(len(x)))
     corro[:, :2] = unir(corro[:, :2])
     D = corro.copy()
-    D = mez(D, v3(1.15 * lado, -0.85, -0.45), morro * (1 - puente))
-    D = mez(D, v3(1.0 * lado, 0.1, -0.75), puente)
+    # El del hocico sube hacia los lados, da la vuelta y cae largo por fuera de la boca.
+    D = mez(D, v3(1.2 * lado, 0.5, -0.30), morro * (1 - puente))
+    D = mez(D, v3(np.where(x > 0, 1.0, -1.0) * np.maximum(np.abs(lado), 0.45), 1.0 - 0.7 * rampa(1.6, 2.8, y), -0.55), puente)
+    vuelta = unir(v3(-0.10 * lado, -1.0, 0.0)), 0.44 * morro * (1 - barba)
     D = mez(D, v3(0.75 * lado, -0.75, -0.2), 0.8 * mejilla)
     D = mez(D, v3(0.35 * np.clip(x / 1.5, -1, 1), -0.9, 0.12), barba)
-    D = mez(D, v3(0.75 * lado, -0.45, 0.55), ceja)
-    D = mez(D, v3(0.6 * lado, 0.3, 0.65), copete)
+    # La raya, en medio: sale de entre los ojos, sube y se abre a los lados en arco.
+    D = mez(D, v3(1.0 * lado, 0.35, 0.35), ceja)
+    D = mez(D, v3(0.8 * lado, 0.45, 0.2), copete)
     D = mez(D, v3(0.35 * lado, -0.75, -0.75), nuca)
     L = np.full(len(x), 3.9)
     L = L + (5.4 - L) * mejilla
-    L = L + (3.0 - L) * morro
-    L = L + (2.3 - L) * puente
+    L = L + (7.0 - L) * morro
+    L = L + (7.4 - 4.0 * rampa(1.5, 2.9, y) - L) * puente
     L = L + (3.4 - L) * barba
-    L = L + (3.4 - L) * ceja
-    L = L + (5.8 - L) * copete
+    L = L + (3.9 - L) * ceja
+    L = L + (5.0 - L) * copete
     L = L + (3.8 + 1.0 * rampa(2.5, 4.2, np.abs(x)) - L) * nuca
-    alza = np.radians(30 + 2 * mejilla - 4 * morro - 10 * puente + 18 * ceja + 16 * copete - 8 * nuca)
-    cae = 0.36 + 0.16 * mejilla + 0.12 * morro + 0.15 * barba + 0.07 * ceja + 0.08 * copete + 0.05 * nuca
+    alza = np.radians(30 + 12 * mejilla + 8 * morro + 2 * puente + 8 * ceja + 6 * copete - 8 * nuca)
+    cae = 0.36 + 0.16 * mejilla - 0.16 * morro + 0.30 * barba + 0.20 * ceja + 0.10 * copete + 0.05 * nuca
     # El bigote de encima de la boca, hacia los lados: si cayera, la taparía al abrirla.
     bigote = rampa(2.1, 1.2, np.abs(x)) * rampa(0.0, -0.5, y) * rampa(5.8, 6.8, z)
-    D = mez(D, v3(np.where(x > 0, 1.0, -1.0), 0.2, 0.2), bigote)
-    alza = alza * (1 - 0.6 * bigote)
-    cae = cae * (1 - bigote)
+    D = mez(D, v3(np.where(x > 0, 1.0, -1.0), -0.55, 0.1), bigote)
+    alza = alza * (1 - 0.3 * bigote)
+    cae = cae * (1 - 0.5 * bigote)
     # Delante de las orejas, hacia arriba: tapa la mitad de abajo, como en la lámina.
     ante = rampa(4.6, 5.8, y) * rampa(1.9, 2.8, np.abs(x)) * rampa(-1.8, -0.4, z) * (1 - ceja)
     D = mez(D, v3(0.35 * lado, 0.9, 0.1), ante)
@@ -655,44 +663,54 @@ def pelaje_cabeza(o):
     huye = q - OJO * np.stack((np.sign(x), np.ones(len(x)), np.ones(len(x))), 1)
     D = mez(D, unir(huye), 0.85 * cerca * rampa(0.9, 0.2, huye[:, 1]))
     trufa = TRUFA(raiz)
-    L = L * (0.35 + 0.65 * rampa(0.1, 1.3, trufa + 1.0 * rampa(-0.3, -1.0, y)))
-    L = np.where((np.abs(x) < 1.7) & (y < -0.4) & (z > 6.3), np.minimum(L, 1.5), L)
-    vale = (ojo > 0.94) & (trufa > 0.05) & (HUECO(raiz) > 0.06) & ~((MANDIBULA(raiz) < 0.08) & (z > 4.0)) & (((raiz - NUCA[0]) @ NUCA[1]) > 0.75)
-    ancho = 0.50 + 0.10 * mejilla - 0.10 * morro - 0.14 * cerca
-    onda = 0.08 + 0.12 * L
+    L = L * (0.55 + 0.45 * rampa(0.0, 1.2, trufa + 1.0 * rampa(-0.3, -1.0, y)))
+    # Debajo de la trufa cada pelo llega justo al borde del labio: la boca queda en una raya.
+    labio = (np.abs(x) < 1.7) & (y < -0.4) & (z > 6.3)
+    D = np.where((labio & (np.abs(x) < 1.3))[:, None], v3(1.5 * np.clip(x / 0.35, -1, 1), -1, 0.05), D)
+    alza = np.where(labio, np.radians(16), alza)
+    L = np.where(labio, np.minimum(L, np.clip((y + 2.3) * 1.35, 0.7, 1.7) * AZAR.uniform(0.7, 1.1, len(x))), L)
+    vale = (ojo > 0.86) & (trufa > -0.12) & (HUECO(raiz) > 0.06) & ~((MANDIBULA(raiz) < 0.08) & (z > 4.0)) & (((raiz - NUCA[0]) @ NUCA[1]) > 0.75)
+    ancho = (0.50 + 0.10 * mejilla - 0.10 * morro - 0.14 * cerca) * np.where(labio, 0.6, 1)
+    onda = (0.08 + 0.12 * L) * (1 - 0.5 * np.maximum(ceja, copete)) * (1 - 0.35 * morro)
     tono = np.tile(np.array(COLORES["pelo"]), (len(x), 1))
     mancha = rampa(-0.3, -1.9, y) * rampa(3.2, 6.0, z) * (0.72 + 0.28 * ruido(raiz, 1.6, 2))
-    tono = mezclar(tono, "tostado", 0.5 * mancha)
-    tono = mezclar(tono, "crema", 0.45 * np.clip(ruido(raiz, 2.2, 3), 0, 1))
+    tono = mezclar(tono, "tostado", np.maximum(0.5 * mancha, 0.6 * labio * rampa(-0.7, -1.7, y)))
+    tono = mezclar(tono, "crema", 0.32 + 0.45 * np.clip(ruido(raiz, 2.2, 3), 0, 1))
+    tono = tono * (1 + 0.07 * morro * np.clip(AZAR.normal(0, 1, len(x)), -2, 0.8))[:, None]
     # Por debajo de la barbilla, corto: si no, taparía el collar.
     hasta = np.maximum((raiz - NUCA[0]) @ NUCA[1] - 0.65, 0.4)
     L = np.where((y < -1.6) & (z < 4.5) & (np.abs(x) < 4.6), np.minimum(L, hasta * 1.15), L)
     i = np.nonzero(vale)[0]
-    r = mechones(raiz[i], N[i], D[i], L[i], alza[i], cae[i], ancho[i], onda[i], tono[i], f, fino=0.08)
+    r = mechones(raiz[i], N[i], D[i], L[i], alza[i], cae[i], ancho[i], onda[i], tono[i], f, fino=0.08, filas=8, vuelta=(vuelta[0][i], (vuelta[1] * ~labio)[i]))
     tenir_barba(r)
     # Los que pasan por delante de un ojo sobran, menos unos pocos de las cejas.
     V = r["V"].reshape(len(i), -1, 3) - CABEZA
+    V = np.concatenate((V, (V[:, 2:] + V[:, :-2]) / 2), 1)  # También entre tramo y tramo: los largos cruzarían sin que se notara.
     tapa, alta = np.zeros(len(i), bool), np.zeros(len(i), bool)
     for l in (1, -1):
         c = OJO * (l, 1, 1)
         m = unir(MIRA_OJO * (l, 1, 1))
         d = V - c
         largo = d @ m
-        delante = (np.linalg.norm(d - largo[..., None] * m, axis=2) < 0.74) & (largo > 0.2)
-        tapa |= (delante & (d[..., 1] < 0.2)).any(1)
+        delante = (np.linalg.norm(d - largo[..., None] * m - np.array((0.22 * l, 0, 0)), axis=2) < 0.62) & (largo > 0.2)  # El rincón de dentro sí se tapa.
+        abajo = (np.linalg.norm(d - largo[..., None] * m, axis=2) < 0.80) & (largo > 0.1) & (d[..., 1] < -0.1)
+        tapa |= (delante & (d[..., 1] < 0.2)).any(1) | abajo.any(1)
         alta |= delante.any(1)
     # Y la trufa, siempre a la vista.
     d = V - (0, 0.5, 9.95)
-    chata = ((np.abs(d[..., 0]) < 1.35) & (np.abs(d[..., 1]) < 1.0) & (d[..., 2] > -0.2)).any(1)
-    boca = ((np.abs(V[..., 0]) < 1.0) & (np.abs(V[..., 1] + 2.15) < 0.10) & (V[..., 2] > 6.8)).any(1)
-    queda = ~((tapa & (AZAR.random(len(i)) > 0.07)) | (alta & (AZAR.random(len(i)) > 0.55)) | chata | boca)
+    chata = (((d[..., 0] / 1.14) ** 2 + (d[..., 1] / np.where(d[..., 1] < 0, 0.86, 1.0)) ** 2 < 1) & (d[..., 2] > -0.2)).any(1)
+    chata |= ((np.abs(V[..., 0]) > 0.9) & (np.abs(V[..., 1] - 0.65) < 0.65) & (V[..., 2] > 10.1)).any(1) & (AZAR.random(len(i)) > 0.2)  # Ni de perfil se la tapan.
+    V = V[:, :r["por"]]
+    boca = ((np.abs(V[..., 0]) < 1.0) & (np.abs(V[..., 1] + 2.2) < 0.07) & (V[..., 2] > 6.8)).any(1) & ~(labio[i] & (AZAR.random(len(i)) < 0.45))
+    queda = ~((tapa & (AZAR.random(len(i)) > 0.01)) | (alta & (AZAR.random(len(i)) > 0.25)) | chata | boca)
     return quedarse(r, queda), nombres, W[i][queda]
 
 
 def tenir_barba(r):
     """La barba va tostada por donde acaba cada pelo, no por donde nace: los que caen de más arriba también se manchan."""
     x, y, z = (r["V"] - CABEZA).T
-    r["C"] = mezclar(r["C"], "tostado", 0.7 * rampa(-1.1, -2.8, y + 0.10 * np.abs(x)) * rampa(1.8, 6.5, z) * rampa(5.2, 3.0, np.abs(x)))
+    suyo = np.repeat(AZAR.uniform(-0.55, 0.55, len(x) // r["por"]), r["por"])  # Cada pelo empieza a su altura: sin raya.
+    r["C"] = mezclar(r["C"], "tostado", 0.78 * rampa(-0.5, -3.3, y + suyo + 0.10 * np.abs(x)) * rampa(1.8, 6.5, z) * rampa(5.2, 2.6, np.abs(x)))
 
 
 def quedarse(r, cuales):
@@ -712,7 +730,7 @@ def d_cabeza_gorda(P):
 
 def pelaje_barbilla(o):
     f = d_cabeza_gorda
-    raiz, N, nombres, W = sembrar(o, lambda P, N: np.where((P[:, 1] - CABEZA[1] < -2.7), 9.0, 0))
+    raiz, N, nombres, W = sembrar(o, lambda P, N: np.where(HUECO(P) > 0.12, 9.0 + 16 * (P[:, 2] - CABEZA[2] > 6), 0))
     N = grad(MANDIBULA, raiz)
     n = len(raiz)
     q = raiz - CABEZA
