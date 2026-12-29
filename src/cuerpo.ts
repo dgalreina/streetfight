@@ -8,6 +8,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { doblarPierna, doblarTorso, plegar } from './arrugas';
 import { anotar, bajar, empezarA } from './carga';
+import { compartir } from './compartir';
 import { type Animo, arrugar, esconderAxila, Expresion, gesticular, type Musculo, type Pliegue } from './expresion';
 import type { Mano } from './manos';
 import { MaterialPelo, MaterialPiel } from './vivo';
@@ -172,6 +173,9 @@ function avivar(original: THREE.MeshStandardMaterial): Material {
   return material;
 }
 
+/** Lo que no da sombra, porque no se vería: lo de dentro de la boca y los ojos, el vello y las canas, que ya van entre la barba. */
+const SIN_SOMBRA = /^(boca|encias|dientes|lengua|ojo|pestañas|vello.*)$/;
+
 /** Pone al final las caras que tapa la camiseta (`_tapa`, de blender/camiseta.py): con ella puesta no se dibujan, y así no asoma la piel. */
 function apartar(g: THREE.BufferGeometry) {
   const tapa = g.getAttribute('_tapa');
@@ -204,7 +208,8 @@ export class Cuerpo extends THREE.Group {
       if (!vistos.has(original)) vistos.set(original, avivar(original));
       const malla = new THREE.SkinnedMesh(m.geometry, vistos.get(original));
       malla.name = m.name;
-      malla.castShadow = malla.receiveShadow = true;
+      malla.castShadow = !SIN_SOMBRA.test(original.name) && m.name !== 'barba-canas';
+      malla.receiveShadow = true;
       malla.frustumCulled = false;
       if (!gesticular(malla)) plegar(malla);
       apartar(malla.geometry);
@@ -213,6 +218,7 @@ export class Cuerpo extends THREE.Group {
     }
     this.materiales.push(...vistos.values());
     this.expresion = new Expresion(this.children as THREE.SkinnedMesh[]);
+    compartir(this.children as THREE.SkinnedMesh[]);
     this.cabeza = piezas.cuello;
     this.vestir(true);
 

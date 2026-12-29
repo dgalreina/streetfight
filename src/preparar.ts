@@ -9,7 +9,7 @@ import { anotar, avanzar, empezarA, fallar, paso, tardanza } from './carga';
 const MATERIALES = [0.5, 0.85] as const;
 const SOMBRAS = [0.85, 0.99] as const;
 /** Los programas que suele haber, para que la barra no corra al principio. */
-const SUELE = 31;
+const SUELE = 22;
 
 /** «renderPipeline_piel-cuerpo_344» es «piel-cuerpo». */
 const corto = (nombre = '') => nombre.replace(/^renderPipeline_/, '').replace(/_\d+$/, '') || 'sin nombre';
