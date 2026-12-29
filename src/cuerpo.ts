@@ -50,9 +50,10 @@ export async function cargarEspada(url: string) {
   return scene;
 }
 
+export const lector = () => new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
+
 /** Lo descarga una sola vez. */
 export function cargarCuerpo(url: string) {
-  const lector = () => new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`));
   return (modelo ??= bajar(url).then((datos) => {
     empezarA('Montando el protagonista');
     return lector().parseAsync(datos, '');
@@ -130,7 +131,7 @@ const MATE = 0.72;
 const BRILLA = [0.005, 0.085] as const;
 
 /** La piel deja pasar algo de luz y el pelo brilla a lo largo. Lo demás se queda como viene. */
-function avivar(original: THREE.MeshStandardMaterial): Material {
+export function avivar(original: THREE.MeshStandardMaterial): Material {
   const pelo = original.name === 'pelo' || original.name.startsWith('vello');
   if (original.name === 'ojo') {
     // A la sombra de la ceja, el marrón se vería negro.

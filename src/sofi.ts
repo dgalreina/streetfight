@@ -60,6 +60,9 @@ const enCorto = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Sofi {
   readonly grupo = new THREE.Group();
   private readonly perro = new Perro();
+  /** Cuando ya tiene su cuerpo. */
+  readonly lista = new URLSearchParams(location.search).has('muneco') ? Promise.resolve() : this.perro.encarnar(`${import.meta.env.BASE_URL}modelos/sofi.glb`);
+
   /** Lo que se ve; se separa del grupo para suavizar los escalones. */
   private readonly escalon = new THREE.Group();
   private readonly meta = new THREE.Vector3();
@@ -114,6 +117,7 @@ export class Sofi {
     private readonly jugador: Jugador,
     private readonly enemigos: readonly Enemigo[],
   ) {
+    this.lista.catch(() => {}); // Lo cuenta main.ts, que es quien la espera.
     this.escalon.add(this.perro.grupo);
     this.grupo.add(this.escalon);
     this.reiniciar();

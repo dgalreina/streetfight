@@ -26,6 +26,17 @@ hechas con OpenAI (frente, espalda, perfil y tres cuartos), que no se suben.
   Blender. `sisas.py` lo hace; a `esculpir_dobleces.py`, `esculpir_victoria.py` y `calcar_piel.py` les falta.
 - Comparar siempre lámina y juego con la misma cámara, lejos y con teleobjetivo (5 m): de cerca engorda los brazos y encoge la cabeza.
 
+## Sofi
+- `blender/sofi.py` la esculpe con volúmenes fundidos (en centímetros y con los ejes del juego), sobre la postura quieta de
+  `src/perro.ts`: `blender/sofi/reposo.json` guarda dónde está cada pieza de `huesos()`. Si cambian las medidas o las piezas de
+  perro.ts hay que volver a sacarlo; si no, el modelo no encaja y sale el esquema de antes. Con `--basto` monta en 20 s para probar.
+- Lo que la hizo creíble es el pelo: tiras finas que se arriman a una guía hacia la punta (`juntar_puntas`), con el tono de cada
+  mechón algo distinto, peinadas por zonas (lomo, costado, pata, ceja, mejilla, bigote, barba). La luz, la del volumen de debajo.
+- La barba se tiñe por donde acaba el pelo, no por donde nace. El faldón de las patas cuelga del tronco hacia la punta: si sigue
+  entero al muslo se abre un hueco en la ingle, y si se suelta desde la raíz salen calvas.
+- Pelo blanco con bordes recortados: hay que conservar la opacidad del fondo (`vestir`, en `src/pelaje.ts`) o salen motas grises.
+- Comparar con las láminas referencias/diseno/sofi_cuerpo.png y sofi_cara.png, de frente y de lado, y fotografiar todas las posturas.
+
 ## Resumen
 Todo sale de scripts de Python que ejecuta Blender sin ventana: no se retoca nada a
 mano, así que cualquier cambio se repite con una orden. El orden es: cuerpo → ropa →

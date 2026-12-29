@@ -211,6 +211,8 @@ const ajustes = new Ajustes(medidas);
 ajustes.alPatron = () => empezar(ESTRENO);
 
 await jugador.listo.catch((error) => fallar(error, true));
+// Sin su cuerpo se juega igual: se queda con el esquema.
+await sofi.lista.catch((error) => console.error('Sofi:', error));
 paso('personaje');
 // Lo que tarda la gráfica en prepararse, aquí y no al primer golpe de vista.
 await preparar(renderer, escena, camara.camara).catch((error) => fallar(error));
