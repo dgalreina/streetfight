@@ -2,6 +2,7 @@ import { MathUtils, type Object3D, type Vector3 } from 'three/webgpu';
 import { enCalle, recorrido, tramo } from './calle';
 import type { Bloque } from './colisiones';
 import { Enemigo } from './enemigo';
+import { Latigadora } from './latigadora';
 import { Mando } from './mando';
 import { leToca, Patron, visitas } from './patron';
 import { Piques } from './piques';
@@ -65,6 +66,8 @@ export class Cuadrilla {
   /** Los de siempre, sin el Patrón. */
   private readonly banda: readonly Enemigo[];
   readonly patron: Patron;
+  /** La que abre la partida: sale sola, antes de la primera oleada (la 0). */
+  readonly latigadora: Latigadora;
   /** Segundos que llevan huyendo, si ha caído el Patrón. */
   private huida?: number;
   readonly voces = new Voces();
@@ -94,7 +97,8 @@ export class Cuadrilla {
   constructor(bloques: readonly Bloque[]) {
     this.banda = Array.from({ length: CUANTOS }, () => new Enemigo(bloques));
     this.patron = new Patron(bloques);
-    this.enemigos = [...this.banda, this.patron];
+    this.latigadora = new Latigadora(bloques);
+    this.enemigos = [...this.banda, this.patron, this.latigadora];
     for (const e of this.enemigos) e.retirar();
     this.mando = new Mando(this.banda, bloques, this.voces);
     this.piques = new Piques(this.banda, this.mando, this.voces);
@@ -108,8 +112,8 @@ export class Cuadrilla {
     this.mando.alEsquivarMucho = () => this.piques.ocurre('esquiva');
   }
 
-  /** Desde la primera oleada, o desde la que se diga. */
-  reiniciar(jugador: Vector3, oleada = 1) {
+  /** Desde el principio, o desde la oleada que se diga. Si a ella no se la ha podido bajar, se empieza por la primera. */
+  reiniciar(jugador: Vector3, oleada = this.latigadora.lista ? 0 : 1) {
     this.oleada = oleada;
     this.sentido = 1;
     this.vaPor = recorrido(jugador);
@@ -155,6 +159,7 @@ export class Cuadrilla {
 
   /** El jugador empieza un tajo: si se lo saben, se preparan. */
   verVenir(tajo: Tajo, jugador: Vector3) {
+    this.latigadora.verVenir(jugador);
     // Lo que haga donde nadie lo ve no se lo aprenden.
     if (!this.enemigos.some((e) => e.vida > 0 && e.sabe && e.grupo.position.distanceTo(jugador) < SE_VE)) return;
     this.mando.costumbres.anotar(tajo.nombre);
@@ -333,7 +338,8 @@ export class Cuadrilla {
     const { cuantos, vida, ritmo, fuerza } = dificultad(this.oleada);
     const jefe = leToca(this.oleada);
     // Las suyas no cuentan: así no se pierde el estreno de ningún tipo.
-    const clases = jefe ? [] : componer(this.oleada - visitas(this.oleada), cuantos);
+    const sola = this.oleada === 0;
+    const clases = jefe || sola ? [] : componer(this.oleada - visitas(this.oleada), cuantos);
     this.turnos = [];
     this.viene = undefined;
     this.relevo = 0.8;
@@ -343,6 +349,8 @@ export class Cuadrilla {
     this.banda.forEach((e, k) => (k < clases.length ? e.reiniciar(jugador.x, jugador.z, 0, vida, ritmo, fuerza, clases[k]) : e.retirar()));
     if (jefe) this.patron.venir(jugador.x, jugador.z, visitas(this.oleada));
     else this.patron.retirar();
+    if (sola) this.latigadora.venir(jugador.x, jugador.z);
+    else this.latigadora.retirar();
     this.mando.empezar(this.oleada, jefe ? 'aparece el Patrón, el que paga a la banda, y pelea él mismo con el guerrero' : undefined);
     this.sigilo.empezar(jugador, this.sentido);
     this.alEmpezar?.(this.oleada);

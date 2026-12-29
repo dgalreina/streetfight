@@ -53,6 +53,10 @@ export interface Luchador {
   hoja(base: THREE.Vector3, punta: THREE.Vector3): void;
   /** Por dónde corta: como `hoja`, que es lo que se ve, pero sin apartarse de los cuerpos. */
   filo(base: THREE.Vector3, punta: THREE.Vector3): void;
+  /** Si lo que lleva es un látigo suelto, por dónde va: entonces corta todo él. */
+  readonly cuerda?: readonly THREE.Vector3[];
+  /** Lo gordo que cuenta lo que lleva, además del cuerpo del otro. */
+  readonly margen?: number;
   /** Está de espaldas y sin enterarse de nada: se le puede rematar desde ahí. */
   aTiro?(desde: THREE.Vector3): boolean;
   /** Lo agarran por detrás; lo llevan a ese sitio; y lo sueltan. */
@@ -85,6 +89,9 @@ const ESCUDO = 0.5;
 const EN_EL_AIRE = { bajo: 0.35, alto: 0.95, radio: 0.36 };
 /** Trozos en que se reparte el recorrido de la hoja entre dos imágenes. */
 const TROZOS = 10;
+/** Con el látigo: de cuántos en cuántos nudos se mira, y en cuántos trozos se reparte su camino entre dos imágenes. */
+const TRAMO = 2;
+const VECES = 6;
 /** Vida que recupera el jugador al vencer a un enemigo. */
 const PREMIO = 4;
 /** Esquiva perfecta: a qué distancia vale (de un enemigo o de un disparo), cuánto dura la cámara lenta, puntos de estilo que da y lo que le quita de guardia al Patrón. */
@@ -134,6 +141,8 @@ class Filo {
   private readonly basePrevia = new THREE.Vector3();
   /** Lo que se ve de la hoja; `base` y `punta` son por donde corta. */
   private readonly vista = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  /** Por dónde iba el látigo, si lo que lleva es eso. */
+  private cuerdaPrevia?: THREE.Vector3[];
   private readonly tocados = new Set<Luchador>();
   private ataque = 0;
   private cortaba = false;
@@ -173,9 +182,9 @@ class Filo {
       this.anterior = this.dueno.tajo;
       alEmpezar();
     }
-    const corta = this.dueno.cortando;
+    const { cuerda, cortando: corta } = this.dueno;
     this.estela.actualizar(corta && !this.dueno.alzandose, ...this.vista, dt);
-    if (!corta || dt === 0) return;
+    if (!corta || dt === 0) return void (this.cuerdaPrevia = cuerda?.map((p) => p.clone()));
     this.cortaba = true;
     for (const rival of this.rivales) {
       if (!rival.golpeable || this.tocados.has(rival)) continue;
@@ -184,6 +193,7 @@ class Filo {
       this.tocados.add(rival);
       alTocar(rival, punto);
     }
+    this.cuerdaPrevia = cuerda?.map((p) => p.clone());
   }
 
   private deFrente({ grupo: { position: p, rotation } }: Luchador) {
@@ -205,8 +215,10 @@ class Filo {
   private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE, talla: number) {
     const abajo = new THREE.Vector3(x, y + cuerpo.bajo * talla, z);
     const arriba = new THREE.Vector3(x, y + cuerpo.alto * talla, z);
-    const radio = cuerpo.radio * talla + (this.dueno.tajo?.pierna || this.dueno.tajo?.pivote ? PIE : 0);
+    const radio = cuerpo.radio * talla + (this.dueno.tajo?.pierna || this.dueno.tajo?.pivote ? PIE : 0) + (this.dueno.margen ?? 0);
     const [p, q, punto] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const { cuerda } = this.dueno;
+    if (cuerda) return this.azotar(cuerda, abajo, arriba, radio);
     // Muy pegados, la hoja pasa por detrás del otro: cuenta también el brazo que la lleva.
     const { x: dx, z: dz } = this.dueno.grupo.position;
     const deBrazo = this.dueno.tajo?.pierna || this.dueno.tajo?.pivote ? 0 : BRAZO;
@@ -220,6 +232,19 @@ class Filo {
       if (separacion(...this.vista, abajo, arriba, p) <= radio + 0.25) punto.copy(p);
       return punto;
     }
+    return undefined;
+  }
+
+  /** Lo mismo, con el látigo entero: tramo a tramo. */
+  private azotar(cuerda: readonly THREE.Vector3[], abajo: THREE.Vector3, arriba: THREE.Vector3, radio: number) {
+    const antes = this.cuerdaPrevia ?? cuerda;
+    const [p, q, punto] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let i = 1; i <= VECES; i++)
+      for (let j = 0; j + TRAMO < cuerda.length; j += TRAMO) {
+        p.lerpVectors(antes[j], cuerda[j], i / VECES);
+        q.lerpVectors(antes[j + TRAMO], cuerda[j + TRAMO], i / VECES);
+        if (separacion(p, q, abajo, arriba, punto) <= radio) return punto;
+      }
     return undefined;
   }
 }

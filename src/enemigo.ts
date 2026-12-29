@@ -180,7 +180,7 @@ export class Enemigo implements Luchador, Hablante {
   protected elegido: Tajo = ATAQUES_ENEMIGO[0];
   protected tiempo = 0;
   private tumbado = 0;
-  private boca: 1 | -1 = -1;
+  protected boca: 1 | -1 = -1;
   protected temblor = 0;
   protected aturdido = 0;
   protected espera = 1.5;
@@ -456,7 +456,7 @@ export class Enemigo implements Luchador, Hablante {
   private estampado = false;
 
   /** Ni el cuerpo caído ni la espada se meten en paredes, cajas o personas. */
-  private respetar(jugador: THREE.Vector3, dt: number) {
+  protected respetar(jugador: THREE.Vector3, dt: number) {
     const { position, rotation, scale } = this.grupo;
     if (this.tumbado > 0.05) {
       const mueve = acomodar(this.bloques, position, rotation.y + (this.boca < 0 ? Math.PI : 0), Math.sin((Math.PI / 2) * this.tumbado) * scale.y);
@@ -735,7 +735,7 @@ export class Enemigo implements Luchador, Hablante {
     this.reloj += dt;
     const sale = this.estado === 'pie' && this.reloj < this.salida.fin;
     // Empujando no le afecta que los demás vayan despacio.
-    this.muneco.animar(this.estado === 'choque' ? dt * 4 : dt, {
+    this.moverMuneco(this.estado === 'choque' ? dt * 4 : dt, {
       guardia: this.enGuardia ? 1 : 0,
       // Los pasos van hacia donde se mueve, aunque mire al jugador.
       ...(this.enPie || this.estado === 'levanta' || this.estado === 'roto' ? pasos(vx, vz, giro) : { rapidez: 0 }),
@@ -752,6 +752,11 @@ export class Enemigo implements Luchador, Hablante {
     this.respetar(jugador, dt);
     this.encender();
     this.ocupar();
+  }
+
+  /** Dibuja la postura. La chica (latigadora.ts) tiene su propio cuerpo y no usa el muñeco. */
+  protected moverMuneco(dt: number, estado: Estado) {
+    this.muneco.animar(dt, estado);
   }
 
   /** Se pone en postura de pelear: sabe del jugador y no está muerto de miedo. */
@@ -924,7 +929,7 @@ export class Enemigo implements Luchador, Hablante {
     this.pasar('ataca');
   }
 
-  private atacar(jugador: THREE.Vector3, antes: number, dt: number) {
+  protected atacar(jugador: THREE.Vector3, antes: number, dt: number) {
     const { activo, impacto, fin, derriba } = this.elegido;
     const cruza = (momento: number) => antes < momento && this.tiempo >= momento;
     const seLanza = activo[0] - SE_LANZA;

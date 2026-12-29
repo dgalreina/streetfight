@@ -1,5 +1,5 @@
 /** Los tipos de enemigo y en qué se diferencian. Los números sin unidad multiplican lo normal. */
-export type Clase = 'soldado' | 'escudo' | 'rapido' | 'tirador' | 'patron';
+export type Clase = 'soldado' | 'escudo' | 'rapido' | 'tirador' | 'patron' | 'latigo';
 
 export interface Tipo {
   color: number;
@@ -31,6 +31,8 @@ export const TIPOS: Record<Clase, Tipo> = {
   tirador: { ...SOLDADO, color: 0x3f7d55, vida: 0.7, paso: 1.1, espera: 1.3, guardia: 9, corro: 10, alcance: 17, gira: 8 },
   // El Patrón: sus ataques están en patron.ts.
   patron: { ...SOLDADO, color: 0x3b3f4a, paso: 0.85, espera: 0.8, guardia: 2.3, corro: 2.6, alcance: 3.3, gira: 4.5 },
+  // La chica del látigo: los suyos, en latigadora.ts.
+  latigo: { ...SOLDADO, paso: 1, gira: 6 },
 };
 
 /** Quién viene en las primeras oleadas: cada tipo se estrena en una. */

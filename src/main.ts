@@ -8,6 +8,7 @@ import { Disparos } from './disparos';
 import { Efectos } from './efectos';
 import { Cuadrilla } from './cuadrilla';
 import { Estilo } from './estilo';
+import type { Enemigo } from './enemigo';
 import { Fijado } from './fijar';
 import * as sonido from './sonido';
 import { iniciarEntrada, leerFijar, leerPalancas, leerToque } from './entrada';
@@ -39,6 +40,8 @@ const { escena, seguir } = crearEscena();
 const cuadrilla = new Cuadrilla(bloques);
 const { enemigos } = cuadrilla;
 for (const { grupo } of enemigos) escena.add(grupo);
+const { latigadora } = cuadrilla;
+escena.add(latigadora.figura);
 
 const solidos = [...bloques, ...enemigos.map((e) => e.cuerpo)];
 const jugador = new Jugador(solidos, enemigos);
@@ -49,9 +52,9 @@ escena.add(sofi.grupo);
 const camara = new CamaraOrbital(solidos);
 const efectos = new Efectos(escena, enemigos);
 const estilo = new Estilo();
-/** Vuelve a empezar, desde la primera oleada o desde otra. */
-function empezar(oleada = 1) {
-  marcador.prueba = oleada > 1;
+/** Vuelve a empezar, desde el principio o desde una oleada. */
+function empezar(oleada?: number) {
+  marcador.prueba = oleada !== undefined;
   jugador.reiniciar();
   sofi.reiniciar();
   estilo.reiniciar();
@@ -67,8 +70,10 @@ function empezar(oleada = 1) {
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
+/** Todavía no hablan. */
+const callan: Enemigo[] = [cuadrilla.patron, latigadora];
 combate.alPasar = (suceso, quien) => {
-  if (quien === cuadrilla.patron) return; // Todavía no habla.
+  if (quien && callan.includes(quien)) return;
   if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien, quien.estado === 'sujeto');
   // Si no lo ha visto nadie, no hay quien lo comente: ya lo echarán en falta.
   if (suceso === 'compi' && quien && sigilo.caer(quien)) {
@@ -83,10 +88,10 @@ sofi.alMorder = (quien, dano, direccion, cara, sitio) => combate.morder(quien, d
 const ladridos = new Ladridos(sofi.grupo);
 sofi.alSonar = (cual) => ladridos.soltar(cual);
 sofi.alSoltar = (quien, cara) => {
-  if (quien !== cuadrilla.patron) cuadrilla.piques.morder(quien, cara);
+  if (!callan.includes(quien)) cuadrilla.piques.morder(quien, cara);
 };
 combate.alMorder = (quien) => {
-  if (quien !== cuadrilla.patron) cuadrilla.voces.golpear(quien);
+  if (!callan.includes(quien)) cuadrilla.voces.golpear(quien);
 };
 combate.alEnfocar = (cual, quien) => camara.enfocar(cual, jugador.grupo.position, quien?.grupo.position, quien?.grupo.scale.y);
 combate.alChocar = (largo) => marcador.anunciar('¡Choque!', '', largo ? 700 : 600, true);
@@ -114,7 +119,23 @@ jugador.alAcabarVictoria = () => camara.desenfocar();
 jugador.alGuardar = () => sonido.encaja();
 cuadrilla.mando.rival = cuadrilla.presa = jugador;
 for (const e of enemigos) e.presa = jugador;
-cuadrilla.reiniciar(jugador.grupo.position);
+latigadora.rival = jugador;
+latigadora.alAtrapar = () => {
+  sonido.enrosca();
+  efectos.temblar(0.05);
+  marcador.anunciar('¡Te tiene!', 'Machaca atacar', 1200, true);
+};
+latigadora.alSoltarse = () => {
+  sonido.quiebra();
+  efectos.temblar(0.08);
+  marcador.anunciar('¡Suelto!', 'Ataca: contragolpe', 1000, true);
+};
+latigadora.alRestallar = (sitio) => {
+  efectos.onda(sitio, 0.8, true);
+  efectos.rozar(sitio.setY(sitio.y + 0.05), new THREE.Vector3(0, 1, 0), 16);
+  efectos.temblar(0.05);
+  sonido.restalla();
+};
 const { sigilo } = cuadrilla;
 sigilo.alDescubrir = (quien) => {
   efectos.descubrir(quien);
@@ -211,12 +232,21 @@ const medidas = new Medidas(renderer, cuadrilla.voces.guion);
 const ajustes = new Ajustes(medidas);
 ajustes.alPatron = () => empezar(ESTRENO);
 
+const suCuerpo = latigadora.cargar(`${import.meta.env.BASE_URL}modelos/chica.glb`);
+suCuerpo.catch(() => {}); // Se mira más abajo.
 await jugador.listo.catch((error) => fallar(error, true));
 // Sin su cuerpo se juega igual: se queda con el esquema.
 await sofi.lista.catch((error) => console.error('Sofi:', error));
+// Sin la chica, se empieza por la primera oleada.
+await suCuerpo.catch((error) => console.error('La chica:', error));
+cuadrilla.reiniciar(jugador.grupo.position);
 paso('personaje');
 // Lo que tarda la gráfica en prepararse, aquí y no al primer golpe de vista.
+// Los de la banda aún no salen, pero se preparan ya: si no, el tirón sería al llegar ellos.
+const vistos = enemigos.map((e) => e.grupo.visible);
+for (const e of enemigos) e.grupo.visible = true;
 await preparar(renderer, escena, camara.camara).catch((error) => fallar(error));
+enemigos.forEach((e, i) => (e.grupo.visible = vistos[i]));
 
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {
@@ -274,7 +304,7 @@ renderer.setAnimationLoop(() => {
   efectos.actualizar(camara.camara, dt);
   fuego.dibujar(camara.camara, dt, jugador.fuegoEnMano > 0 ? jugador.palma(palma) : undefined, jugador.fuegoEnMano);
   fijado.dibujar(camara.camara);
-  marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : undefined);
+  marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : jugador.estado === 'atado' ? latigadora.forcejeo : undefined);
   marcador.actualizar();
   dibujar();
 });

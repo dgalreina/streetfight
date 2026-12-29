@@ -105,6 +105,9 @@ const LANZA_FUEGO = [
   [0.46, 0.04, 0.02, 0.44, -0.3],
 ];
 
+/** Atado: la mano izquierda, agarrando lo que lo aprieta. */
+const ATADO = [-0.12, -0.2, 0.24, -0.15];
+
 /** La patada del combo, que aparta el escudo. */
 const APARTA_ESCUDO = TAJOS.find((t) => t.aparta)!;
 
@@ -140,7 +143,7 @@ const RESPIRO = { golpe: 0.55, caida: 0.7 };
 export class Jugador implements Luchador {
   readonly vidaMaxima = VIDA;
   vida = VIDA;
-  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' | 'magia' | 'choque' | 'victoria' = 'libre';
+  estado: 'libre' | 'esquiva' | 'herido' | 'vuelo' | 'suelo' | 'levanta' | 'magia' | 'choque' | 'atado' | 'victoria' = 'libre';
   /** Avisan de que ha dado contra el suelo (con qué velocidad) y de que esquiva. */
   alCaer?: (fuerza: number) => void;
   alEsquivar?: () => void;
@@ -322,6 +325,38 @@ export class Jugador implements Luchador {
     this.desdeAtaque = Infinity;
     this.golpear({ direccion: atras, corte: atras, empuje: CHOCA.empuje, dano: Math.min(CHOCA.dano, this.vida - 1), derriba: false });
   }
+
+  /** Le enroscan un látigo: no puede hacer nada más que forcejear. */
+  atar(rumbo: number) {
+    if (this.tajo) this.soltar();
+    this.apagar();
+    this.agachado = false;
+    this.velocidad.set(0, 0, 0);
+    this.grupo.rotation.y = rumbo;
+    this.desdeAtaque = this.desdeLanzar = this.desdeEsquiva = this.desdeMagia = this.desdePulsacion = Infinity;
+    this.muneco.encajar(0, -0.9, 0, 0.8);
+    this.pasar('atado');
+  }
+
+  /** Lo sueltan. Si se ha soltado él, puede contestar con el contragolpe. */
+  desatar(gana: boolean) {
+    if (this.estado !== 'atado') return;
+    this.pasar('libre');
+    this.desdeEsquiva = this.desdeLanzar = this.desdeMagia = this.desdePulsacion = Infinity;
+    this.respiro = gana ? Math.max(this.respiro, 0.5) : 0;
+    if (gana) this.contra = CHOCA.contra;
+    else this.desdeAtaque = Infinity;
+  }
+
+  /** Mueve los hombros, y a cada pulsación da un tirón. */
+  private forcejear(dt: number) {
+    const tira = this.pulsos !== this.tirones;
+    this.tirones = this.pulsos;
+    const { reloj } = this;
+    this.muneco.encajar(Math.sin(reloj * 11) * 2.6 * dt + (tira ? (this.pulsos % 2 ? 0.5 : -0.5) : 0), (tira ? -0.55 : 0) + Math.sin(reloj * 7) * 1.8 * dt, Math.sin(reloj * 9) * 2 * dt, 0.9);
+  }
+
+  private tirones = 0;
 
   /** Lo mueve sin meterlo en ningún muro. */
   apartar(dx: number, dz: number) {
@@ -893,7 +928,8 @@ export class Jugador implements Luchador {
     if (lanza) this.pedida.multiplyScalar(0.25);
     this.atacar(dt, this.pedida.lengthSq() > 0);
     if (this.estado === 'magia') return this.viajar(dt);
-    if (this.estado === 'choque') this.velocidad.set(0, 0, 0);
+    if (this.estado === 'choque' || this.estado === 'atado') this.velocidad.set(0, 0, 0);
+    if (this.estado === 'atado') this.forcejear(dt);
     this.agacharse(dt);
     const libre = this.estado === 'libre';
     const tajo = this.tajo;
@@ -978,7 +1014,7 @@ export class Jugador implements Luchador {
       boca: this.boca,
       agachar: this.encogido + this.rodado + (this.estado === 'levanta' ? 0.4 * Math.sin(Math.PI * Math.min(1, this.reloj / LEVANTARSE)) : 0),
       volando: this.estado === 'vuelo',
-      mano: lanza ? posturaEn(LANZA_FUEGO, this.gesto) : this.carga > 0 ? posturaEn(CARGA_FUEGO, this.carga) : undefined,
+      mano: lanza ? posturaEn(LANZA_FUEGO, this.gesto) : this.carga > 0 ? posturaEn(CARGA_FUEGO, this.carga) : this.estado === 'atado' ? ATADO : undefined,
       fuerza: lanza ? this.fuerzaFuego : this.carga,
       guardia: libre && this.enSuelo && this.armado ? 1 : 0,
       porte: this.armado && !festeja ? 'mano' : 'espalda',
@@ -1036,10 +1072,10 @@ export class Jugador implements Luchador {
       this.gana++;
     }
     const festeja = this.estado === 'victoria';
-    const animo = festeja ? (this.reloj > VICTORIA.guiña ? 'pícaro' : 'calma') : duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'esquiva' ? 'aprieta' : contento ? GANA[this.gana % GANA.length] : this.enCalma === 0 ? 'alerta' : 'calma';
+    const animo = festeja ? (this.reloj > VICTORIA.guiña ? 'pícaro' : 'calma') : duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'atado' || estado === 'esquiva' ? 'aprieta' : contento ? GANA[this.gana % GANA.length] : this.enCalma === 0 ? 'alerta' : 'calma';
     const quien = this.fijado ?? this.masCerca();
     // En el pulso de espadas, a tope; en los tajos, más cuanto más fuertes.
-    const empeño = estado === 'choque' ? 1 : pega ? 0.6 + 0.4 * (tajo.gala ?? 0) : this.carga > 0 ? 0.5 : duele ? 0.35 : 0;
+    const empeño = estado === 'choque' || estado === 'atado' ? 1 : pega ? 0.6 + 0.4 * (tajo.gala ?? 0) : this.carga > 0 ? 0.5 : duele ? 0.35 : 0;
     // Celebrando, mira a la cámara.
     const { x, y, z } = this.grupo.position;
     if (festeja) this.mirado.set(x + 4 * Math.sin(this.rumboVictoria - VICTORIA.ladea), y + 1.62, z + 4 * Math.cos(this.rumboVictoria - VICTORIA.ladea));

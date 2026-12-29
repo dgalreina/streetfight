@@ -121,6 +121,19 @@ export function porrazo(cerca: number) {
   nota('triangle', 210 * v, 85, 0.8 * volumen, 0.16);
 }
 
+/** El látigo revienta: un chasquido seco y el golpe en el suelo. */
+export function restalla() {
+  soplo('highpass', 5200, 1500, 0.8, 0.95, 0.001, 0.09);
+  soplo('bandpass', 1500, 320, 0.9, 0.5, 0.004, 0.3);
+  nota('triangle', 260, 70, 0.4, 0.12);
+}
+
+/** El látigo se enrosca y se tensa. */
+export function enrosca() {
+  for (const f of [900, 1350, 2100]) nota('triangle', f, f * 1.25, 0.13, 0.3);
+  soplo('bandpass', 700, 3600, 2, 0.5, 0.02, 0.32);
+}
+
 /** El Patrón cae del salto; `cerca`, de 0 a 1. */
 export function estampida(cerca: number) {
   const f = 0.4 + 0.6 * cerca;

@@ -41,6 +41,10 @@ function leerRecord(): Record {
   }
 }
 
+/** La que abre la partida, antes de la primera oleada. */
+const SOLA = 'La del látigo';
+const rotulo = (oleada: number) => (oleada === 0 ? SOLA : `Oleada ${oleada}`);
+
 const numero = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 
 function crear(clase: string, html = '') {
@@ -107,6 +111,7 @@ export class Marcador {
   }
 
   oleada(cual: number) {
+    if (cual === 0) return this.anunciar(SOLA, 'Cuando recoge el látigo se queda vendida: ahí, dale', 3600);
     if (this.cuadrilla.patron.vida > 0) return this.anunciar('El Patrón', 'Esquiva y dale fuerte: rómpele la guardia', 3600);
     this.anunciar(`Oleada ${cual}`, CONSEJOS[(cual - 1 - visitas(cual)) % CONSEJOS.length], 3200);
   }
@@ -123,7 +128,7 @@ export class Marcador {
     this.jefe.classList.toggle('roto', patron.roto);
     this.jefe.style.setProperty('--vida', String(patron.vidaMaxima ? patron.vida / patron.vidaMaxima : 0));
     this.jefe.style.setProperty('--guardia', String(patron.guardia / patron.guardiaToda));
-    const cuenta = `Oleada ${this.cuadrilla.oleada} · ${numero(this.estilo.puntos)}`;
+    const cuenta = `${rotulo(this.cuadrilla.oleada)} · ${numero(this.estilo.puntos)}`;
     if (cuenta !== this.cuentaVista) this.cuenta.textContent = this.cuentaVista = cuenta;
 
     if (magiaLista !== this.magiaVista) {
@@ -164,7 +169,7 @@ export class Marcador {
       // Sin sitio donde guardarlo: dura lo que dure la página.
     }
     this.final.innerHTML = `<strong>Has caído</strong>
-      <p>Oleada ${oleada} · ${numero(puntos)} puntos${mejor > 0 ? ` · mejor nota ${NOTAS[mejor].letra}` : ''}</p>
+      <p>${rotulo(oleada)} · ${numero(puntos)} puntos${mejor > 0 ? ` · mejor nota ${NOTAS[mejor].letra}` : ''}</p>
       <p class="${superado ? 'superado' : ''}">${superado ? '¡Nuevo récord!' : `Récord: ${numero(this.record.puntos)} puntos · oleada ${this.record.oleada}`}</p>
       <span>Toca o pulsa cualquier botón para volver a empezar</span>`;
   }
