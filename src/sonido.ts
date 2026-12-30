@@ -7,6 +7,7 @@ let salida: AudioNode;
 let ruido: AudioBuffer;
 let tope: AudioNode;
 let eco: AudioNode;
+let lluvia: GainNode | undefined;
 
 function despertar(gesto: Event) {
   // Poner el dedo no cuenta como toque hasta que se levanta: encenderlo ahí lo deja mudo en el iPhone.
@@ -112,7 +113,7 @@ function llover(ctx: AudioContext) {
   const fuente = ctx.createBufferSource();
   fuente.buffer = cinta;
   fuente.loop = true;
-  const volumen = ctx.createGain();
+  const volumen = (lluvia = ctx.createGain());
   volumen.gain.value = 0;
   volumen.gain.setTargetAtTime(LLUVIA.volumen / 0.28, ctx.currentTime, 0.8);
   fuente.connect(volumen).connect(ctx.destination);
@@ -182,6 +183,24 @@ export function impacto(fuerte: boolean) {
   soplo('lowpass', 5200, 300, 0.7, fuerte ? 1 : 0.75, 0.002, fuerte ? 0.24 : 0.15);
   nota('sine', 170 * v, 42, fuerte ? 1 : 0.7, fuerte ? 0.34 : 0.18);
   for (const f of [2150, 3270, 4720]) nota('triangle', f * v, f * v * 0.985, 0.07, fuerte ? 0.5 : 0.28);
+}
+
+/** El golpe que acaba la pelea: la lluvia se aleja, y queda un trueno sordo con el acero sonando muy despacio. */
+export function ultimoGolpe(dura: number) {
+  if (audio?.state !== 'running') return;
+  const t = audio.currentTime;
+  lluvia?.gain.setTargetAtTime(LLUVIA.volumen / 0.28 / 5, t, 0.05);
+  lluvia?.gain.setTargetAtTime(LLUVIA.volumen / 0.28, t + dura, 0.4);
+  grabado('choque', 0.6, 0.45);
+  nota('sine', 90, 28, 1.1, dura + 0.4);
+  soplo('lowpass', 900, 60, 0.8, 0.8, 0.004, dura);
+}
+
+/** Una bota en el suelo mojado; `cerca`, de 0 a 1. */
+export function pisada(cerca: number) {
+  nota('sine', 95, 40, 0.9 * cerca, 0.22);
+  soplo('lowpass', 1100, 160, 0.8, 0.5 * cerca, 0.003, 0.14);
+  soplo('highpass', 2600, 4200, 0.7, 0.1 * cerca, 0.01, 0.2);
 }
 
 /** Sofi cierra los dientes. */

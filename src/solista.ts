@@ -2,6 +2,7 @@
  * Xemini, por dentro: va apuntando lo que pasa en la pelea y, cuando hay un respiro, se lo cuenta a su cabeza (mente.ts), que decide qué
  * hacer y si dice algo. Peleando no habla, solo grita (lo pidió el 29-12-2026): habla al verlo, cuando él la deja libre y al ganar.
  */
+import { GOLPE_FINAL } from './combate';
 import type { Vector3 } from 'three/webgpu';
 import type { Jugador } from './jugador';
 import { TOMA_AIRE, type Latigadora } from './latigadora';
@@ -382,7 +383,8 @@ export class Solista {
       this.apuntar(false);
       const { adios } = this;
       if (adios?.audio) {
-        this.voces.soltar(this.ella, adios.audio, 0, true);
+        // Primero, el golpe: en silencio. Ella habla al volver el tiempo a su paso.
+        this.voces.soltar(this.ella, adios.audio, GOLPE_FINAL, true);
         this.peleas.at(-1)!.dijo = adios.dice;
         this.guardar();
       }

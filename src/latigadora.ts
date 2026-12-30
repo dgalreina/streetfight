@@ -60,7 +60,7 @@ const ENLAZA = 0.2;
 /** Vencida: a los cuántos segundos empieza a deshacerse, ya de rodillas, y lo que mide así, en metros. */
 const ACABA = { empieza: 1.5, alto: 1.42 };
 /** Sus últimas palabras: en qué punto de la caída se queda mientras las dice, ya de rodillas, y cuánto antes de acabarlas empieza a deshacerse. */
-const DESPEDIDA = { rodillas: 1.4, antes: 0.4 };
+const DESPEDIDA = { rodillas: 1.4, antes: 0.8 };
 /** Lo mismo, si cae tumbada. */
 const TENDIDA = { empieza: 0.45, alto: 0.5 };
 
@@ -139,6 +139,8 @@ export class Latigadora extends Enemigo {
   private readonly origen = new THREE.Vector3();
   private rumbo = 0;
   private reaccion: 'golpe' | 'tambaleo' = 'golpe';
+  /** Lo que le queda con la guardia baja tras una esquiva perfecta. */
+  private expuesta = 0;
   private seguidas = 0;
   private sinEsquivar = 0;
   private presentada = false;
@@ -219,6 +221,7 @@ export class Latigadora extends Enemigo {
     this.presentada = this.encendida = false;
     this.porDecir = this.hablo = this.muereHablando = false;
     this.porDespedir = 0;
+    this.expuesta = 0;
     this.deshacer.olvidar();
     this.seguidas = this.sinEsquivar = this.forcejeo = 0;
     this.atrapado = this.anterior = undefined;
@@ -360,7 +363,7 @@ export class Latigadora extends Enemigo {
   // --- Lo que le pasa.
 
   override golpear(golpe: Golpe) {
-    const dano = Math.round(golpe.dano * (this.vendida ? VENDIDA : 1));
+    const dano = Math.round(golpe.dano * (this.vendida || this.expuesta > 0 ? VENDIDA : 1));
     // Vencida de pie, se derrumba a su manera; en el aire o por los aires, como todos.
     if (this.vida <= dano && !this.enElAire && !golpe.lanza) return this.derrumbarse(golpe, dano);
     // Lanzada, un golpe flojo no la para: hay que esquivar, darle fuerte o esperar a que recoja el látigo.
@@ -393,8 +396,18 @@ export class Latigadora extends Enemigo {
 
   private sacudir(cual: 'golpe' | 'tambaleo', dura: number = SACUDE[cual]) {
     this.reaccion = cual;
-    this.aturdido = dura;
+    this.aturdido = Math.max(dura, this.expuesta);
     this.poner(cual, 0);
+  }
+
+  /** Corta lo que estuviera haciendo y se tambalea: ni ataca ni se escapa. */
+  override venderse(dura: number) {
+    if (this.vida <= 0 || this.enElAire || (this.estado !== 'pie' && this.estado !== 'ataca')) return;
+    this.soltar(true);
+    this.pasar('pie');
+    this.esperar();
+    this.expuesta = dura;
+    this.sacudir('tambaleo', dura);
   }
 
   override morder(dano: number, direccion: THREE.Vector3, cara: boolean) {
@@ -455,6 +468,7 @@ export class Latigadora extends Enemigo {
   }
 
   private escapar() {
+    if (this.expuesta > 0) return;
     this.seguidas = this.aturdido = 0;
     this.sinEsquivar = ESQUIVA.cada;
     this.empezarGesto('esquiva');
@@ -467,6 +481,7 @@ export class Latigadora extends Enemigo {
     if (this.estado === 'fuera') return;
     this.previa.copy(this.velocidad);
     this.sinEsquivar -= dt;
+    this.expuesta = Math.max(0, this.expuesta - dt);
     if (this.aturdido > 0 && this.estado === 'pie') this.espera -= dt; // Encajando también va pensando cómo contestar.
     if ((this.miraCerca -= dt) <= 0) {
       this.miraCerca = 0.25;

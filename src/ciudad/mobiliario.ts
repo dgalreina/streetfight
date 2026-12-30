@@ -169,7 +169,7 @@ export function macetero(o: Obra, r: number, alto: number, semilla: number, plan
     conFinura(o, () => ramo(o, (a, b) => v(Math.sin(h + a / r) * (r + 0.008), 0.14 + b, Math.cos(h + a / r) * (r + 0.008)), Math.min(alto - 0.3, r * 0.95)));
   }
   plantar(o, r, alto - 0.06, azar, planta);
-  o.tope(0, 0, r, alto);
+  o.tope(0, 0, r, alto, { r: r * 1.3 + 0.5, y0: 0, y1: alto + 1.25 });
 }
 
 function en2(o: Obra, x: number, z: number, giro: number, hacer: () => void) {
@@ -262,7 +262,7 @@ export function arbol(o: Obra, rosa: boolean, semilla: number) {
       crecer(nace, sigue.normalize(), largo * (nivel ? 0.62 : rosa ? 0.95 : 0.6) * (0.85 + azar() * 0.3), grueso * (nivel ? 0.5 : 0.55), nivel + 1);
     }
   };
-  o.tope(0, 0, 0.13, rosa ? 1.8 : 2.4);
+  o.tope(0, 0, 0.13, rosa ? 1.8 : 2.4, { r: rosa ? 1.6 : 1.35, y0: 1.6, y1: 4.6 });
   conFinura(o, () => crecer(v(0, 0.62, 0), v(rosa ? 0.25 : 0.05, 1, 0.05).normalize(), rosa ? 0.85 : 1.75, rosa ? 0.1 : 0.07, 0));
   const alto = Math.max(...ramitas.map((c) => c.getPoint(1).y));
   const centro = v(0, alto - (rosa ? 0.7 : 0.9), 0);

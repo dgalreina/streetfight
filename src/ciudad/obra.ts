@@ -95,9 +95,12 @@ export class Obra {
   }
 
   /** Aquí se choca: algo redondo de ese radio y ese alto. */
-  tope(u: number, d: number, r: number, alto: number) {
+  tope(u: number, d: number, r: number, alto: number, bulto?: Bloque['bulto']) {
     this.topeCaja([u - r, u + r], [d - r, d + r], alto);
-    this.topes.at(-1)!.redondo = true;
+    const puesto = this.topes.at(-1)!;
+    puesto.redondo = true;
+    // Las alturas del bulto, desde la base de la pieza, como el alto.
+    if (bulto) puesto.bulto = { r: bulto.r, y0: puesto.y1 - alto + bulto.y0, y1: puesto.y1 - alto + bulto.y1 };
   }
 
   topeCaja([u0, u1]: readonly number[], [d0, d1]: readonly number[], alto: number) {

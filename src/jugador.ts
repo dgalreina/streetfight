@@ -4,6 +4,7 @@ import { bloques as calle } from './obstaculos';
 import { acomodar, frentes } from './topes';
 import { alturaSuelo, dentroDeBloque, desplazar, ESCALON, type Bloque } from './colisiones';
 import type { Golpe, Luchador } from './combate';
+import type { Animo } from './expresion';
 import { leerAgachar, leerAtaque, leerEsquiva, leerLanzar, leerMagia, leerMovimiento, leerSalto } from './entrada';
 import { Muneco, pasos } from './muneco';
 import { AEREOS, CHOQUE, CONTRA, ESTOCADA, GIRATORIO, LANZAR, LLEGADA, MANDOBLE, PATADAS, PICADO, PICADO_CAE, RAFAGA, REMATA, REMATE, TAJOS, posturaEn, VIAJE, type Tajo } from './tajos';
@@ -84,6 +85,8 @@ const GANA = ['contento', 'guiño', 'pícaro'] as const;
 const FUEGO = { carga: 0.9, gesto: 0.46, sale: 0.1, alcance: 24, recula: 2.6 };
 /** Saca la espada si hay alguien a estos metros, o a estos si ya sabe de él; y la guarda tras estos segundos sin peligro. */
 const PELIGRO = { metros: 9, sabe: 18, calma: 2.5 };
+/** Ya vencidos todos, no espera: acaba el golpe y, a estos segundos, la guarda (lo pidió el 30-12-2026). */
+const ACABADO = 0.15;
 /** Segundo salto, en el aire: impulso, lo que dura la vuelta, y desde qué parte puede atacar. Casi en el suelo ya no sale: cuenta como el salto siguiente. */
 const DOBLE = { salto: 7.4, dura: 0.44, ataca: 0.6, cerca: 0.6 };
 /**
@@ -919,7 +922,8 @@ export class Jugador implements Luchador {
 
   actualizar(giroCamara: number, dt: number) {
     this.giroCamara = giroCamara;
-    const { lado, frente, deprisa } = leerMovimiento();
+    const { lado, frente, deprisa } = this.mandado === undefined ? leerMovimiento() : { lado: 0, frente: this.mandado, deprisa: false };
+    if (this.mandado === 0) this.mandado = this.actua ? 0 : undefined;
     const sen = Math.sin(giroCamara);
     const cos = Math.cos(giroCamara);
     this.pedida
@@ -1006,6 +1010,7 @@ export class Jugador implements Luchador {
     const avance = this.velocidad.x * Math.sin(this.grupo.rotation.y) + this.velocidad.z * Math.cos(this.grupo.rotation.y);
     const derribado = this.estado === 'vuelo' || this.estado === 'suelo';
     this.enCalma = this.tajo || this.hayPeligro() ? 0 : this.enCalma + dt;
+    if (!this.tajo && this.enCalma > ACABADO && this.enemigos.length && this.enemigos.every((e) => e.vida <= 0)) this.enCalma = Math.max(this.enCalma, PELIGRO.calma);
     this.llegado += dt;
     if (!libre || this.tajo || lanza || this.carga > 0 || !this.enSuelo || (this.pedida.lengthSq() > 0 && this.llegado > MAGIA.mueve)) this.llegado = Infinity;
     // En pleno salto no la guarda: espera a pisar.
@@ -1061,6 +1066,13 @@ export class Jugador implements Luchador {
   /** La espada ha llegado al fondo de la funda. */
   alGuardar?: () => void;
   private gana = 0;
+  /** En la entrada no manda quien juega: cuánto anda hacia delante, y la cara y la cabeza que pone (baja y vuelta, en radianes). */
+  mandado?: number;
+  actua?: { animo: Animo; abajo: number; lado: number };
+  /** Cambia con cada pie que cae. */
+  get pasoDado() {
+    return this.muneco.pasoDado;
+  }
   private readonly mirado = new THREE.Vector3();
 
   private expresar(dt: number) {
@@ -1078,6 +1090,8 @@ export class Jugador implements Luchador {
       this.gana++;
     }
     const festeja = this.estado === 'victoria';
+    this.muneco.miraEscena.set(this.actua?.abajo ?? 0, this.actua?.lado ?? 0);
+    if (this.actua) return this.muneco.expresar(dt, this.actua.animo, 0, 0);
     const animo = festeja ? (this.reloj > VICTORIA.guiña ? 'pícaro' : 'calma') : duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'atado' || estado === 'esquiva' ? 'aprieta' : contento ? GANA[this.gana % GANA.length] : this.enCalma === 0 ? 'alerta' : 'calma';
     const quien = this.fijado ?? this.masCerca();
     // En el pulso de espadas, a tope; en los tajos, más cuanto más fuertes.

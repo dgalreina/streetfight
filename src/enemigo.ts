@@ -373,6 +373,9 @@ export class Enemigo implements Luchador, Hablante {
     this.desequilibrar(VENDIDO.guardia[k]);
   }
 
+  /** Le han esquivado en el último instante: se queda con la guardia baja estos segundos. Cada uno, a su manera. */
+  venderse(_dura: number) {}
+
   /** Le quita equilibrio: a los de la banda, nada. */
   desequilibrar(_cuanto: number) {}
 

@@ -84,6 +84,8 @@ export class Sofi {
   private volaba = false;
   private brinca = 0;
   private rato: Rato = 'pie';
+  /** En la entrada hace lo que se le dice, sin moverse del sitio. */
+  actua?: { anda: number; rasca: number; contento: number; mira: readonly [number, number]; ladea: number };
   private queda = 1;
   private ladea = 0;
   private readonly peso = { sigilo: 0, sentado: 0, tumbado: 0, rasca: 0, husmea: 0, sacude: 0, alerta: 0, muerde: 0, cuelga: 0, agazapa: 0, miedo: 0 };
@@ -443,8 +445,24 @@ export class Sofi {
     if (!tocaPared(this.va, RADIO + 0.05) && seVen(suyo, this.va) && !dentroDeBloque(this.bloques, { x: this.va.x, y: this.va.y + 0.4, z: this.va.z }, RADIO)) this.meta.copy(this.va);
   }
 
+  /** La pone ahí, quieta y sentada. */
+  colocar(sitio: THREE.Vector3, giro: number) {
+    this.grupo.position.copy(sitio);
+    this.grupo.rotation.y = giro;
+    this.peso.sentado = 1;
+    this.peso.rasca = 1;
+  }
+
   actualizar(dt: number) {
     if (dt <= 0) return;
+    const { actua, peso } = this;
+    if (actua) {
+      // Para darse la vuelta se medio levanta.
+      peso.sentado = damp(peso.sentado, actua.anda ? 0.25 : 1, 8, dt);
+      peso.rasca = damp(peso.rasca, actua.rasca, 7, dt);
+      this.perro.animar(dt, { ...peso, rapidez: actua.anda, aire: false, subida: 0, mira: actua.mira, ladea: actua.ladea, contento: actua.contento, cuesta: 0 });
+      return;
+    }
     const { grupo: el, marcha, enSuelo: pisa } = this.jugador;
     const p = this.grupo.position;
     // A qué velocidad va él; un teletransporte no cuenta.

@@ -18,7 +18,8 @@ export class Portada {
 
   /** `alEmpezar` se llama al quitarla la primera vez. */
   constructor(private alEmpezar?: () => void) {
-    this.fondo.className = 'final portada';
+    // La primera vez, sobre el fondo de la carga: lo primero que se ve del juego es la entrada (lo pidió el 30-12-2026).
+    this.fondo.className = 'final portada inicio';
     this.fondo.append(this.rotulo);
     document.body.append(this.fondo);
     this.poner(`${COMO} para empezar`);
@@ -26,7 +27,10 @@ export class Portada {
     this.fondo.addEventListener('pointerup', () => this.quitar());
     window.addEventListener('keydown', () => this.quitar());
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && !despierto()) this.poner(`${COMO} para seguir`);
+      if (document.hidden || despierto()) return;
+      // Ya empezado, se ve el juego detrás.
+      if (!this.alEmpezar) this.fondo.classList.remove('inicio');
+      this.poner(`${COMO} para ${this.alEmpezar ? 'empezar' : 'seguir'}`);
     });
   }
 

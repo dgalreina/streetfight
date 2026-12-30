@@ -1,9 +1,11 @@
+import { Intro } from './intro';
+import { Esquiva } from './esquiva';
 import * as THREE from 'three/webgpu';
 import { contarPor, fotograma, vigilarGrafica } from './caja';
 import { abrir, empezarA, fallar, paso } from './carga';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
-import { Combate } from './combate';
+import { Combate, GOLPE_FINAL } from './combate';
 import { Disparos } from './disparos';
 import { Efectos } from './efectos';
 import { Cuadrilla } from './cuadrilla';
@@ -82,7 +84,7 @@ const musica = new Musica();
 /** Vencida ella, silencio mientras muere; y los segundos que lleva ya deshecha, hasta que vuelve la de pasear. */
 let vencida = false;
 let sola = 0;
-const SILENCIO = 2;
+const SILENCIO = 0.5;
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
@@ -106,10 +108,10 @@ combate.alAcabarChoque = (gana, largo) => {
   ella.chocar(gana);
   if (gana) marcador.anunciar(largo ? '¡Tuyo!' : '¡Parado!', 'Ataca: contragolpe', 900, true);
 };
-combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900, true);
 /** Vida que se recupera al vencer. */
 const DESCANSO = 20;
-const portada = new Portada();
+const intro = new Intro(jugador, sofi, camara);
+const portada = new Portada(() => intro.empezar());
 cuadrilla.alAcercarse = () => ella.preparar();
 cuadrilla.alEmpezar = () => {
   ella.empezar();
@@ -132,7 +134,20 @@ cuadrilla.mando.rival = cuadrilla.presa = jugador;
 for (const e of enemigos) e.presa = jugador;
 // Desde que la vence, la cámara es para ella.
 latigadora.alDeshacerse = () => sonido.deshace(1);
-latigadora.alVencida = () => camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
+const efectoEsquiva = new Esquiva(escena);
+combate.alEsquivarPerfecto = (sigue, dura) => {
+  marcador.anunciar('¡Esquiva perfecta!', '', 900, true);
+  efectoEsquiva.empezar(sigue, dura);
+};
+// El golpe que la vence, aparte: la música se corta, todo va despacio y la cámara gira alrededor. Luego ya, para ella.
+let golpeFinal = 0;
+latigadora.alVencida = () => {
+  golpeFinal = GOLPE_FINAL;
+  efectoEsquiva.cortar();
+  musica.cortar();
+  sonido.ultimoGolpe(GOLPE_FINAL);
+  camara.enfocar('final', jugador.grupo.position, latigadora.centro);
+};
 latigadora.alApuntar = () => camara.enfocar('presenta', jugador.grupo.position, latigadora.centro);
 latigadora.alBajar = () => {
   if (camara.enPlano(latigadora.centro)) camara.desenfocar();
@@ -271,6 +286,9 @@ for (let i = 0; i < 2; i++) {
 }
 paso('reflejo');
 
+// En las pruebas no hace falta.
+if (!(window as { sinIntro?: boolean }).sinIntro) intro.preparar();
+
 const reloj = new THREE.Timer();
 /** A qué altura está el suelo que pisa: ahí rebotan las chispas. */
 let suelo = 0;
@@ -292,6 +310,19 @@ renderer.setAnimationLoop(() => {
     } else if (apretados.includes(BOTON.options)) ajustes.abrir();
     else marcador.seguir();
   }
+  // La entrada, en lugar del juego: con la portada puesta, quieta en su primer plano.
+  if (intro.activa && !ajustes.abierto) {
+    intro.fotograma(portada.abierta ? 1e-4 : dt);
+    seguir(jugador.grupo.position, camara.camara);
+    ladridos.actualizar(camara.camara);
+    efectos.actualizar(camara.camara, dt, 0);
+    // Lo que se enciende solo jugando se queda apagado.
+    magia.actualizar(dt, dt);
+    fuego.dibujar(camara.camara, dt, undefined, 0);
+    fijado.dibujar(camara.camara);
+    if (!portada.abierta) musica.poner(intro.suena ? 'paseo' : 'nada', false);
+    return dibujar();
+  }
   if (portada.abierta) {
     camara.actualizar(jugador.grupo.position, 0, undefined, undefined, jugador.marcha);
     efectos.actualizar(camara.camara, 0);
@@ -299,7 +330,7 @@ renderer.setAnimationLoop(() => {
   }
   if (ajustes.abierto || portada.abierta) return dibujar();
   if (vencida && latigadora.estado === 'fuera') sola += dt;
-  musica.poner(jugador.vida <= 0 || (vencida && sola < SILENCIO) ? 'nada' : !vencida && latigadora.peleando ? 'pelea' : 'paseo', latigadora.habla > 0);
+  musica.poner(jugador.vida <= 0 || (vencida && sola < SILENCIO) ? 'nada' : !vencida && latigadora.peleando && !camara.enPlano(latigadora.centro) ? 'pelea' : 'paseo', latigadora.habla > 0);
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
   const { paso, pasoEnemigos } = combate.tiempos(dt);
   if (leerFijar()) fijado.alternar();
@@ -321,6 +352,7 @@ renderer.setAnimationLoop(() => {
   seguir(jugador.grupo.position, camara.camara);
   estilo.actualizar(paso);
   latigadora.brillar(pasoEnemigos);
+  if (golpeFinal > 0 && (golpeFinal -= dt) <= 0) camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
   if (latigadora.porDespedir > 0) camara.sostener();
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
@@ -330,9 +362,10 @@ renderer.setAnimationLoop(() => {
   ella.actualizar(dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   if (jugador.enSuelo) suelo = jugador.grupo.position.y;
-  efectos.actualizar(camara.camara, dt, suelo);
+  efectos.actualizar(camara.camara, dt * combate.ritmo, suelo);
   fuego.dibujar(camara.camara, dt, jugador.fuegoEnMano > 0 ? jugador.palma(palma) : undefined, jugador.fuegoEnMano);
   fijado.dibujar(camara.camara);
+  efectoEsquiva.actualizar(camara.camara, dt);
   marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : jugador.estado === 'atado' ? latigadora.forcejeo : undefined);
   marcador.actualizar();
   dibujar();

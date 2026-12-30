@@ -75,6 +75,18 @@ export class Musica {
     }
   }
 
+  /** La calla en seco, para el golpe que acaba la pelea. */
+  cortar() {
+    const contexto = altavoz()?.contexto;
+    if (!contexto || !this.sonando) return;
+    const { fuente, gana } = this.sonando;
+    gana.gain.cancelScheduledValues(contexto.currentTime);
+    gana.gain.setValueAtTime(gana.gain.value, contexto.currentTime);
+    gana.gain.linearRampToValueAtTime(0, contexto.currentTime + SALE.corte);
+    fuente.stop(contexto.currentTime + SALE.corte + 0.05);
+    this.sonando = undefined;
+  }
+
   /** Qué tiene que sonar ahora, y si ella está hablando. Cada fotograma. */
   poner(tema: Tema, hablan: boolean) {
     const contexto = altavoz()?.contexto;

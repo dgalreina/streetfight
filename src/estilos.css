@@ -775,3 +775,14 @@ canvas {
   border-radius: 8px;
   font: inherit;
 }
+
+/* Durante la entrada, solo se ve el mundo. */
+body.intro > *:not(canvas):not(:has(canvas)):not(.portada):not(.saltar-intro):not(.telon):not(.titulo) { visibility: hidden; }
+.saltar-intro { position: fixed; right: 18px; bottom: calc(14px + env(safe-area-inset-bottom)); color: #fff; opacity: 0.45; font: 13px system-ui, sans-serif; pointer-events: none; }
+/* El negro de la entrada: intro.ts le dice cuánto tapa. */
+.telon { position: fixed; inset: 0; background: #000; pointer-events: none; }
+.portada.inicio { background: #12151b; }
+/* El nombre del episodio, arriba, sobre las torres. */
+.titulo { position: fixed; left: 0; right: 0; top: calc(9vh + env(safe-area-inset-top)); opacity: 0; color: #f6ead2; text-align: center; font-family: Didot, 'Bodoni MT', 'Playfair Display', Georgia, serif; text-transform: uppercase; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85); pointer-events: none; }
+.titulo small { display: block; font-size: clamp(13px, 2.6vmin, 30px); letter-spacing: 0.55em; text-indent: 0.55em; }
+.titulo strong { display: block; margin-top: 0.15em; font-size: clamp(34px, 9vmin, 108px); font-weight: 400; letter-spacing: 0.16em; text-indent: 0.16em; }

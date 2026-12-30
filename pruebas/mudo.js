@@ -4,3 +4,5 @@ if(window.CABEZA){const r=await f('/api/frases?muda',o);ls=(await r.text()).trim
 const d=ls.find(l=>l.decide)?.decide;pensado.push({ve:e.ve,...d});if(d?.dice){await new Promise(r=>setTimeout(r,700));ls.splice(1,0,{audio:pito(330,Math.max(1,d.dice.length/15))})}
 return new Response(ls.map(l=>JSON.stringify(l)).join('\n')+'\n')}})()
 ;try{localStorage.removeItem('streetfight-ciudad-a-medias')}catch{}
+
+;window.sinIntro=!window.conIntro

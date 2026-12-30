@@ -96,8 +96,11 @@ const TRAMO = 2;
 const VECES = 6;
 /** Vida que recupera el jugador al vencer a un enemigo. */
 const PREMIO = 4;
-/** Esquiva perfecta: a qué distancia vale (de un enemigo o de un disparo), cuánto dura la cámara lenta, puntos de estilo que da y lo que le quita de guardia al Patrón. */
-const PERFECTA = { distancia: 3.4, disparo: 2.4, dura: 1.2, puntos: 80, guardia: 45 };
+/**
+ * Esquiva perfecta: a qué distancia vale (de un enemigo o de un disparo); los segundos reales que los demás siguen lentos, que son los que hay
+ * para pegarle; los que se queda con la guardia baja, en su tiempo, que va a LENTITUD; y puntos de estilo que da.
+ */
+const PERFECTA = { distancia: 3.4, disparo: 2.4, dura: 2.6, vendida: 0.75, puntos: 80 };
 /** Bola de fuego: daño sin cargar y cargada del todo, y qué parte llega a los de alrededor. Cargada, lanza hacia arriba. */
 const FUEGO = { dano: [14, 44], onda: 0.6, sube: 7.4 };
 /** Disparo devuelto a quien lo lanzó. */
@@ -109,8 +112,10 @@ const AL_ALCANCE = 4;
 const IMPRESIONA = 4;
 /** Ganar un choque de espadas: puntos de estilo, si solo lo para y si le gana empujando. */
 const CHOCADO = [60, 110];
+/** Los segundos que dura a cámara lenta el golpe que acaba la pelea: ni habla ella ni empieza a deshacerse hasta que pasan. */
+export const GOLPE_FINAL = 1.1;
 /** A qué velocidad va todo en los momentos grandes, y cuántos segundos. */
-const DESPACIO = { golpazo: [0.3, 0.2], parada: [0.25, 0.24], ganado: [0.3, 0.3], ultimo: [0.22, 0.85] } as const;
+const DESPACIO = { golpazo: [0.3, 0.2], parada: [0.25, 0.24], ganado: [0.3, 0.3], ultimo: [0.12, GOLPE_FINAL], perfecta: [0.3, 0.55] } as const;
 /** Tras una esquiva perfecta, o mientras otros empujan, los enemigos van así de lentos. */
 const LENTITUD = 0.22;
 /** Puntos de estilo por cada mordisco de Sofi en la cara. */
@@ -263,7 +268,7 @@ export class Combate {
   alChocar?: (largo: boolean) => void;
   alAcabarChoque?: (gana: boolean, largo: boolean) => void;
   /** Avisa de una esquiva perfecta. */
-  alEsquivarPerfecto?: () => void;
+  alEsquivarPerfecto?: (sigue: THREE.Vector3, dura: number) => void;
   /** Pilla a uno por sorpresa. */
   alSorprender?: () => void;
   /** Le han dado a un enemigo: ya sabe dónde está el jugador. */
@@ -320,12 +325,16 @@ export class Combate {
     jugador.alEsquivar = () => {
       sonido.esquiva();
       if (this.lento > 0 || !(disparos.amenaza(jugador.grupo.position, PERFECTA.disparo) || enemigos.some((e) => e.amenaza(jugador.grupo.position, PERFECTA.distancia)))) return;
-      for (const e of enemigos) if (e.amenaza(jugador.grupo.position, PERFECTA.distancia)) e.desequilibrar(PERFECTA.guardia);
+      const vendidos = enemigos.filter((e) => e.amenaza(jugador.grupo.position, PERFECTA.distancia));
+      for (const e of vendidos) e.venderse(PERFECTA.vendida);
       this.lento = PERFECTA.dura;
       estilo.sumar(PERFECTA.puntos);
       sonido.perfecta();
-      this.alEnfocar?.('perfecta', this.masCercano());
-      this.alEsquivarPerfecto?.();
+      // El primer instante también él va despacio, con la cámara encima; luego recupera y a pegarle.
+      this.frenar('perfecta');
+      const otro = vendidos[0] ?? this.masCercano();
+      this.alEnfocar?.('perfecta', otro);
+      this.alEsquivarPerfecto?.((otro ?? jugador).grupo.position, PERFECTA.dura);
     };
     estilo.alSubir = (nota) => {
       sonido.subir(nota);
@@ -371,6 +380,11 @@ export class Combate {
   private frenar(cual: keyof typeof DESPACIO) {
     const [cuanto, queda] = DESPACIO[cual];
     if (queda > this.despacio.queda) this.despacio = { cuanto, queda };
+  }
+
+  /** A qué velocidad van las chispas: en los momentos grandes, también más despacio, aunque no tanto. */
+  get ritmo() {
+    return this.despacio.queda > 0 ? Math.max(0.35, this.despacio.cuanto) : 1;
   }
 
   reiniciar() {

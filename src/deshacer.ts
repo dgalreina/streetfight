@@ -11,8 +11,8 @@ import {
 import type { Node } from 'three/webgpu';
 
 /** Segundos que tarda la luz en subirle, lo que tarda en deshacerse, y en total. */
-const ENCIENDE = 0.85;
-const DESHACE = 2;
+const ENCIENDE = 0.5;
+const DESHACE = 1.5;
 export const DURA = ENCIENDE + DESHACE + 0.05;
 
 /** El suelo que pisa, lo que mide, y de 0 a 1 lo deshecha y lo encendida que está. */

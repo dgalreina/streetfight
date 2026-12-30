@@ -222,7 +222,11 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
     elegir(s);
     const suelo = b.tono === TONOS.tarima || b.tono === TONOS.peldano;
     en(muebles, x, b.y0, z, b.giro ?? 0, () => {
-      if (!suelo) return jardinera(muebles, w, alto, f, 40 + i, false);
+      if (!suelo) {
+        // Las plantas suben por encima del bloque: la cámara no se mete en ellas.
+        b.bulto = { r: (w + f) / 4 + 0.4, y0: b.y0, y1: b.y1 + 0.9 };
+        return jardinera(muebles, w, alto, f, 40 + i, false);
+      }
       estrado(muebles, w, f, alto);
       if (Math.min(w, f) > 6) quiosco(muebles, w, f, alto);
       else if (Math.abs(w - f) < 0.01 && alto > 1) monumento(muebles, alto);

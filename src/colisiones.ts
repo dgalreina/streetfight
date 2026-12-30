@@ -13,6 +13,8 @@ export interface Bloque {
   dejaVer?: boolean;
   /** Mobiliario de la calle (farolas, bancos, árboles): se choca con él, pero ni tapa la vista ni vale de escondite. */
   mueble?: boolean;
+  /** Lo que sobresale por arriba (hojas, copas): la cámara no se mete ahí. Radio desde el centro, y entre qué alturas. */
+  bulto?: { r: number; y0: number; y1: number };
   /** De planta redonda, inscrito en el bloque: se resbala por él sin quedarse enganchado en las esquinas. */
   redondo?: boolean;
 }

@@ -84,6 +84,34 @@ const SILENCIO = 0.03;
 /** Fuerza media a la que se dejan todas, para que no haya unos que griten mucho más que otros, y lo que se suben como mucho. */
 const [MEDIA, SUBE] = [0.11, 4];
 
+/** El mismo sonido sin pausas largas: de cada silencio deja `HUECO` segundos. */
+const HUECO = 0.18;
+
+function sinHuecos(ctx: BaseAudioContext, audio: AudioBuffer) {
+  const datos = audio.getChannelData(0);
+  const paso = Math.round(audio.sampleRate * 0.02);
+  const fuerzas = Array.from({ length: Math.ceil(datos.length / paso) }, (_, i) => {
+    const trozo = datos.subarray(i * paso, (i + 1) * paso);
+    return Math.sqrt(trozo.reduce((s, v) => s + v * v, 0) / trozo.length);
+  });
+  const calla = Math.max(...fuerzas) * 0.07;
+  const medio = Math.round(HUECO / 0.04);
+  const quedan: number[] = [];
+  for (let i = 0; i < fuerzas.length; ) {
+    let j = i;
+    while (j < fuerzas.length && fuerzas[j] < calla) j++;
+    if (j === i) quedan.push(i++);
+    // De la pausa, solo el principio, donde se apaga, y el final, donde toma aire.
+    for (const desde = i; i < j; i++) if (i - desde < medio || j - i <= medio) quedan.push(i);
+  }
+  const sale = ctx.createBuffer(audio.numberOfChannels, quedan.length * paso, audio.sampleRate);
+  for (let c = 0; c < audio.numberOfChannels; c++) {
+    const [de, a] = [audio.getChannelData(c), sale.getChannelData(c)];
+    quedan.forEach((q, i) => a.set(de.subarray(q * paso, (q + 1) * paso), i * paso));
+  }
+  return sale;
+}
+
 /** Dónde empieza y cuánto dura lo que de verdad se oye, en segundos, y por cuánto hay que multiplicarlo. */
 function recortar(audio: AudioBuffer) {
   const datos = audio.getChannelData(0);
@@ -325,8 +353,10 @@ export class Voces {
     const tono = TONOS[quien.voz] * (1 + TIEMBLA.sube * miedo);
     void contexto
       .decodeAudioData(lista.audio)
-      .then((audio) => {
+      .then((entera) => {
         if (this.suena !== suena) return;
+        // Las últimas palabras, seguidas: quien las actúa deja casi un segundo entre una y otra (lo señaló el 30-12-2026).
+        const audio = suena.ultima ? sinHuecos(contexto, entera) : entera;
         const { de, dura, fuerza } = recortar(audio);
         suena.fuente = contexto.createBufferSource();
         suena.fuente.buffer = audio;

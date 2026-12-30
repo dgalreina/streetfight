@@ -253,6 +253,12 @@ export class Muneco {
   private carne?: Cuerpo;
   private correa?: THREE.Mesh;
   private fase = 0;
+  /** Lo que se baja y se vuelve la cabeza de más, para mirar algo (la entrada). */
+  readonly miraEscena = new THREE.Vector2();
+  /** Cambia con cada pie que cae. */
+  get pasoDado() {
+    return Math.floor(this.fase * 2);
+  }
   private tiempo = Math.random() * 6;
   private aire = 0;
   private agachado = 0;
@@ -727,6 +733,8 @@ export class Muneco {
     this.pecho.rotation.set(inclina * 0.35 + 0.6 * lomo * entero + 0.012 * respira + dobla * 0.35 + 0.6 * pecho[2], -this.lateral * 0.2 + torsion * 0.7 + (pecho[0] - pelvis[0]) * 0.5 + giraPecho * 0.36 + gira * 0.4, tuerce * 0.35 - ladea * 0.3 + costado * 0.5 + (pecho[1] - pelvis[1]) * 0.5 + 0.25 * ladoPatada * venceLado);
     // La cabeza llega tarde al golpe: da el latigazo.
     this.cuello.rotation.set(-inclina * lerp(lerp(0.75, 0.9, corre), -0.6, ovillo) - clamp(this.impulso[0] * 0.035, -0.5, 0.5) + 0.07 * chulo - 0.4 * pecho[2] + (cabeza - 0.8 * lomo) * entero, -torsion * 1.1 - pecho[0] - (giraCadera * 0.34 + giraCintura * 0.3 + giraPecho * 0.36) * 0.9 + gira * 0.4 + 0.8 * ladoPatada * giraPatada, -0.6 * ladoPatada * venceLado - clamp(this.impulso[1] * 0.035, -0.4, 0.4) - costado * 0.8 - pecho[1], 'YXZ');
+    this.cuello.rotation.x += this.miraEscena.x;
+    this.cuello.rotation.y += this.miraEscena.y;
     if (prota) {
       this.cuello.rotation.y -= 0.3 * this.busca;
       this.cuello.rotation.x += 0.13 * this.busca;
