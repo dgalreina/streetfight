@@ -405,7 +405,7 @@ export function libros(o: Obra, [u0, u1]: Tramo, y: number, d: number, azar: () 
 }
 
 /** La esfera armilar grande, con sus aros grabados, la eclíptica inclinada y su pie. */
-function armilar(o: Obra, p: THREE.Vector3, r: number) {
+export function armilar(o: Obra, p: THREE.Vector3, r: number) {
   torno(o, [[0, 0.52], [0.03, 0.5], [0.05, 0.44], [0.025, 0.38], [0.035, 0.3], [0.075, 0.2], [0.05, 0.13], [0.17, 0.06], [0.2, 0.035], [0.2, 0]].map(([a, b]) => [a * r * 1.6, b * r * 1.4] as const), LATON, p, 22);
   const c = p.clone().add(v(0, r * 1.72, 0));
   const aro = (radio: number, ancho: number, giro: THREE.Euler) => {
@@ -427,7 +427,7 @@ function armilar(o: Obra, p: THREE.Vector3, r: number) {
 type Genero = 'orbe' | 'cuarzo' | 'frasco' | 'campana';
 const VIVOS = [0x8f7bff, 0xffb45e, 0x5fc8d8, 0xb06ad8, 0xffd9a0];
 /** Pone género en fila, sin repetir el de al lado. */
-function genero(o: Obra, [u0, u1]: Tramo, y: number, d: number, cuantos: number, talla: number, azar: () => number, cuales: readonly Genero[] = ['orbe', 'frasco', 'cuarzo', 'campana', 'frasco']) {
+export function genero(o: Obra, [u0, u1]: Tramo, y: number, d: number, cuantos: number, talla: number, azar: () => number, cuales: readonly Genero[] = ['orbe', 'frasco', 'cuarzo', 'campana', 'frasco']) {
   const de = Math.floor(azar() * cuales.length);
   if (BASTO) cuantos = Math.max(1, Math.round(cuantos * 0.7));
   for (let i = 0; i < cuantos; i++) {
@@ -608,7 +608,7 @@ export function salon(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, semilla: number
   });
 }
 
-function butaca(o: Obra, u: number, y: number, d: number, giro: number, tono: number) {
+export function butaca(o: Obra, u: number, y: number, d: number, giro: number, tono: number) {
   const tela: Acabado = { tono, aspero: 0.85 };
   const m = new THREE.Matrix4().makeRotationY(giro).setPosition(u, y, d);
   o.poner('macizo', new THREE.CylinderGeometry(0.34, 0.32, 0.2, 20, 1).translate(0, 0.34, 0.02), tela, m);
@@ -635,6 +635,11 @@ function portal([u0, u1]: Tramo, cima: number, hombro: number, aparte = 0): Par[
   const [m, w] = [(u0 + u1) / 2, u1 - u0];
   const medio = [[0, 0], [0, hombro - 0.5], [0.02, hombro + 0.05], [0.09, hombro + 0.42], [0.155, hombro + 0.75], [0.2, cima - 0.45], [0.27, cima - 0.12], [0.36, cima]];
   const puntos = [...medio.map(([f, y]) => new THREE.Vector2(u0 + f * w, y)), new THREE.Vector2(m, cima + 0.03), ...[...medio].reverse().map(([f, y]) => new THREE.Vector2(u1 - f * w, y))];
+  return seguir(puntos, aparte);
+}
+
+/** Una curva por esos puntos o, con `aparte`, otra igual por fuera de ella. */
+export function seguir(puntos: readonly THREE.Vector2[], aparte = 0): Par[] {
   const curva = new THREE.CatmullRomCurve3(puntos.map((q) => v(q.x, q.y)), false, 'centripetal').getPoints(PORTAL);
   return curva.map((q, i) => {
     if (!aparte) return [q.x, Math.max(0, q.y)] as const;

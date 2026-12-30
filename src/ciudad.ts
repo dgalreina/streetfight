@@ -6,7 +6,8 @@
 import * as THREE from 'three/webgpu';
 import { ACERA, enCalle, LARGO, mitad } from './calle';
 import { CALIDAD, EN_REFLEJO, ligera } from './ciudad/calidad';
-import { cambiarTanda, ladoDerecho, ladoIzquierdo, bloque, LARGO_TRAMO } from './ciudad/fachadas';
+import { cambiarTanda, ladoDerecho, ladoIzquierdo, bloque } from './ciudad/fachadas';
+import { LARGO_TRAMO } from './ciudad/medidas';
 import { abrirCielo, crearHalos, crearLluvia, crearTren, crearVapor, materialTren, moverTren, torres, viaducto } from './ciudad/fondo';
 import { crearMateriales } from './ciudad/materiales';
 import { arbol, banco, bolardo, en, formasBrotes, jardinera, macetero } from './ciudad/mobiliario';

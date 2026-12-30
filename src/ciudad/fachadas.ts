@@ -4,15 +4,11 @@
  */
 import * as THREE from 'three/webgpu';
 import { balcones, vidriera } from './casas';
+import { enfrente } from './enfrente';
 import { VISTAS } from './materiales';
+import { ALTO, X, Y } from './medidas';
 import { dado, v, type Acabado, type Obra } from './obra';
 import { hojaViva, tienda } from './rico';
-
-const X = (px: number) => px * 0.0185;
-const Y = (py: number) => (897 - py) * 0.0145;
-/** Lo que ocupa un lado de la lámina. */
-export const LARGO_TRAMO = X(1536);
-export const ALTO = Y(38);
 
 export const METAL: Acabado = { tono: 0x6a7079, metal: 0.9, aspero: 0.27 };
 export const NEGRO: Acabado = { tono: 0x33373e, metal: 0.75, aspero: 0.32 };
@@ -417,7 +413,7 @@ export function ladoIzquierdo(o: Obra, conTorres = true) {
 }
 
 /** El lado derecho: más oscuro y tranquilo, con la pantalla de la flor. */
-export function ladoDerecho(o: Obra, conTorres = true) {
+function derechoSencillo(o: Obra) {
   // La esquina redonda.
   const [c0, c1] = [X(16), X(268)];
   for (const [i, [a, b]] of ([[876, 624], [580, 364], [320, 110]] as const).entries()) {
@@ -483,6 +479,12 @@ export function ladoDerecho(o: Obra, conTorres = true) {
   }
   o.caja('macizo', [X(1428), X(1536)], [0, 0.95], [-0.6, 0.2], METAL);
 
+}
+
+/** El lado derecho (lámina d2): en el primer tramo, el trabajado (enfrente.ts). */
+export function ladoDerecho(o: Obra, conTorres = true) {
+  if (tanda === 0) enfrente(o);
+  else derechoSencillo(o);
   if (!conTorres) return;
   encima(o, [0, X(268)], ALTO, 38, 0.8, 67, [0.95]);
   encima(o, [X(270), X(732)], ALTO, 70, 1.6, 13, [0.5]);

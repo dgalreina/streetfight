@@ -16,7 +16,7 @@ const VERDES = [0x2f6a2c, 0x46803a, 0x24502a, 0x679444];
 const FLORES = [0xf4ecfa, 0xd9a8f0, 0xf3a8c0, 0xffd08a, 0x9fb4ff];
 
 /** Una maceta con su mata y sus flores; `cuelga`, para las que penden. */
-function maceta(o: Obra, p: THREE.Vector3, talla: number, azar: () => number, cuelga = false) {
+export function maceta(o: Obra, p: THREE.Vector3, talla: number, azar: () => number, cuelga = false) {
   const tono = BARRO[Math.floor(azar() * BARRO.length)];
   torno(o, ([[0, 0.3], [0.17, 0.3], [0.18, 0.34], [0.21, 0.34], [0.21, 0.28], [0.17, 0.26], [0.12, 0.02], [0.13, 0], [0, 0]] as Par[]).map(([a, b]) => [a * talla, b * talla]), { tono, aspero: 0.45 }, p, 14);
   const flor = FLORES[Math.floor(azar() * FLORES.length)];
@@ -216,7 +216,7 @@ function hacerVidriera(o: Obra, { pilares, alto, arco: { m, r, pie, curva }, hue
 const CIELO: Acabado = { tono: 0x4fd8ff, brillo: 3 };
 
 /** Reloj de pared, a las diez y diez. */
-function reloj(o: Obra, p: THREE.Vector3, r: number) {
+export function reloj(o: Obra, p: THREE.Vector3, r: number) {
   o.poner('macizo', new THREE.CircleGeometry(r, trozos(32, 14)).translate(p.x, p.y, p.z), { tono: 0xf2e4c4, aspero: 0.5, brillo: 0.35 });
   o.poner('macizo', new THREE.TorusGeometry(r, r * 0.1, trozos(8, 4), trozos(36, 16)).translate(p.x, p.y, p.z), LATON);
   for (let i = 0; i < 12; i++) {
@@ -249,7 +249,7 @@ function atril(o: Obra, p: THREE.Vector3, talla: number, tono: number) {
 }
 
 /** Pila de libros tumbados. */
-function pila(o: Obra, p: THREE.Vector3, cuantos: number, azar: () => number) {
+export function pila(o: Obra, p: THREE.Vector3, cuantos: number, azar: () => number) {
   let y = p.y;
   for (let i = 0; i < cuantos; i++) {
     const [h, w] = [0.035 + azar() * 0.03, 0.2 + azar() * 0.06];
