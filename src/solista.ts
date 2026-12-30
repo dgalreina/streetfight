@@ -75,6 +75,8 @@ export class Solista {
   private sinPensar = 0;
   private saludo = false;
   private gano = false;
+  /** Ya ha pedido cómo recibirlo. */
+  private preparada = false;
   /** Otra cabeza para lo último, que no corte la de la pelea; y lo que ha pensado decir. */
   private readonly despedida = new Mente();
   private adios?: { dice: string; audio?: ArrayBuffer };
@@ -110,8 +112,22 @@ export class Solista {
     return this.ella.vida > 0 && this.ella.estado !== 'fuera';
   }
 
-  /** Aparece: lo ve venir de lejos, y ya va pensando qué decirle. */
+  /** Aparece ella: si no le ha dado tiempo a prepararse, se prepara ahora. */
   empezar() {
+    this.preparar();
+    this.preparada = false;
+    this.ella.pensando = false;
+    this.ella.plan = undefined;
+    this.ella.porDecir = true;
+  }
+
+  /**
+   * Antes de aparecer, mientras él aún pasea, ya piensa qué decirle: pensarlo y ponerle voz tarda unos segundos, y si se pide al verlo, se
+   * queda apuntándolo callada (le pasó al usuario el 30-12-2026). Solo la primera vez que se llama.
+   */
+  preparar() {
+    if (this.preparada) return;
+    this.preparada = true;
     this.mente.olvidar();
     this.notas = [];
     this.costumbres.clear();
@@ -123,9 +139,6 @@ export class Solista {
     this.silencio = this.sinPensar = this.caido = this.sinAcercarse = 0;
     this.lista = this.suyo = undefined;
     this.primera = this.dijo = '';
-    this.ella.pensando = false;
-    this.ella.plan = undefined;
-    this.ella.porDecir = true;
     const { peleas } = this;
     const antes = peleas.length
       ? `Ya te has enfrentado a él, con otros cuerpos, y lo recuerdas todo. ${peleas.map((p, i) => `${i === peleas.length - 1 ? 'La última vez' : 'Una vez anterior'} ${p.gano ? 'lo derrotaste, y ha vuelto' : 'él acabó con tu cuerpo, y ahora estás en este'}.${p.resumen ? ` ${p.resumen}` : ''}${p.dijo ? ` Lo último que le dijiste: «${p.dijo}»` : ''}`).join(' ')} No lo recibas con nada parecido a esto, que ya se lo has dicho: ${peleas.map((p) => `«${p.saludo}»`).join(' ')}.`

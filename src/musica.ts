@@ -9,8 +9,8 @@ export type Tema = 'paseo' | 'pelea' | 'nada';
 
 /** Segundos de cada archivo: dónde se empieza a oír, y el trozo que se repite (a compás, a 88 pulsos por minuto). */
 const TEMAS = {
-  // Las campanitas entran en el 22,1: antes, solo dos compases de la parte monótona, y lo que se repite es con ellas (lo pidió el 30-12-2026).
-  paseo: { empieza: 16.663, de: 22.117, a: 76.663, entra: 1.5, fuerza: 1 },
+  // Directa a las campanitas, que entran en el 22,1: sin la parte monótona del principio (lo pidió el 30-12-2026).
+  paseo: { empieza: 22.117, de: 22.117, a: 76.663, entra: 1.5, fuerza: 1 },
   // Sin entrada suave: es el golpe del principio. Y más fuerte que paseando, que se quedaba corta (lo pidió el 30-12-2026).
   pelea: { empieza: 0.1, de: 0.1, a: 0.1 + (16 * 4 * 60) / 88, entra: 0.01, fuerza: 2.6 },
 } as const;

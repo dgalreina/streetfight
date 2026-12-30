@@ -76,10 +76,13 @@ function empezar() {
   camara.cortar();
   cuadrilla.reiniciar(jugador.grupo.position);
   vencida = false;
+  sola = 0;
 }
 const musica = new Musica();
-/** Vencida ella, ya no hay música. */
+/** Vencida ella, silencio mientras muere; y los segundos que lleva ya deshecha, hasta que vuelve la de pasear. */
 let vencida = false;
+let sola = 0;
+const SILENCIO = 2;
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
@@ -107,6 +110,7 @@ combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 
 /** Vida que se recupera al vencer. */
 const DESCANSO = 20;
 const portada = new Portada();
+cuadrilla.alAcercarse = () => ella.preparar();
 cuadrilla.alEmpezar = () => {
   ella.empezar();
   if (!portada.abierta) marcador.presentar();
@@ -114,6 +118,7 @@ cuadrilla.alEmpezar = () => {
 // Tras Xemini no celebra: la cámara se queda con ella (lo pidió el 29-12-2026, por ahora).
 cuadrilla.alVencer = () => {
   vencida = true;
+  sola = 0;
   jugador.curar(DESCANSO);
   marcador.guardar();
 };
@@ -293,7 +298,8 @@ renderer.setAnimationLoop(() => {
     marcador.actualizar();
   }
   if (ajustes.abierto || portada.abierta) return dibujar();
-  musica.poner(jugador.vida <= 0 || vencida ? 'nada' : latigadora.peleando ? 'pelea' : 'paseo', latigadora.habla > 0);
+  if (vencida && latigadora.estado === 'fuera') sola += dt;
+  musica.poner(jugador.vida <= 0 || (vencida && sola < SILENCIO) ? 'nada' : !vencida && latigadora.peleando ? 'pelea' : 'paseo', latigadora.habla > 0);
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
   const { paso, pasoEnemigos } = combate.tiempos(dt);
   if (leerFijar()) fijado.alternar();

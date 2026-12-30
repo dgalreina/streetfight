@@ -720,7 +720,7 @@ export class Latigadora extends Enemigo {
     }
     // Te apunta hasta que acaba de hablar, respirando.
     if (this.apuntando !== undefined && this.habla > 0) this.hablo = true;
-    if (this.apuntando !== undefined && this.tiempo > APUNTA.desde && antes < APUNTA.hasta && this.porDecir && this.apuntando < PRESENTA.aguanta) {
+    if (this.apuntando !== undefined && this.porDecir && this.apuntando < PRESENTA.aguanta && (this.apuntando > 0 || this.tiempo > APUNTA.desde)) {
       this.apuntando += dt;
       this.tiempo = lerp(APUNTA.desde, APUNTA.hasta, 0.5 - 0.5 * Math.cos((this.apuntando * Math.PI) / PRESENTA.respira));
     }

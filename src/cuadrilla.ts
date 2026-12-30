@@ -15,6 +15,8 @@ const DE_LEJOS = 7;
  * ciudad): la primera vez, y si se vuelve a empezar. Vencida ella, no viene nadie más: por ahora, uno se queda solo (lo pidió el 30-12-2026).
  */
 const PASEO = { estreno: 40, otraVez: 15 };
+/** Metros antes de que aparezca en los que ya va pensando cómo recibirlo. */
+const ANTICIPA = 15;
 /** Respiro entre el ataque de uno y el del siguiente, y lo que se espera a que uno se decida. */
 const RELEVO = [0.35, 0.6];
 const DE_ESPALDAS = 9;
@@ -57,6 +59,8 @@ export class Cuadrilla {
   presa?: Presa;
   /** Aparece ella; y ha caído. */
   alEmpezar?: () => void;
+  /** Falta poco para que aparezca: se llama en cada fotograma desde entonces. */
+  alAcercarse?: () => void;
   alVencer?: () => void;
   private turnos: Turno[] = [];
   /** El golpe que se ven venir, y los segundos que faltan para quitarse. */
@@ -110,7 +114,9 @@ export class Cuadrilla {
   actualizar(jugador: Vector3, pelea: boolean, dt: number) {
     this.orientar(jugador);
     if (this.paseo) {
-      if (Math.abs(tramo(this.paseo.desde, this.vaPor)) >= this.paseo.metros) this.empezar(jugador);
+      const falta = this.paseo.metros - Math.abs(tramo(this.paseo.desde, this.vaPor));
+      if (falta <= 0) this.empezar(jugador);
+      else if (falta <= ANTICIPA) this.alAcercarse?.();
       return;
     }
     if (this.presa && pelea) this.sigilo.actualizar(jugador, this.presa, this.mando.cabecilla, dt);
