@@ -292,7 +292,7 @@ export class Focos {
 }
 
 /** Para la piedra: la imagen se reparte en metros, según hacia dónde mire cada cara. */
-function enMetros(forma: THREE.BufferGeometry) {
+export function enMetros(forma: THREE.BufferGeometry) {
   const { position, normal, uv } = forma.attributes;
   for (let i = 0; i < position.count; i++) {
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];

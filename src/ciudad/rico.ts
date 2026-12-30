@@ -5,26 +5,26 @@
  */
 import * as THREE from 'three/webgpu';
 import { CALIDAD } from './calidad';
-import { dado, v, type Acabado, type Obra } from './obra';
+import { dado, enMetros, v, type Acabado, type Obra } from './obra';
 
-type Tramo = readonly [number, number];
-type Par = readonly [number, number];
+export type Tramo = readonly [number, number];
+export type Par = readonly [number, number];
 
-const PAVON: Acabado = { tono: 0x4a4f58, metal: 0.9, aspero: 0.24 };
-const HIERRO: Acabado = { tono: 0x34322f, metal: 0.9, aspero: 0.34 };
-const ORO: Acabado = { tono: 0xd2ab74, metal: 1, aspero: 0.2 };
-const BRONCE: Acabado = { tono: 0x8d6a40, metal: 1, aspero: 0.3 };
-const NACAR: Acabado = { tono: 0xc4b592, metal: 0.25, aspero: 0.16 };
-const ESMALTE: Acabado = { tono: 0x4c8a3a, metal: 0.1, aspero: 0.16, brillo: 0.08 };
-const LUZ: Acabado = { tono: 0xffc684, brillo: 5 };
-const VIDRIO: Acabado = { tono: 0xffffff };
+export const PAVON: Acabado = { tono: 0x4a4f58, metal: 0.9, aspero: 0.24 };
+export const HIERRO: Acabado = { tono: 0x34322f, metal: 0.9, aspero: 0.34 };
+export const ORO: Acabado = { tono: 0xd2ab74, metal: 1, aspero: 0.2 };
+export const BRONCE: Acabado = { tono: 0x8d6a40, metal: 1, aspero: 0.3 };
+export const NACAR: Acabado = { tono: 0xc4b592, metal: 0.25, aspero: 0.16 };
+export const ESMALTE: Acabado = { tono: 0x4c8a3a, metal: 0.1, aspero: 0.16, brillo: 0.08 };
+export const LUZ: Acabado = { tono: 0xffc684, brillo: 5 };
+export const VIDRIO: Acabado = { tono: 0xffffff };
 const CALOR = 0xffcd98;
 const FINO = CALIDAD.detalle;
-const BASTO = FINO < 1;
+export const BASTO = FINO < 1;
 /** Cuántos trozos lleva una curva que en el PC lleva `n`. */
-const trozos = (n: number, minimo = 5) => Math.max(minimo, Math.round(n * FINO));
+export const trozos = (n: number, minimo = 5) => Math.max(minimo, Math.round(n * FINO));
 /** Construye con los tubos a esa finura. */
-function conFinura(o: Obra, hacer: () => void) {
+export function conFinura(o: Obra, hacer: () => void) {
   o.fino = FINO;
   hacer();
   o.fino = 1;
@@ -34,7 +34,7 @@ function conFinura(o: Obra, hacer: () => void) {
  * Barre un perfil por un camino. En `planta`, el camino va visto desde arriba y el perfil es [cuánto sale, altura]; en `alzado`, el camino
  * va de frente y el perfil es [cuánto sale hacia fuera, cuánto hacia la calle]. El perfil, de abajo arriba (o del muro a la calle).
  */
-export function moldura(o: Obra, camino: readonly Par[], perfil: readonly Par[], acabado: Acabado, { alzado = false, cerrado = false } = {}) {
+export function moldura(o: Obra, camino: readonly Par[], perfil: readonly Par[], acabado: Acabado, { alzado = false, cerrado = false, material = 'macizo' } = {}) {
   const n = camino.length;
   const tramos = cerrado ? n : n - 1;
   const fuera = Array.from({ length: tramos }, (_, i) => {
@@ -82,11 +82,15 @@ export function moldura(o: Obra, camino: readonly Par[], perfil: readonly Par[],
   const forma = new THREE.BufferGeometry();
   forma.setAttribute('position', new THREE.Float32BufferAttribute(sitios, 3));
   forma.setAttribute('normal', new THREE.Float32BufferAttribute(normales, 3));
-  o.poner('macizo', forma, acabado);
+  if (material === 'piedra') {
+    forma.setAttribute('uv', new THREE.Float32BufferAttribute((sitios.length / 3) * 2, 2));
+    enMetros(forma);
+  }
+  o.poner(material, forma, acabado);
 }
 
 /** Un arco de perfil, para escocias y boceles: de `a` a `b`, abombado `sale`. */
-const curvo = ([a, b]: Par, [c, d]: Par, sale: number, cuantos = 5, n = BASTO ? 2 : cuantos): Par[] => Array.from({ length: n + 1 }, (_, i) => {
+export const curvo = ([a, b]: Par, [c, d]: Par, sale: number, cuantos = 5, n = BASTO ? 2 : cuantos): Par[] => Array.from({ length: n + 1 }, (_, i) => {
   const t = i / n;
   const k = Math.sin(t * Math.PI) * sale;
   const l = Math.hypot(c - a, d - b) || 1;
@@ -94,7 +98,7 @@ const curvo = ([a, b]: Par, [c, d]: Par, sale: number, cuantos = 5, n = BASTO ? 
 });
 
 /** El borde de una plancha de esquinas redondas que sale de la pared, de izquierda a derecha. */
-function volado([u0, u1]: Tramo, vuelo: number, r: number, n = trozos(9, 4)): Par[] {
+export function volado([u0, u1]: Tramo, vuelo: number, r: number, n = trozos(9, 4)): Par[] {
   const sale: Par[] = [[u0, 0]];
   for (let i = 0; i <= n; i++) {
     const g = (i / n) * (Math.PI / 2);
@@ -110,19 +114,19 @@ function volado([u0, u1]: Tramo, vuelo: number, r: number, n = trozos(9, 4)): Pa
   return sale;
 }
 
-const torno = (o: Obra, perfil: readonly Par[], acabado: Acabado, sitio = v(0, 0, 0), lados = 24, material = 'macizo') => {
+export const torno = (o: Obra, perfil: readonly Par[], acabado: Acabado, sitio = v(0, 0, 0), lados = 24, material = 'macizo') => {
   // De abajo arriba: si no, sale del revés.
   const forma = new THREE.LatheGeometry([...perfil].reverse().map(([r, y]) => new THREE.Vector2(Math.max(0, r), y)), trozos(lados, 6)).translate(sitio.x, sitio.y, sitio.z);
   if (material === 'cristal') sinGotas(forma);
   o.poner(material, forma, acabado);
 };
-const bola = (o: Obra, sitio: THREE.Vector3, r: number, acabado: Acabado, material = 'macizo', lados = 14) => {
+export const bola = (o: Obra, sitio: THREE.Vector3, r: number, acabado: Acabado, material = 'macizo', lados = 14) => {
   const n = trozos(lados, 4);
   const forma = new THREE.SphereGeometry(r, n, Math.max(3, Math.ceil(n * 0.7))).translate(sitio.x, sitio.y, sitio.z);
   if (material === 'cristal') sinGotas(forma);
   o.poner(material, forma, acabado);
 };
-function sinGotas(forma: THREE.BufferGeometry) {
+export function sinGotas(forma: THREE.BufferGeometry) {
   const { uv } = forma.attributes;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, 0, 0);
 }
@@ -143,14 +147,14 @@ export function latigo([x, y]: Par, angulo: number, largo: number, k0: number, k
 }
 
 /** Hierro forjado: el látigo, que adelgaza y acaba en una bolita. `pone` lo lleva a su plano. */
-function rizo(o: Obra, camino: readonly Par[], grueso: number, acabado: Acabado, pone: (a: number, b: number) => THREE.Vector3, lados = 5, punta = true) {
+export function rizo(o: Obra, camino: readonly Par[], grueso: number, acabado: Acabado, pone: (a: number, b: number) => THREE.Vector3, lados = 5, punta = true) {
   const puntos = camino.map(([a, b]) => pone(a, b));
   o.tubo(puntos, (t) => grueso * (1 - t * 0.55), acabado, { lados, pasos: Math.round(camino.length * 1.7) });
   if (punta && (!BASTO || grueso > 0.015)) bola(o, puntos.at(-1)!, grueso * 1.25, acabado, 'macizo', 6);
 }
 
 /** Hojas que nacen a los dos lados de un tallo ya dibujado, más pequeñas hacia la punta. */
-function hojear(o: Obra, camino: readonly Par[], pone: (a: number, b: number) => THREE.Vector3, cuantas: number, largo: number, tonos: readonly Acabado[], hasta = 0.72) {
+export function hojear(o: Obra, camino: readonly Par[], pone: (a: number, b: number) => THREE.Vector3, cuantas: number, largo: number, tonos: readonly Acabado[], hasta = 0.72) {
   const cara = new THREE.Vector3().crossVectors(pone(1, 0).sub(pone(0, 0)), pone(0, 1).sub(pone(0, 0)));
   for (let i = 0; i < cuantas; i++) {
     const t = 0.08 + ((i + 0.5) / cuantas) * (hasta - 0.08);
@@ -165,7 +169,8 @@ function hojear(o: Obra, camino: readonly Par[], pone: (a: number, b: number) =>
 
 /** Una hoja con cuerpo: nervio hundido, bordes que se levantan y punta que cae. */
 export function hojaViva(o: Obra, sitio: THREE.Vector3, hacia: THREE.Vector3, cara: THREE.Vector3, largo: number, ancho: number, acabado: Acabado, cae = 0.5, onda = 0.04) {
-  const [L, A] = BASTO ? [largo > 0.2 ? 4 : 3, 2] : [9, 4];
+  // Cuanto más pequeña, menos trozos: de lejos no se nota y hay miles.
+  const [L, A] = BASTO ? [largo > 0.2 ? 4 : 3, 2] : largo > 0.4 ? [9, 4] : largo > 0.2 ? [6, 2] : [4, 2];
   const f = hacia.clone().normalize();
   const lado = new THREE.Vector3().crossVectors(f, cara).normalize();
   const arriba = new THREE.Vector3().crossVectors(lado, f);
@@ -191,9 +196,9 @@ export function hojaViva(o: Obra, sitio: THREE.Vector3, hacia: THREE.Vector3, ca
   }
   o.poner('macizo', forma, acabado);
   if (!BASTO) o.poner('macizo', reves, { ...acabado, brillo: 0 });
-  if (BASTO && largo < 0.4) return;
+  if (largo < (BASTO ? 0.4 : 0.17)) return;
   const nervio = [0.02, 0.35, 0.7, 0.96].map((t) => sitio.clone().addScaledVector(f, (Math.sin(t * cae * 1.6) / (cae * 1.6)) * largo).addScaledVector(arriba, (-(1 - Math.cos(t * cae * 1.6)) / (cae * 1.6)) * largo));
-  o.tubo(nervio, (t) => ancho * 0.03 * (1.1 - t), ORO, { lados: 4, pasos: 6 });
+  o.tubo(nervio, (t) => ancho * 0.03 * (1.1 - t), ORO, { lados: largo > 0.3 ? 4 : 3, pasos: largo > 0.3 ? 6 : 4 });
 }
 
 /** Un lirio abierto, mirando a `hacia`: seis pétalos que se vuelven y los estambres. */
@@ -206,10 +211,10 @@ export function lirio(o: Obra, sitio: THREE.Vector3, hacia: THREE.Vector3, r: nu
     const radial = x.clone().multiplyScalar(Math.cos(g)).addScaledVector(y, Math.sin(g));
     const sale = eje.clone().multiplyScalar(i % 2 ? 0.95 : 0.7).addScaledVector(radial, 1);
     hojaViva(o, sitio.clone().addScaledVector(radial, r * 0.05), sale, eje.clone().addScaledVector(radial, -1), r * 1.15, r * (i % 2 ? 0.5 : 0.36), acabado, 0.95, 0.02);
-    if (BASTO) continue;
+    if (BASTO || r < 0.12) continue;
     const fin = sitio.clone().addScaledVector(eje, r * 0.8).addScaledVector(radial, r * 0.2);
-    o.tubo([sitio, sitio.clone().addScaledVector(eje, r * 0.45).addScaledVector(radial, r * 0.05), fin], r * 0.016, ORO, { lados: 3, pasos: 4 });
-    bola(o, fin, r * 0.045, { ...ORO, brillo: 0.4 }, 'macizo', 5);
+    o.tubo([sitio, sitio.clone().addScaledVector(eje, r * 0.45).addScaledVector(radial, r * 0.05), fin], r * 0.016, ORO, { lados: 3, pasos: 3 });
+    bola(o, fin, r * 0.045, { ...ORO, brillo: 0.4 }, 'macizo', 4);
   }
 }
 
@@ -230,7 +235,7 @@ function reja(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, d: number) {
 }
 
 /** Balcón entero: losa con molduras, ménsulas debajo, barandilla de hierro y pasamanos con remates. */
-function balcon(o: Obra, u: Tramo, [y0, y1]: Tramo, vuelo: number, panos: number, r = 0.45) {
+export function balcon(o: Obra, u: Tramo, [y0, y1]: Tramo, vuelo: number, panos: number, r = 0.45) {
   const borde = volado(u, vuelo, r);
   const h = y1 - y0;
   moldura(o, borde, [[-0.5, y0], [-0.14, y0], ...curvo([-0.14, y0 + 0.02], [-0.02, y0 + h * 0.36], -0.05), [0, y0 + h * 0.38], [0, y0 + h * 0.7], [0.03, y0 + h * 0.72], ...curvo([0.03, y0 + h * 0.74], [0.03, y1 - 0.03], 0.045), [0, y1], [-vuelo + 0.02, y1]], PAVON);
@@ -256,18 +261,18 @@ function balcon(o: Obra, u: Tramo, [y0, y1]: Tramo, vuelo: number, panos: number
 }
 
 /** Ménsula de látigos bajo un vuelo: sale de la pared y se enrosca. */
-function mensula(o: Obra, u: number, y: number, sale: number, alto: number) {
+export function mensula(o: Obra, u: number, y: number, sale: number, alto: number) {
   const pone = (a: number, b: number) => v(u, b, a);
   for (const k of [-0.035, 0.035]) {
     const suya = (a: number, b: number) => pone(a, b).setX(u + k);
-    rizo(o, latigo([0.03, y - alto], 1.5, alto + sale * 0.75, -0.9 / sale, -2.6 / sale, 16), 0.026, BRONCE, suya, 6, false);
+    rizo(o, latigo([0.03, y - alto], 1.5, alto + sale * 0.75, -0.6 / sale, -1.1 / sale, 16), 0.026, BRONCE, suya, 6, false);
   }
   rizo(o, latigo([0.03, y - alto * 0.55], 0.5, sale * 1.3, 0.6 / sale, 8.5 / sale, 16), 0.018, ORO, pone);
   hojaViva(o, v(u, y - alto * 0.92, 0.05), v(0, 1, 0.35), v(0, 0, 1), alto * 0.55, 0.16, BRONCE, 0.7);
 }
 
 /** Pilastra: basa, fuste acanalado con un lirio de bronce que trepa, y capitel de hojas. */
-function pilastra(o: Obra, u: number, w: number, [y0, y1]: Tramo, d: number, semilla: number) {
+export function pilastra(o: Obra, u: number, w: number, [y0, y1]: Tramo, d: number, semilla: number) {
   const azar = dado(semilla);
   const cara: Par[] = [[u - w / 2, 0], [u - w / 2, d], [u + w / 2, d], [u + w / 2, 0]];
   const alto = y1 - y0;
@@ -297,7 +302,7 @@ function pilastra(o: Obra, u: number, w: number, [y0, y1]: Tramo, d: number, sem
 }
 
 /** Ventanal: cristal, junquillos finos y, arriba, el dibujo de látigos y hojas que hacen los plomos. */
-function ventanal(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, hojas: number, d: number, dibujo = 0.75) {
+export function ventanal(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, hojas: number, d: number, dibujo = 0.75) {
   const w = (u1 - u0) / hojas;
   const marco: Par[] = [[u0, y0], [u0, y1], [u1, y1], [u1, y0]];
   moldura(o, marco, [[-0.1, d - 0.1], [-0.1, d], ...curvo([-0.09, d + 0.01], [-0.03, d + 0.05], 0.02), [0, d + 0.05], [0.02, d]], PAVON, { alzado: true, cerrado: true });
@@ -330,8 +335,8 @@ function ventanal(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, hojas: number, d: n
 
 // --- Lo que se vende en la tienda ---
 
-const LATON: Acabado = { tono: 0xd8a860, metal: 0.85, aspero: 0.2, brillo: 0.1 };
-const NOGAL: Acabado = { tono: 0x5a3a24, aspero: 0.32 };
+export const LATON: Acabado = { tono: 0xd8a860, metal: 0.85, aspero: 0.2, brillo: 0.1 };
+export const NOGAL: Acabado = { tono: 0x5a3a24, aspero: 0.32 };
 const LINO: Acabado = { tono: 0xd8c6a4, aspero: 0.8 };
 const LOMOS = [0x6b2f2a, 0x2f4a52, 0x7a5a2c, 0x3f3a5a, 0x4d5a34, 0x8a7a5c];
 
@@ -387,13 +392,13 @@ function campana(o: Obra, p: THREE.Vector3, alto: number, tono: number) {
 }
 
 /** Libros de pie, alguno vencido, y dos tumbados. */
-function libros(o: Obra, [u0, u1]: Tramo, y: number, d: number, azar: () => number) {
+export function libros(o: Obra, [u0, u1]: Tramo, y: number, d: number, azar: () => number) {
   let u = u0;
   while (u < u1 - 0.04) {
-    const [w, h, f] = [0.026 + azar() * 0.03, 0.2 + azar() * 0.1, 0.15 + azar() * 0.04];
+    const [w, h, f] = [(0.026 + azar() * 0.03) * (BASTO ? 1.7 : 1), 0.2 + azar() * 0.1, 0.15 + azar() * 0.04];
     const tono = LOMOS[Math.floor(azar() * LOMOS.length)];
     o.caja('macizo', [u, u + w - 0.003], [y, y + h], [d - f, d], { tono, aspero: 0.55 });
-    for (const k of [0.18, 0.78]) o.caja('macizo', [u, u + w - 0.003], [y + h * k, y + h * k + 0.008], [d, d + 0.002], LATON);
+    if (!BASTO) for (const k of [0.18, 0.78]) o.caja('macizo', [u, u + w - 0.003], [y + h * k, y + h * k + 0.008], [d, d + 0.002], LATON);
     u += w;
     if (azar() < 0.09) u += 0.06;
   }
@@ -438,7 +443,7 @@ function genero(o: Obra, [u0, u1]: Tramo, y: number, d: number, cuantos: number,
 }
 
 /** Mostrador curvo con paneles, zócalo y encimera de mármol. */
-function mostrador(o: Obra, u: number, d: number, w: number, f: number, alto: number) {
+export function mostrador(o: Obra, u: number, d: number, w: number, f: number, alto: number) {
   const borde: Par[] = Array.from({ length: 33 }, (_, i) => {
     const g = Math.PI - (i / 32) * Math.PI;
     return [u + Math.sign(Math.cos(g)) * Math.abs(Math.cos(g)) ** 0.55 * w, d + Math.sin(g) ** 0.55 * f] as const;
@@ -456,7 +461,7 @@ function mostrador(o: Obra, u: number, d: number, w: number, f: number, alto: nu
 }
 
 /** Lámpara de techo: flores de cristal que cuelgan de un ramo de latón. */
-function lampara(o: Obra, c: THREE.Vector3, r: number, luz: number, flores = 7) {
+export function lampara(o: Obra, c: THREE.Vector3, r: number, luz: number, flores = 7) {
   torno(o, [[0.02, 0], [0.05, -0.02], [0.12, -0.03], [0.13, 0]].map(([a, b]) => [a * 1.4, b] as const).reverse(), LATON, c, 16);
   o.tubo([c, c.clone().add(v(0, -r * 0.55, 0))], 0.014, LATON, { lados: 6, pasos: 1, recto: true });
   for (let i = 0; i < flores; i++) {
@@ -566,7 +571,7 @@ function vitrina(o: Obra, u: Tramo, y: Tramo, semilla: number) {
 }
 
 /** Sala de arriba, a media luz: cortinas, librería, butacas y lámparas. */
-function salon(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, semilla: number, luz: number) {
+export function salon(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, semilla: number, luz: number) {
   const azar = dado(semilla);
   const [fondo, m] = [3.4, (u0 + u1) / 2];
   o.dentro([[m, y1 - 0.7, -1.6, 0xffd09a, 5 * luz], [u0 + 1.8, y0 + 1.5, -1.5, 0xffc07a, 2.4 * luz], [u1 - 1.8, y0 + 1.5, -1.5, 0xffc07a, 2.4 * luz]], () => {
@@ -683,7 +688,7 @@ function bajante(o: Obra, u: number, alto: number, d: number) {
 }
 
 /** Crestería del tejado: látigos, lirios y agujas contra el cielo. */
-function cresteria(o: Obra, [u0, u1]: Tramo, y: number, d: number) {
+export function cresteria(o: Obra, [u0, u1]: Tramo, y: number, d: number) {
   const n = Math.round((u1 - u0) / 1.15);
   const w = (u1 - u0) / n;
   const pone = (a: number, b: number) => v(a, b, d);
@@ -702,7 +707,7 @@ function cresteria(o: Obra, [u0, u1]: Tramo, y: number, d: number) {
 }
 
 /** Jardinera de balcón: caja de hierro con hojas y flores que cuelgan. */
-function colgante(o: Obra, u: number, w: number, y: number, d: number, semilla: number) {
+export function colgante(o: Obra, u: number, w: number, y: number, d: number, semilla: number) {
   const azar = dado(semilla);
   moldura(o, [[u - w / 2, d - 0.1], [u - w / 2, d + 0.12], [u + w / 2, d + 0.12], [u + w / 2, d - 0.1]], [[-0.03, y], [0, y + 0.02], [0.02, y + 0.17], [0.035, y + 0.18], [0.035, y + 0.2], [-0.1, y + 0.2]], BRONCE);
   const verdes = [0x2f6a2c, 0x46803a, 0x24502a, 0x679444];
@@ -716,7 +721,7 @@ function colgante(o: Obra, u: number, w: number, y: number, d: number, semilla: 
 }
 
 /** Hoja sencilla de planta: doblada por el nervio, vista por las dos caras. */
-function hojita(o: Obra, p: THREE.Vector3, hacia: THREE.Vector3, largo: number, ancho: number, tono: number) {
+export function hojita(o: Obra, p: THREE.Vector3, hacia: THREE.Vector3, largo: number, ancho: number, tono: number) {
   const f = hacia.normalize();
   const lado = new THREE.Vector3().crossVectors(f, v(0, 0.3, 1)).normalize().multiplyScalar(ancho / 2);
   const alza = new THREE.Vector3().crossVectors(lado, f).normalize();

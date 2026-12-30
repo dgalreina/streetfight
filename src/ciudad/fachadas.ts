@@ -3,6 +3,7 @@
  * puntos de la lámina a metros. `d` es hacia la calle; 0, la línea de la pared.
  */
 import * as THREE from 'three/webgpu';
+import { balcones, vidriera } from './casas';
 import { VISTAS } from './materiales';
 import { dado, v, type Acabado, type Obra } from './obra';
 import { hojaViva, tienda } from './rico';
@@ -315,6 +316,34 @@ function tiendaSencilla(o: Obra) {
   cornisa(o, [X(48), X(632)], [Y(76), Y(38)], 0.8, 0.6);
 }
 
+/** El de los balcones, donde aún no se ha puesto el trabajado (casas.ts). */
+function balconesSencillos(o: Obra, b0: number, b1: number, esquina: number) {
+  o.caja('macizo', [b0, X(1052)], [0, ALTO], [-0.6, 0.15], NEGRO);
+  piso(o, [X(1052), b1 - 0.15], [0.15, Y(580)], 13, ['tienda', 'armilar', 'flor'], 31, { traviesas: [Y(634)], fuerza: 1.1, foco: 4.5 });
+  o.caja('macizo', [b0, b1], [0, 0.16], [-0.6, 0.12], METAL);
+  cornisa(o, [b0, b1 - 0.02], [Y(580), Y(540)], 0.55, 0.5);
+  o.caja('macizo', [X(1412), esquina], [Y(540), ALTO], [-0.6, 0.2], NEGRO);
+  piso(o, [X(1056), X(1412)], [Y(515), Y(328)], 8, ['tienda', 'salon', 'salon'], 32);
+  piso(o, [X(1056), X(1400)], [Y(250), Y(84)], 7, ['salon', 'salon'], 33, { d: -0.5 });
+  for (const [a, b] of [[540, 515], [328, 250], [84, 40]]) cornisa(o, [b0, X(1430)], [Y(a), Y(b)], 0.4, 0.2);
+  baranda(o, [X(1034), X(1404)], Y(250), 0.38);
+  for (const px of [1048, 1382]) regleta(o, X(px), [Y(212), Y(158)], 0.02, 1);
+  // La torrecilla redonda de la esquina.
+  const eje = (esquina + b1) / 2;
+  const rt = (b1 - esquina) / 2;
+  for (const [a, b] of [[540, 508], [312, 262], [76, 10]]) cilindro(o, eje, Y(a), -0.3, rt, Y(b) - Y(a), { ...METAL, aspero: 0.2 }, 28);
+  for (const [a, b, s] of [[508, 312, 41], [262, 76, 42]]) {
+    cilindro(o, eje, Y(a), -0.3, rt * 0.72, Y(b) - Y(a), { tono: 0x8a6238, brillo: 0.55 }, 20);
+    for (let i = 1; i < 6; i++) o.poner('macizo', new THREE.TorusGeometry(rt * 0.75, 0.025, 4, 24).rotateX(Math.PI / 2).translate(eje, Y(a) + ((Y(b) - Y(a)) * i) / 6, -0.3), { ...CALIDA, brillo: 2.4 });
+    for (let i = 0; i < 16; i++) {
+      const g = (i / 16) * 2 * Math.PI;
+      const [cu, cd] = [eje + Math.cos(g) * rt * 0.95, -0.3 + Math.sin(g) * rt * 0.95];
+      if (cd > -0.5) o.caja('macizo', [cu - 0.02, cu + 0.02], [Y(a), Y(b)], [cd - 0.03, cd + 0.03], BARRA);
+    }
+    o.foco(eje, (Y(a) + Y(b)) / 2, 1.2, CALOR, 1.5 + s * 0);
+  }
+}
+
 /** El lado izquierdo: la tienda de la marquesina, la vidriera y el edificio de los balcones. */
 export function ladoIzquierdo(o: Obra, conTorres = true) {
   // La tienda.
@@ -368,35 +397,14 @@ export function ladoIzquierdo(o: Obra, conTorres = true) {
   const marco = redondo([e0[0] - 0.12, e0[1] + 0.06], [e1[0] - 0.1, e1[1] + 0.12], [0.35, 0.14, 0.14, 1.45]);
   marco.holes.push(redondo(e0, e1, [0.3, 0.12, 0.12, 1.35]));
   o.alzado('macizo', marco, [-0.15, 0.12], METAL);
-  piso(o, [e0[0] - 0.2, e0[1] + 0.05], [0.2, e1[1]], 6, ['tienda', 'hoja'], 21, { d: -0.1, traviesas: [Y(634)], fuerza: 1.1, foco: 4 });
+  if (tanda === 0) vidriera(o, { pilares: [[p0, p1], [p2, p3]], alto: ALTO, arco: { m: vm, r: vr, pie: Y(498), curva: Y(236) }, hueco: [e0, e1], repisa: [Y(556), Y(508)] });
+  else piso(o, [e0[0] - 0.2, e0[1] + 0.05], [0.2, e1[1]], 6, ['tienda', 'hoja'], 21, { d: -0.1, traviesas: [Y(634)], fuerza: 1.1, foco: 4 });
 
   // El de los balcones.
   const [b0, b1] = [X(1016), X(1536)];
   const esquina = X(1440);
-  o.caja('macizo', [b0, X(1052)], [0, ALTO], [-0.6, 0.15], NEGRO);
-  piso(o, [X(1052), b1 - 0.15], [0.15, Y(580)], 13, ['tienda', 'armilar', 'flor'], 31, { traviesas: [Y(634)], fuerza: 1.1, foco: 4.5 });
-  o.caja('macizo', [b0, b1], [0, 0.16], [-0.6, 0.12], METAL);
-  cornisa(o, [b0, b1 - 0.02], [Y(580), Y(540)], 0.55, 0.5);
-  o.caja('macizo', [X(1412), esquina], [Y(540), ALTO], [-0.6, 0.2], NEGRO);
-  piso(o, [X(1056), X(1412)], [Y(515), Y(328)], 8, ['tienda', 'salon', 'salon'], 32);
-  piso(o, [X(1056), X(1400)], [Y(250), Y(84)], 7, ['salon', 'salon'], 33, { d: -0.5 });
-  for (const [a, b] of [[540, 515], [328, 250], [84, 40]]) cornisa(o, [b0, X(1430)], [Y(a), Y(b)], 0.4, 0.2);
-  baranda(o, [X(1034), X(1404)], Y(250), 0.38);
-  for (const px of [1048, 1382]) regleta(o, X(px), [Y(212), Y(158)], 0.02, 1);
-  // La torrecilla redonda de la esquina.
-  const eje = (esquina + b1) / 2;
-  const rt = (b1 - esquina) / 2;
-  for (const [a, b] of [[540, 508], [312, 262], [76, 10]]) cilindro(o, eje, Y(a), -0.3, rt, Y(b) - Y(a), { ...METAL, aspero: 0.2 }, 28);
-  for (const [a, b, s] of [[508, 312, 41], [262, 76, 42]]) {
-    cilindro(o, eje, Y(a), -0.3, rt * 0.72, Y(b) - Y(a), { tono: 0x8a6238, brillo: 0.55 }, 20);
-    for (let i = 1; i < 6; i++) o.poner('macizo', new THREE.TorusGeometry(rt * 0.75, 0.025, 4, 24).rotateX(Math.PI / 2).translate(eje, Y(a) + ((Y(b) - Y(a)) * i) / 6, -0.3), { ...CALIDA, brillo: 2.4 });
-    for (let i = 0; i < 16; i++) {
-      const g = (i / 16) * 2 * Math.PI;
-      const [cu, cd] = [eje + Math.cos(g) * rt * 0.95, -0.3 + Math.sin(g) * rt * 0.95];
-      if (cd > -0.5) o.caja('macizo', [cu - 0.02, cu + 0.02], [Y(a), Y(b)], [cd - 0.03, cd + 0.03], BARRA);
-    }
-    o.foco(eje, (Y(a) + Y(b)) / 2, 1.2, CALOR, 1.5 + s * 0);
-  }
+  if (tanda === 0) balcones(o, { u: [b0 + 0.08, b1], esquina, bajo: Y(580), plantas: [[Y(515), Y(328)], [Y(250), Y(84)]], alto: ALTO });
+  else balconesSencillos(o, b0, b1, esquina);
   neon(o, [v(X(1190), Y(301), 0.46), v(X(1300), Y(301), 0.46), v(X(1400), Y(300), 0.46), v(X(1420), Y(285), 0.47), v(X(1424), Y(262), 0.47), v(X(1424), Y(160), 0.4), v(X(1425), Y(60), 0.4), v(X(1440), Y(30), 0.45), v(X(1465), Y(20), 0.6), v(X(1500), Y(20), 0.6)], CIAN);
   neon(o, [v(X(1330), Y(543), 0.6), v(X(1440), Y(543), 0.6), v(X(1520), Y(543), 0.6)], CIAN, 0.045);
   for (const [a, b] of [[1300, 301], [1424, 200], [1424, 90], [1430, 543]]) o.foco(X(a), Y(b), 1, 0x4fd0ff, 1.8, true);
