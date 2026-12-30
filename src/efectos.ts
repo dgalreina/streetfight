@@ -119,6 +119,8 @@ export class Chispas {
     this.vuelos = Array.from({ length: cuantas }, () => ({ sitio: new THREE.Vector3(), velocidad: new THREE.Vector3(), vida: 0, dura: 1 }));
     this.malla = new THREE.InstancedMesh(new THREE.BoxGeometry(0.014, 0.014, 1), new THREE.MeshBasicMaterial({ color, fog: false }), cuantas);
     this.malla.frustumCulled = false;
+    // Sin esto, antes de la primera chispa se ven de pie en el centro del mundo: una raya a sus pies en la portada.
+    this.actualizar(0);
   }
 
   lanzar(sitio: THREE.Vector3, direccion: THREE.Vector3, cuantas: number, fuerza: number, dura = 0.44) {

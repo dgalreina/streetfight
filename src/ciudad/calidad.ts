@@ -2,6 +2,9 @@
 const pedido = new URLSearchParams(location.search);
 export const ligera = pedido.has('ligera') || (!pedido.has('alta') && window.matchMedia('(pointer: coarse)').matches);
 
+/** La capa de lo que solo sale en el reflejo del móvil. */
+export const EN_REFLEJO = 3;
+
 export const CALIDAD = ligera
   ? { reflejo: 0.3, muestras: 3, gotas: 500, luces: 2, sombra: 1024 }
   : { reflejo: 0.6, muestras: 13, gotas: 1800, luces: 4, sombra: 4096 };

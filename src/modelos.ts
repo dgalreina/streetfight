@@ -2,10 +2,19 @@
 import * as THREE from 'three/webgpu';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { bajar } from './carga';
+import { ligera } from './ciudad/calidad';
 import { cerrarCompresor, comprimir, prepararCompresor, type Uso } from './comprimir';
 
 /** Uno para todos: cada descompresor abre sus propios hilos y gasta memoria. */
 const draco = new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
+// Three.js pide el descompresor una sola vez: el 30-12-2026 la web contestó 503 y el protagonista se quedó sin abrir. Ahora se vuelve a pedir, como los modelos.
+Object.assign(draco, {
+  _loadLibrary: async (url: string, tipo: string) => {
+    const datos = await bajar(url);
+    return tipo === 'text' ? new TextDecoder().decode(datos) : datos;
+  },
+});
 const cargador = new GLTFLoader().setDRACOLoader(draco);
 
 let grafica: THREE.WebGPURenderer | undefined;
@@ -28,6 +37,15 @@ export function abrirModelo(datos: ArrayBuffer, empieza?: () => void): Promise<T
   return este;
 }
 
+/** En el móvil, las texturas grandes van a la mitad: ocupan la cuarta parte (lo pidió el 30-12-2026). El color de la cara no, que se ve de cerca. */
+const GRANDE = 2048;
+async function encoger({ name, source }: THREE.Texture) {
+  const imagen: unknown = source.data;
+  if (!ligera || name === 'cara' || !(imagen instanceof ImageBitmap) || imagen.width < GRANDE) return;
+  source.data = await createImageBitmap(imagen, { resizeWidth: imagen.width >> 1, resizeHeight: imagen.height >> 1, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  imagen.close();
+}
+
 /** Pasa las texturas a la gráfica y suelta las imágenes. Desde aquí ya no se pueden volver a subir. */
 async function entregar(modelo: THREE.Object3D, renderer: THREE.WebGPURenderer) {
   /** Una misma imagen puede estar en varias texturas. */
@@ -46,6 +64,7 @@ async function entregar(modelo: THREE.Object3D, renderer: THREE.WebGPURenderer) 
   });
   // De una en una: mientras se comprime, la grande también ocupa.
   for (const [source, { uso, texturas }] of imagenes) {
+    await encoger([...texturas][0]);
     await comprimir([...texturas], uso);
     for (const t of texturas) renderer.initTexture(t);
     if (!(source.data instanceof ImageBitmap)) continue;

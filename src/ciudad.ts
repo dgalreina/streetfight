@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { ACERA, enCalle, LARGO, mitad } from './calle';
-import { CALIDAD, ligera } from './ciudad/calidad';
+import { CALIDAD, EN_REFLEJO, ligera } from './ciudad/calidad';
 import { cambiarTanda, ladoDerecho, ladoIzquierdo, bloque, LARGO_TRAMO } from './ciudad/fachadas';
 import { abrirCielo, crearHalos, crearLluvia, crearTren, crearVapor, materialTren, moverTren, torres, viaducto } from './ciudad/fondo';
 import { crearMateriales } from './ciudad/materiales';
@@ -126,6 +126,19 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   Object.assign(sol.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: -25, far: 60 });
   const suelo = await crearSuelo(focos, sol);
   escena.add(...suelo.mallas, suelo.espejo);
+  if (ligera) {
+    const [sitios, colores] = [[] as number[], [] as number[]];
+    for (const o of obras) o.paraReflejo(focos, sitios, colores);
+    const forma = new THREE.BufferGeometry();
+    forma.setAttribute('position', new THREE.Float32BufferAttribute(sitios, 3));
+    forma.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
+    const copia = new THREE.Mesh(forma, materiales.copia);
+    copia.name = 'ciudad-reflejo';
+    copia.layers.set(EN_REFLEJO);
+    escena.add(copia);
+    // La vidriera y las pantallas ya son sencillas: valen las mismas.
+    escena.traverse((m) => m.name === 'ciudad-vista' && m.layers.enable(EN_REFLEJO));
+  }
   const tren = crearTren(materialTren());
   escena.add(tren);
 

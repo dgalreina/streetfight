@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, float, floor, fract, fwidth, hash, mix, mx_noise_float, positionWorld, reflector, screenUV, shadow, sin, smoothstep, step, texture, time, uv, vec2, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { ACERA, enCalle, LARGO, mitad } from '../calle';
-import { CALIDAD } from './calidad';
+import { CALIDAD, EN_REFLEJO, ligera } from './calidad';
 import { abrirTextura, luz } from './materiales';
 import type { Focos } from './obra';
 
@@ -84,6 +84,16 @@ export async function crearSuelo(focos: Focos, sol: THREE.DirectionalLight) {
 
   // El reflejo, estirado hacia abajo como en el agua: varias muestras en vertical.
   const espejo = reflector({ resolutionScale: CALIDAD.reflejo, bounces: false });
+  if (ligera) {
+    // En el móvil refleja solo su copia sencilla (Obra.paraReflejo), no la calle y los personajes otra vez.
+    const base = espejo.reflector;
+    const suya = base.getVirtualCamera.bind(base);
+    base.getVirtualCamera = (camara) => {
+      const c = suya(camara);
+      c.layers.set(EN_REFLEJO);
+      return c;
+    };
+  }
   espejo.target.rotation.x = -Math.PI / 2;
   espejo.target.position.y = ESPEJO;
   const temblor = vec2(relieve.mul(0.1).add(mx_noise_float(positionWorld.xz.mul(5)).mul(0.004)).mul(seco), relieve.mul(0.25).mul(seco)).add(onda.mul(0.018)).div(lejos.mul(0.16).add(0.7));

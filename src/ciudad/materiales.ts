@@ -107,9 +107,10 @@ export async function crearMateriales() {
   verde.positionNode = positionLocal.add(vec3(aire, aire.mul(0.4), aire));
 
   const todos = { macizo, verde, piedra: pared, vista, cristalina, cristal, hojas, torre };
+  const copia = new THREE.MeshBasicMaterial({ name: 'ciudad-reflejo', vertexColors: true, side: THREE.DoubleSide });
   for (const [nombre, m] of Object.entries(todos)) {
     m.name = `ciudad-${nombre}`;
     if (m instanceof THREE.MeshStandardNodeMaterial) m.lightsNode = sinLuces();
   }
-  return todos;
+  return { ...todos, copia };
 }

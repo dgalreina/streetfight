@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { contarPor, fotograma, vigilarGrafica } from './caja';
-import { abrir, fallar, paso } from './carga';
+import { abrir, empezarA, fallar, paso } from './carga';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
 import { CARACTERES } from './caracteres';
@@ -295,6 +295,15 @@ asomar(escena);
 await preparar(renderer, escena, camara.camara).catch((error) => fallar(error));
 for (const o of guardados) o.visible = false;
 for (const o of fueraDePlano) o.frustumCulled = true;
+// Un par de fotogramas desde la cámara del juego, aún tapados: el reflejo del suelo monta sus programas al dibujarse, y si no el juego se congelaba al abrir.
+for (let i = 0; i < 2; i++) {
+  empezarA('Preparando el reflejo');
+  camara.actualizar(jugador.grupo.position, 0, undefined, undefined, jugador.marcha);
+  seguir(jugador.grupo.position, camara.camara);
+  renderer.render(escena, camara.camara);
+  await (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
+}
+paso('reflejo');
 
 const reloj = new THREE.Timer();
 renderer.setAnimationLoop(() => {

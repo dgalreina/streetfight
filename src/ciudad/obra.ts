@@ -138,6 +138,27 @@ export class Obra {
     this.poner(material, forma, acabado);
   }
 
+  /** Lo que se nota en un reflejo borroso: lo que da luz y lo grande, con su color ya hecho. Para el móvil. */
+  paraReflejo(focos: Focos, sitios: number[], colores: number[]) {
+    for (const nombre of ['macizo', 'piedra', 'torre']) {
+      const m = this.montones.get(nombre);
+      if (!m) continue;
+      for (let i = 0; i < m.sitios.length; i += 9) {
+        const brillo = m.acabados[i + 2];
+        const [p0, p1, p2] = [0, 3, 6].map((k, j) => [a, b, c][j].fromArray(m.sitios, i + k));
+        const area = O.subVectors(p1, p0).cross(U.subVectors(p2, p0)).length() / 2;
+        if (nombre === 'macizo' && brillo < 2 && area < 0.12) continue;
+        for (let k = 0; k < 9; k += 3) {
+          p.fromArray(m.sitios, i + k);
+          focos.alumbrar(p, n.fromArray(m.normales, i + k), D).multiplyScalar(m.abiertos[(i + k) / 3] * (1 - 0.7 * (nombre === 'torre' ? 0 : m.acabados[i + k])));
+          sitios.push(p.x, p.y, p.z);
+          const [propio, tinte] = nombre === 'torre' ? [0.35, 1] : nombre === 'piedra' ? [0.05, 0.12] : [brillo + 0.05, 1];
+          colores.push(...[D.x, D.y, D.z].map((l, j) => m.colores[i + k + j] * tinte * (l + propio)));
+        }
+      }
+    }
+  }
+
   /** Una hoja o un pétalo. Solo donde el marco no se dobla. */
   brote(cual: Brote, matriz: THREE.Matrix4, tono: number) {
     this.marco(0, 0, 0, O);
