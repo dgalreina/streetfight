@@ -150,17 +150,13 @@ class Cifras {
 export class Efectos {
   private readonly chispas = new Chisporroteo();
   private readonly rojo = document.createElement('div');
-  private readonly frio = document.createElement('div');
   private readonly barras: Barra[];
   private readonly cifras = new Cifras();
   private temblor = 0;
-  private readonly sombra = document.createElement('div');
 
   constructor(private readonly escena: THREE.Scene, enemigos: readonly Enemigo[]) {
     this.rojo.className = 'herida';
-    this.frio.className = 'lento';
-    this.sombra.className = 'sombra';
-    document.body.append(this.sombra, this.frio, this.rojo);
+    document.body.append(this.rojo);
     escena.add(this.chispas);
     this.barras = enemigos.map((e) => new Barra(e));
     for (const e of enemigos) {
@@ -179,12 +175,6 @@ export class Efectos {
   /** Las brasas que suelta la magia. */
   humear(sitio: THREE.Vector3, rumbo: THREE.Vector3, cuantas: number) {
     this.chispas.humear(sitio, rumbo, cuantas);
-  }
-
-  /** En los golpes grandes, los bordes de la pantalla se oscurecen un momento. */
-  oscurecer(fuerza: number, dura = 420) {
-    this.sombra.getAnimations().forEach((a) => a.cancel());
-    this.sombra.animate([{ opacity: fuerza }, { opacity: 0 }], { duration: dura, easing: 'ease-out' });
   }
 
   /** Dos espadas que se encuentran. */
@@ -224,11 +214,6 @@ export class Efectos {
   herir() {
     this.rojo.getAnimations().forEach((a) => a.cancel());
     this.rojo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
-  }
-
-  /** Borde azul mientras dura la cámara lenta. */
-  frenar(activo: boolean) {
-    this.frio.classList.toggle('visible', activo);
   }
 
   temblar(fuerza: number) {

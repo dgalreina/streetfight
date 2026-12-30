@@ -325,7 +325,6 @@ export class Combate {
       this.lento = PERFECTA.dura;
       estilo.sumar(PERFECTA.puntos);
       sonido.perfecta();
-      efectos.oscurecer(0.7, 600);
       this.alEnfocar?.('perfecta', this.masCercano());
       this.alEsquivarPerfecto?.();
     };
@@ -393,7 +392,6 @@ export class Combate {
       for (const filo of [this.delJugador, ...this.deEnemigos]) if (filo.dueno === this.jugador || filo.dueno === rival) filo.limpiar();
       this.efectos.chocar(sitio, ARRIBA);
       this.efectos.temblar(0.1);
-      this.efectos.oscurecer(1, 500);
       this.pausa = 0.1;
       sonido.choque(largo);
       this.alEnfocar?.(largo ? 'choque' : 'parada', rival);
@@ -451,7 +449,6 @@ export class Combate {
     if (this.golpazo === this.jugador.movimientos) return;
     this.golpazo = this.jugador.movimientos;
     this.frenar('golpazo');
-    this.efectos.oscurecer(0.8);
     this.alEnfocar?.('golpazo', rival);
   }
 
@@ -462,7 +459,6 @@ export class Combate {
     mio.actualizar(dt, () => {
       const { tajo, movimientos } = this.jugador;
       this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.fina ? 0.55 : tajo?.pierna ? 0.5 : undefined);
-      if (tajo?.derrapa) this.efectos.oscurecer(0.5);
       if (tajo !== REMATE) sonido.tajo(tajo?.derriba ?? false);
       if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
       this.empezado = movimientos;
@@ -564,7 +560,6 @@ export class Combate {
     this.estilo.sumar(VENCER);
     if (this.enemigos.every((e) => e.vida === 0)) {
       this.frenar('ultimo');
-      this.efectos.oscurecer(0.9, 700);
       this.alEnfocar?.('ultimo', rival);
     }
     this.jugador.curar(PREMIO);
@@ -645,7 +640,6 @@ export class Combate {
     const luce = lucimiento(tajo, enemigo ? this.jugador.tiempo : 0);
     this.pausa = mortal || sorpresa ? 0.16 : luce.pausa;
     const gala = enemigo ? luce.gala : 0;
-    if (enemigo && tajo.cierre === luce) this.efectos.oscurecer(0.4);
     this.efectos.impacto(punto, chispas, fuerte, gala);
     if (gala >= REMATE_DE_COMBO) this.rematarCombo(rival);
     this.efectos.temblar(mortal ? 0.13 : luce.temblor);

@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, exp, floor, hash, mix, mx_noise_float, normalize, pow, smoothstep, vec2, vec3, vertexColor } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { ligera } from './ciudad/calidad';
 import { reloj } from './estelas';
 
 type F = Node<'float'>;
@@ -42,9 +43,8 @@ export function relampagos() {
       const x = edad.sub(hash(t.add(k * 7)).mul(0.6).add(0.08)).add(quiebra(k, 6).mul(0.34)).add(quiebra(k + 4, 17).mul(0.16)).add(quiebra(k + 8, 41).mul(0.05));
       return vec2(linea(x, ancho), linea(x, ancho / 6));
     };
-    const cruza = linea(v.sub(hash(t.add(3))).add(ruido(edad.mul(9), t, 5).mul(0.16)).add(ruido(edad.mul(30), t, 8).mul(0.05)), 70);
     const todo = arco(1, 60).add(arco(2, 75)).add(arco(3, 100).mul(0.8)).toVar();
-    const hilo = todo.x.add(cruza.mul(0.7)).toVar();
+    const hilo = (ligera ? todo.x : todo.x.add(linea(v.sub(hash(t.add(3))).add(ruido(edad.mul(9), t, 5).mul(0.16)).add(ruido(edad.mul(30), t, 8).mul(0.05)), 70).mul(0.7))).toVar();
     return tinte.mul(hilo.mul(2.2).add(todo.y.mul(0.26))).add(hilo.pow(2).mul(2.6)).mul(viva).add(tinte.mul(edad.oneMinus().pow(4).mul(0.07)).mul(smoothstep(0.015, 0.3, cuanto)));
   })();
   return m;

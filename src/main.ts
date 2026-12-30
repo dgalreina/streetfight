@@ -311,7 +311,6 @@ renderer.setAnimationLoop(() => {
   latigadora.brillar(pasoEnemigos);
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
-  efectos.frenar(combate.lento > 0);
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);
   for (const e of enemigos) e.marcado = e === jugador.rematable;
   for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);

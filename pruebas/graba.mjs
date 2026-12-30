@@ -5,7 +5,7 @@ import {abrir} from './base.mjs';import {execFileSync} from 'node:child_process'
 const [,,S,PU,QUE,NOM,MODO='foto']=process.argv;const [AN,AL]=(process.env.MIDE??'960x540').split('x').map(Number);
 await abrir(+PU,AN,AL,false,async({ev,s})=>{
 const foto=async f=>fs.writeFileSync(f,Buffer.from((await s('Page.captureScreenshot',{format:'jpeg',quality:92})).data,'base64'));
-await ev(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter',key:'Enter'}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'Enter',key:'Enter'}));document.querySelector('.portada')?.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));document.head.insertAdjacentHTML('beforeend','<style>body>*:not(canvas):not(:has(canvas)):not(.sombra){visibility:hidden!important}</style>')`);
+await ev(`window.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter',key:'Enter'}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'Enter',key:'Enter'}));document.querySelector('.portada')?.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));document.head.insertAdjacentHTML('beforeend','<style>body>*:not(canvas):not(:has(canvas)){visibility:hidden!important}</style>')`);
 await new Promise(r=>setTimeout(r,900));
 await ev(`(async()=>{const {enCalle}=await import('/src/calle.ts');window.enCalle=enCalle;
 let T=performance.now(),q=[];const real=window.requestAnimationFrame.bind(window);performance.now=()=>T;window.requestAnimationFrame=f=>{q.push(f);return 1};window.paso=ms=>new Promise(r=>real(()=>{T+=ms;const a=q;q=[];for(const f of a)f(T);real(()=>r())}));

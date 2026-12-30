@@ -3,9 +3,9 @@
  * fino de luz; y en el golpe que cierra el combo, fuego, con lenguas que suben desde el corte, el aire temblando y brasas.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraViewMatrix, exp, float, mix, mx_noise_float, normalize, positionGeometry, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4, viewportSharedTexture } from 'three/tsl';
+import { Fn, abs, attribute, cameraViewMatrix, exp, float, mix, mx_noise_float, normalize, positionGeometry, screenUV, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { SIN_REFLEJO } from './ciudad/calidad';
+import { ligera, SIN_REFLEJO } from './ciudad/calidad';
 import { REMATE_DE_COMBO } from './tajos';
 
 type F = Node<'float'>;
@@ -42,10 +42,35 @@ const rumbo = Fn(() => {
   return vec2(d.x, d.y.negate());
 })() as unknown as V2;
 
+/**
+ * Lo que hay dibujado cuando le toca al primero que lo dobla. Se copia una sola vez por fotograma y solo si hace falta: `viewportSharedTexture` lo hacía ocho,
+ * y en el iPhone la pelea bajaba de 60 a 30-49 fotogramas (30-12-2026). En el móvil, solo
+ * el cristal; en el PC, también el aire que tiembla con el fuego y lo que corre por el suelo.
+ */
+const pantalla = new THREE.FramebufferTexture(1, 1);
+const tamano = new THREE.Vector2();
+let copiada = -1;
+export function copiarPantalla(de: unknown) {
+  const renderer = de as THREE.WebGPURenderer;
+  // Al preparar los programas aún no hay nada que copiar.
+  if ((renderer as unknown as { _precompilationState: unknown })._precompilationState || copiada === renderer.info.calls) return;
+  copiada = renderer.info.calls;
+  renderer.getDrawingBufferSize(tamano);
+  if (pantalla.image.width !== tamano.x || pantalla.image.height !== tamano.y) {
+    Object.assign(pantalla.image, { width: tamano.x, height: tamano.y });
+    pantalla.needsUpdate = true;
+  }
+  renderer.copyFramebufferToTexture(pantalla);
+}
+
+/** Lo de detrás, corrido por el calor o el agua, para sumarle la luz encima; en el móvil, solo la luz. Quien lo use, que copie antes la pantalla. */
+export const temblando = (mueve: V2, luz: V3): V3 => (ligera ? luz : (doblado(mueve, 0).add(luz) as unknown as V3));
+/** Y cómo se mezcla. */
+export const MEZCLA = ligera ? THREE.AdditiveBlending : THREE.NormalBlending;
+
 /** Lo que hay detrás, corrido `mueve` de pantalla; los colores se separan un poco (`irisa`), como en un cristal. */
-export function doblado(mueve: V2, irisa: number): V3 {
-  const vista = viewportSharedTexture();
-  const abre = (k: number) => vista.sample(screenUV.add(mueve.mul(k)).clamp(0.001, 0.999) as never);
+function doblado(mueve: V2, irisa: number): V3 {
+  const abre = (k: number) => texture(pantalla, screenUV.add(mueve.mul(k)).clamp(0.001, 0.999) as never);
   return (irisa ? vec3(abre(1 - irisa).r, abre(1).g, abre(1 + irisa).b) : abre(1).rgb) as unknown as V3;
 }
 
@@ -69,7 +94,7 @@ function cristal() {
 export const calor = (q: F): V3 => mix(mix(vec3(0.2, 0.01, 0), vec3(1.05, 0.17, 0.008), smoothstep(0.06, 0.42, q)), vec3(3, 1.15, 0.17), smoothstep(0.45, 1, q)) as unknown as V3;
 
 function fuego() {
-  const m = new THREE.MeshBasicNodeMaterial(COMUN);
+  const m = new THREE.MeshBasicNodeMaterial({ ...COMUN, blending: MEZCLA });
   m.name = 'estela-fuego';
   // Lo que ya ha ardido sube.
   m.positionNode = positionGeometry.add(vec3(0, 1, 0).mul(edad.pow(1.4).mul(mx_noise_float(vec3(s.mul(1.3), v.mul(2), reloj)).mul(0.16).add(0.2))));
@@ -86,7 +111,7 @@ function fuego() {
     const llama = calor(q as unknown as F).mul(smoothstep(0.03, 0.26, q)).mul(edad.oneMinus().pow(0.7)).mul(0.74);
     const vena = exp(abs(mx_noise_float(vec3(v.mul(5), s.mul(0.8).add(r), 7))).mul(-22)).mul(smoothstep(0.35, 0.8, q)).mul(0.9);
     const filo = vec3(4.6, 2.9, 1.25).mul(canto(44, PUNTA)).mul(edad.oneMinus().pow(2.4)).mul(nace);
-    return doblado(vec2(lame.mul(0.5), lame).mul(hay).mul(0.022) as unknown as V2, 0).add(llama.add(vec3(2.4, 1, 0.2).mul(vena)).add(filo).mul(hay));
+    return temblando(vec2(lame.mul(0.5), lame).mul(hay).mul(0.022) as unknown as V2, llama.add(vec3(2.4, 1, 0.2).mul(vena)).add(filo).mul(hay) as unknown as V3);
   })();
   return m;
 }
@@ -154,6 +179,8 @@ class Cinta extends THREE.Group {
       if (i < 2) m.layers.set(SIN_REFLEJO);
       this.add(m);
     });
+    this.mallas.cristal.onBeforeRender = copiarPantalla;
+    if (!ligera) this.mallas.fuego.onBeforeRender = copiarPantalla;
     this.visible = false;
   }
 

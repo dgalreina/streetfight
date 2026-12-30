@@ -394,20 +394,6 @@ canvas {
   font: 500 15px system-ui, sans-serif;
 }
 
-/* Borde azul durante la cámara lenta. */
-.lento {
-  position: fixed;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at center, rgb(40 80 140 / 0.06) 40%, rgb(16 44 96 / 0.5) 100%);
-  transition: opacity 0.2s;
-}
-
-.lento.visible {
-  opacity: 1;
-}
-
 .final > p {
   margin: 0;
   font-size: 17px;
@@ -658,15 +644,6 @@ canvas {
 /* Con un mando de consola sobran los botones de la pantalla. */
 .con-mando > :is(.boton, .joystick) {
   display: none;
-}
-
-/* Los bordes se oscurecen un momento en los golpes grandes, como en el cine. */
-.sombra {
-  position: fixed;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 45%, rgb(2 4 10 / 0.72) 100%);
 }
 
 /* Choque de espadas: quién va ganando. */

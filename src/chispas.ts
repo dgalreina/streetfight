@@ -7,7 +7,7 @@ import { Fn, abs, attribute, cameraPosition, cameraViewMatrix, cameraWorldMatrix
 import type { Node } from 'three/webgpu';
 import { ligera, SIN_REFLEJO } from './ciudad/calidad';
 import { destellar } from './destello';
-import { calor, doblado, reloj } from './estelas';
+import { calor, copiarPantalla, MEZCLA, reloj, temblando } from './estelas';
 
 type F = Node<'float'>;
 type V3 = Node<'vec3'>;
@@ -213,7 +213,7 @@ function deGota() {
   return material('gotas', raya, vec3(0.5, 0.58, 0.68).mul(perfil).mul(smoothstep(0, 0.5, queda)).mul(0.8) as unknown as V3);
 }
 
-/** Lo que corre por el suelo al reventarlo, roto y sin borde: el agua que se levanta, que dobla lo que hay debajo, o fuego (`tipo` 1). */
+/** Lo que corre por el suelo al reventarlo, roto y sin borde: el agua que se levanta, o fuego (`tipo` 1). */
 function deOnda() {
   const mide = iba.w.mul(donde.w.pow(3).oneMinus()).max(0.01) as F;
   const tendida = select(donde.w.greaterThan(0), donde.xyz.add(vec3(positionGeometry.x.mul(mide), 0, positionGeometry.y.sub(0.5).mul(2).mul(mide))), ESCONDIDA) as unknown as V3;
@@ -225,7 +225,9 @@ function deOnda() {
   const fuego = calor(q).mul(smoothstep(0.12, 0.45, q)).mul(aro.min(1)).mul(0.8);
   const luz = mix(vec3(0.55, 0.65, 0.8).mul(crestas), fuego, como.x.toVarying());
   const fuera = vec2(x, y.negate()).div(lejos.max(0.01));
-  return material('onda', tendida, Fn(() => doblado(fuera.mul(aro).mul(roto.add(0.7)).mul(-0.022) as never, 0).add(luz))() as unknown as V3, false);
+  const m = material('onda', tendida, Fn(() => temblando(fuera.mul(aro).mul(roto.add(0.7)).mul(-0.022) as never, luz as unknown as V3))() as unknown as V3);
+  m.blending = MEZCLA;
+  return m;
 }
 
 export class Chisporroteo extends THREE.Group {
@@ -242,6 +244,7 @@ export class Chisporroteo extends THREE.Group {
 
   constructor() {
     super();
+    if (!ligera) this.ondas.malla.onBeforeRender = copiarPantalla;
     for (const v of [this.ondas, this.lente]) v.malla.layers.set(SIN_REFLEJO);
     this.add(...this.todos.map((v) => v.malla));
   }
