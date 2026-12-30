@@ -1,10 +1,11 @@
 /** Los otros edificios trabajados de la acera izquierda (láminas d1 y d4): la vidriera, con una floristería, y el de los balcones, con una librería. */
 import * as THREE from 'three/webgpu';
 import { VISTAS } from './materiales';
+import { Y } from './medidas';
 import { dado, v, type Acabado, type Obra } from './obra';
 import {
   balcon, BASTO, bola, BRONCE, colgante, conFinura, cresteria, curvo, ESMALTE, hojaViva, hojear, hojita, HIERRO, lampara, latigo, LATON, libros, lirio, LUZ, mensula,
-  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, salon, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Par, type Tramo,
+  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, rotulo, salon, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Neon, type Par, type Tramo,
 } from './rico';
 
 const CALOR = 0xffcd98;
@@ -394,6 +395,12 @@ interface Balcones {
   plantas: readonly Tramo[];
   alto: number;
 }
+const LIBRO: Neon = (linea) => {
+  for (const s of [-1, 1]) {
+    linea([[0, -0.22], [s * 0.17, -0.15], [s * 0.36, -0.2], [s * 0.36, 0.2], [s * 0.17, 0.25], [0, 0.18], [0, -0.22]], 0x6be0c0, 0.014);
+    for (const y of [-0.03, 0.08]) linea([[s * 0.08, y + 0.03], [s * 0.18, y + 0.06], [s * 0.29, y + 0.03]], 0xffc684, 0.009);
+  }
+};
 export function balcones(o: Obra, medidas: Balcones) {
   conFinura(o, () => hacerBalcones(o, medidas));
 }
@@ -417,6 +424,7 @@ function hacerBalcones(o: Obra, { u: [u0, u1], esquina, bajo, plantas, alto }: B
   moldura(o, vuela, curvo([0.004, bajo + 0.32], [0.004, bajo + 0.36], 0.014, 3), ORO);
   for (let i = 0; i < 7; i++) mensula(o, u0 + 0.75 + (i * (cuerpo[1] - u0 - 1.4)) / 6, bajo + 0.02, 0.42, 0.42);
 
+  rotulo(o, u0 + 0.42, Y(500), 0.95, LIBRO, 0x6be0c0);
   const cristales: Tramo = [u0 + 0.72, esquina - 0.55];
   plantas.forEach(([y0, y1], i) => {
     salon(o, [cristales[0] - 0.25, cristales[1] + 0.25], [y0, y1], 14 + i, i ? 0.9 : 0.5);

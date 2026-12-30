@@ -650,7 +650,16 @@ export function seguir(puntos: readonly THREE.Vector2[], aparte = 0): Par[] {
 }
 
 /** Rótulo que sale de la fachada: un óvalo de hierro con un lirio de neón, por las dos caras. */
-function rotulo(o: Obra, u: number, y: number, d: number) {
+export type Neon = (linea: (puntos: readonly Par[], tono: number, grueso?: number) => void) => void;
+const LIRIO_NEON: Neon = (linea) => {
+  for (const g of [-1.05, -0.55, 0, 0.55, 1.05]) {
+    const [ca, sa] = [Math.sin(g), Math.cos(g)];
+    linea([[0, 0], [0.07, 0.17], [0.075, 0.3], [0, 0.46], [-0.075, 0.3], [-0.07, 0.17], [0, 0]].map(([a, b]) => [a * sa + b * ca, -0.05 + b * sa - a * ca] as const), Math.abs(g) > 0.8 ? 0x58d0ff : 0xb48cff);
+  }
+  linea([[0, -0.05], [0.03, -0.35], [-0.02, -0.68]], 0x6be08a);
+  for (const k of [-1, 1]) linea([[0.02, -0.45], [k * 0.16, -0.32], [k * 0.24, -0.12]], 0x6be08a, 0.01);
+};
+export function rotulo(o: Obra, u: number, y: number, d: number, neon = LIRIO_NEON, luz = 0xb48cff) {
   const pone = (a: number, b: number) => v(u, y + b, d + a);
   o.tubo([v(u, y + 1.02, 0), v(u, y + 1.08, d * 0.6), v(u, y + 0.98, d)], 0.03, HIERRO, { lados: 6, pasos: 12 });
   rizo(o, latigo([-d + 0.02, 0.35], 1.1, 1.3, -0.4, 5.5, 16), 0.02, BRONCE, pone);
@@ -661,16 +670,9 @@ function rotulo(o: Obra, u: number, y: number, d: number) {
     const forma = new THREE.CircleGeometry(1, 36).scale(0.5, 0.8, 1).rotateY((s * Math.PI) / 2).translate(u + s * 0.02, y, d);
     o.poner('macizo', forma, { tono: 0x1b1d2a, metal: 0.4, aspero: 0.2 });
     // El lirio, en tubo de neón.
-    const cara = (a: number, b: number) => v(u + s * 0.05, y + b, d + a);
-    for (const g of [-1.05, -0.55, 0, 0.55, 1.05]) {
-      const [ca, sa] = [Math.sin(g), Math.cos(g)];
-      const petalo = [[0, 0], [0.07, 0.17], [0.075, 0.3], [0, 0.46], [-0.075, 0.3], [-0.07, 0.17], [0, 0]].map(([a, b]) => cara(a * sa + b * ca, -0.05 + b * sa - a * ca));
-      o.tubo(petalo, 0.011, { tono: Math.abs(g) > 0.8 ? 0x58d0ff : 0xb48cff, brillo: 4 }, { lados: 4, pasos: 22 });
-    }
-    o.tubo([cara(0, -0.05), cara(0.03, -0.35), cara(-0.02, -0.68)], 0.011, { tono: 0x6be08a, brillo: 3 }, { lados: 4, pasos: 10 });
-    for (const k of [-1, 1]) o.tubo([cara(0.02, -0.45), cara(k * 0.16, -0.32), cara(k * 0.24, -0.12)], 0.01, { tono: 0x6be08a, brillo: 3 }, { lados: 4, pasos: 8 });
+    neon((puntos, tono, grueso = 0.012) => o.tubo(puntos.map(([a, b]) => v(u + s * 0.05, y + b, d + s * a)), grueso, { tono, brillo: 4 }, { lados: 4, pasos: BASTO ? puntos.length * 6 : puntos.length * 4 }));
   }
-  o.foco(u, y, d + 0.5, 0xb48cff, 2.4, true);
+  o.foco(u, y, d + 0.5, luz, 2.4, true);
 }
 
 /** Bajante de agua con codos, abrazaderas y bote, y los cables que corren a su lado. */

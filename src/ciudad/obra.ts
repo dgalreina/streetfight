@@ -173,7 +173,7 @@ export class Obra {
   }
 
   /** Lo que se nota en un reflejo borroso: lo que da luz y lo grande, con su color ya hecho. Para el móvil. */
-  paraReflejo(focos: Focos, sitios: number[], colores: number[]) {
+  paraReflejo(focos: Focos, sitios: number[], colores: number[], soloLuces = false) {
     for (const nombre of ['macizo', 'piedra', 'torre']) {
       const m = this.montones.get(nombre);
       if (!m) continue;
@@ -181,7 +181,7 @@ export class Obra {
         const brillo = m.acabados[i + 2];
         const [p0, p1, p2] = [0, 3, 6].map((k, j) => [a, b, c][j].fromArray(m.sitios, i + k));
         const area = O.subVectors(p1, p0).cross(U.subVectors(p2, p0)).length() / 2;
-        if (nombre === 'macizo' && brillo < 2 && area < 0.12) continue;
+        if (nombre === 'macizo' && (soloLuces ? brillo < 1.6 || area < 0.4 : brillo < 2 && area < 0.12)) continue;
         for (let k = 0; k < 9; k += 3) {
           p.fromArray(m.sitios, i + k);
           focos.alumbrar(p, n.fromArray(m.normales, i + k), D).multiplyScalar(m.abiertos[(i + k) / 3] * (1 - 0.7 * (nombre === 'torre' ? 0 : m.acabados[i + k])));

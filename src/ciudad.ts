@@ -14,6 +14,7 @@ import { arbol, banco, bolardo, en, formasBrotes, jardinera, macetero } from './
 import { Focos, Obra } from './ciudad/obra';
 import { farola } from './ciudad/rico';
 import { crearSuelo } from './ciudad/suelo';
+import { alcantarilla, caidas, guirnalda, papelera, velador } from './ciudad/vida';
 import { bloques } from './obstaculos';
 
 /** Dónde empieza el trozo acabado, en metros del recorrido. */
@@ -105,6 +106,17 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   poner(24.3, M - 0.95, () => arbol(muebles, false, 13));
   poner(35, M - 0.95, () => arbol(muebles, true, 17));
   poner(47, M - 0.95, () => arbol(muebles, false, 18));
+  // Lo que da vida: la terraza de la pastelería, papeleras, tapas de alcantarilla y luces de lado a lado.
+  poner(2.85, M - 1, () => velador(muebles, 5));
+  poner(4.5, M - 0.95, () => velador(muebles, 6));
+  for (const [s, lado] of [[15.7, M - 1.3], [12.3, 1.2 - M], [27.6, M - 1.4], [30.2, 1.3 - M]]) poner(s, lado, () => papelera(muebles));
+  for (const [s, lado] of [[7, -1.7], [18, 2.3], [27, -0.9], [40, 1.6]]) poner(s, lado, () => alcantarilla(muebles));
+  for (const [i, s] of [9, 14.5, 20, 25.5, 31].entries()) poner(s, 0.01, () => guirnalda(muebles, M, 8.4, 1.1, i % 2 ? 3 : -3));
+  const [bordillo, rosas, ocres] = [ACERA.ancho, [0xe88ab0, 0xf3a8c4, 0xf8c6d8, 0xd66f98], [0x6a7a2c, 0x8a6a24, 0x4a6a2c, 0xa07a30]];
+  poner(8.6, M - 0.95, () => caidas(muebles, rosas, 150, bordillo - 0.95, ACERA.alto, 21));
+  poner(35, M - 0.95, () => caidas(muebles, rosas, 110, bordillo - 0.95, ACERA.alto, 22));
+  poner(24.3, M - 0.95, () => caidas(muebles, ocres, 45, bordillo - 0.95, ACERA.alto, 23, 0.06));
+  poner(26.5, 1 - M, () => caidas(muebles, ocres, 45, bordillo - 1, ACERA.alto, 24, 0.06));
   // Los escondites de siempre, hechos jardineras del mismo tamaño.
   bloques.forEach((b, i) => {
     const [w, f] = [b.x1 - b.x0, b.z1 - b.z0];
@@ -133,7 +145,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   escena.add(...suelo.mallas, suelo.espejo);
   if (ligera) {
     const [sitios, colores] = [[] as number[], [] as number[]];
-    for (const o of obras) o.paraReflejo(focos, sitios, colores);
+    for (const o of obras) o.paraReflejo(focos, sitios, colores, o === lejos);
     const forma = new THREE.BufferGeometry();
     forma.setAttribute('position', new THREE.Float32BufferAttribute(sitios, 3));
     forma.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));

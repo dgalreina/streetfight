@@ -275,10 +275,28 @@ export function marquesina(o: Obra, [u0, u1]: Tramo, y: number, vuelo: number, r
 
 /** La torre que sigue hacia arriba, retranqueada. */
 function encima(o: Obra, u: Tramo, desde: number, alto: number, atras: number, semilla: number, lineas: readonly number[] = []) {
-  bloque(o, u, [desde, desde + alto], [-14, -atras], semilla, 0.55);
+  // Dos cuerpos, con costillas y una terraza donde se retranquea.
+  const corte = desde + alto * 0.42;
+  bloque(o, u, [desde, corte], [-14, -atras], semilla, 0.55);
+  bloque(o, [u[0] + 0.7, u[1] - 0.7], [corte, desde + alto], [-14, -atras - 1.8], semilla + 11, 0.55);
+  const costillas = Math.max(2, Math.round((u[1] - u[0]) / 2.4));
+  for (let i = 0; i <= costillas; i++) {
+    const x = u[0] + 0.12 + ((u[1] - u[0] - 0.24) * i) / costillas;
+    o.caja('macizo', [x - 0.12, x + 0.12], [desde, corte + 0.9], [-atras - 0.1, -atras + 0.22], METAL);
+    const x2 = u[0] + 0.8 + ((u[1] - u[0] - 1.6) * i) / costillas;
+    o.caja('macizo', [x2 - 0.1, x2 + 0.1], [corte, desde + alto + 1.5], [-atras - 1.9, -atras - 1.62], METAL);
+  }
+  o.caja('macizo', [u[0], u[1]], [corte - 0.1, corte + 0.75], [-atras - 0.1, -atras + 0.12], METAL);
+  o.caja('macizo', [u[0], u[1]], [corte - 0.24, corte - 0.1], [-atras - 0.1, -atras + 0.16], { ...CALIDA, brillo: 2 });
+  const jardin = dado(semilla + 3);
+  for (let x = u[0] + 0.5; x < u[1] - 0.3; x += 0.7 + jardin() * 0.8) {
+    const r = 0.35 + jardin() * 0.4;
+    o.poner('macizo', new THREE.IcosahedronGeometry(r, 1).translate(x, corte + 0.7 + r * 0.5, -atras - 0.6), { tono: [0x24452a, 0x35582e, 0x1c3a28][Math.floor(jardin() * 3)], aspero: 0.9, brillo: 0.05 });
+  }
   for (const l of lineas) {
     const x = u[0] + (u[1] - u[0]) * l;
-    o.caja('macizo', [x - 0.09, x + 0.09], [desde + 1, desde + alto * 0.8], [-atras, -atras + 0.12], CIAN);
+    o.caja('macizo', [x - 0.09, x + 0.09], [desde + 1, corte - 0.4], [-atras, -atras + 0.12], CIAN);
+    o.caja('macizo', [x - 0.09, x + 0.09], [corte + 1, desde + alto * 0.9], [-atras - 1.8, -atras - 1.68], CIAN);
   }
 }
 

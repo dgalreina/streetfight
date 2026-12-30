@@ -6,8 +6,9 @@ import { ALTO, X, Y } from './medidas';
 import { dado, v, type Acabado, type Obra } from './obra';
 import {
   armilar, balcon, BASTO, bola, BRONCE, butaca, colgante, conFinura, cresteria, curvo, ESMALTE, genero, hojaViva, hojear, hojita, HIERRO, lampara, latigo, LATON, libros, lirio, LUZ, mensula,
-  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, salon, seguir, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Par, type Tramo,
+  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, rotulo, salon, seguir, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Neon, type Par, type Tramo,
 } from './rico';
+import { toldo } from './vida';
 
 const CALOR = 0xffcd98;
 const AZUL: Acabado = { tono: 0x4fd8ff, brillo: 4.5 };
@@ -15,7 +16,21 @@ const LISO: Acabado = { ...PAVON, aspero: 0.17 };
 const MURO: Acabado = { ...PAVON, tono: 0x3a3e46 };
 const NEGRO: Acabado = { tono: 0x15151a, metal: 0.2, aspero: 0.08 };
 
-type Luces = [number, number, number, number, number][];
+// Los rótulos no llevan letras: se entiende por el dibujo.
+const circulo = (r: number, [x, y]: Par = [0, 0]): Par[] => Array.from({ length: 17 }, (_, i) => [x + Math.cos((i / 16) * 2 * Math.PI) * r, y + Math.sin((i / 16) * 2 * Math.PI) * r]);
+const CLAVE: Neon = (linea) => linea([[0.01, -0.04], [0.1, -0.1], [0.06, -0.24], [-0.09, -0.25], [-0.2, -0.11], [-0.13, 0.09], [0.07, 0.29], [0.13, 0.48], [0.05, 0.63], [-0.04, 0.47], [0, 0.2], [0.06, -0.2], [0.1, -0.48], [0, -0.63], [-0.1, -0.55], [-0.04, -0.47]], 0xffb060, 0.016);
+const PASTEL: Neon = (linea) => {
+  linea([[-0.21, -0.1], [-0.18, -0.3], [-0.145, -0.5], [0, -0.52], [0.145, -0.5], [0.18, -0.3], [0.21, -0.1]], 0xffc070);
+  for (const x of [-0.07, 0.07]) linea([[x * 1.3, -0.12], [x, -0.48]], 0xffc070, 0.009);
+  linea([[-0.2, -0.09], [-0.3, 0], [-0.2, 0.11], [-0.22, 0.21], [-0.09, 0.27], [0, 0.4], [0.09, 0.27], [0.22, 0.21], [0.2, 0.11], [0.3, 0], [0.2, -0.09], [0, -0.06], [-0.2, -0.09]], 0xff7eb0, 0.014);
+  linea(circulo(0.06, [0, 0.49]), 0xff4a4a);
+};
+const RELOJ: Neon = (linea) => {
+  linea(circulo(0.34), 0xffc684, 0.016);
+  linea([[0, 0], [-0.13, 0.13]], 0x58d0ff, 0.014);
+  linea([[0, 0], [0.12, 0.23]], 0x58d0ff, 0.012);
+  for (let i = 0; i < 12; i += 3) linea([[Math.sin((i * Math.PI) / 6) * 0.25, Math.cos((i * Math.PI) / 6) * 0.25], [Math.sin((i * Math.PI) / 6) * 0.3, Math.cos((i * Math.PI) / 6) * 0.3]], 0xffc684, 0.01);
+};
 
 /** Una caja girada: `m` la pone en su sitio. */
 const taco = (o: Obra, w: number, h: number, f: number, acabado: Acabado, m: THREE.Matrix4) => o.poner('macizo', new THREE.BoxGeometry(w, h, f), acabado, m);
@@ -472,6 +487,8 @@ function ventanales(o: Obra) {
     for (const [k, u] of [r0 + 0.2, r1 - 0.16].entries()) pilastra(o, u, 0.3, y, 0.16, 140 + i * 2 + k);
     for (const f of [0.25, 0.75]) o.foco(r0 + (r1 - r0) * f, y[0] + 1.3, 1, CALOR, i ? 0.9 : 1.5);
   }
+  for (const [a, b] of [[r0 + 0.42, m - 0.2], [m + 0.2, r1 - 0.38]]) toldo(o, [a, b], bajo - 0.04, 0.95, 0.5, [0x6a1f2c, 0xd8c8a4]);
+  rotulo(o, r1 - 0.2, Y(500), 0.95, CLAVE, 0xffb060);
   faja(o, frente(r0, r1), [bajo, Y(580)], 0.3, true);
   for (let i = 0; i < 5; i++) mensula(o, r0 + 0.8 + (i * (r1 - r0 - 1.6)) / 4, bajo + 0.04, 0.34, 0.4);
   balcon(o, [r0 + 0.1, r1 - 0.1], [Y(364), Y(318)], 0.62, 5, 0.3);
@@ -598,6 +615,8 @@ function mirador(o: Obra) {
   o.tubo([v(c - 0.025, 0.34, 0.125), v(c - 0.025, Y(108), 0.125)], 0.014, ORO, { lados: 5, pasos: 1, recto: true });
   pilastra(o, b + 0.14, 0.24, [0, Y(104)], 0.24, 170);
 
+  rotulo(o, b + 0.14, Y(500), 0.95, PASTEL, 0xff7eb0);
+
   // La celosía: lamas de bronce con la luz por detrás.
   const [l0, l1] = [X(1428), X(1536)];
   o.caja('macizo', [l0, l1], [0, Y(104)], [-0.6, -0.12], { tono: 0x24211f, metal: 0.6, aspero: 0.4 });
@@ -642,6 +661,7 @@ function esquina(o: Obra) {
   }
   moldura(o, curva, [[0.12, 0], [0.12, 0.2], ...curvo([0.1, 0.22], [0.02, 0.32], -0.02, 3), [-0.12, 0.34]], LISO);
   for (const u of [c0 + r + 0.6, c1 - 0.9]) hojaViva(o, v(u, Y(624) - 0.5, 0.17), v(0, 1, 0.2), v(0, 0, 1), 0.6, 0.24, BRONCE, 0.7);
+  rotulo(o, c1 - 0.05, Y(500), 0.95, RELOJ, 0xffc684);
   cresteria(o, [c0 + r, c1 - 0.2], ALTO, 0.1);
 }
 
