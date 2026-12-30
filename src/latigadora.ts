@@ -723,9 +723,10 @@ export class Latigadora extends Enemigo {
     super.vibrar(dt);
     this.muneco.grupo.visible = false;
     if (!this.chica) return;
-    const blanco = this.temblor ** 2 * 0.55;
-    this.chica.malla.material.emissive.setRGB(blanco, blanco, blanco);
-    // Antes de cada golpe, la luz del látigo se le pone roja.
+    // Apenas: la luz del golpe se la dan las chispas (destello.ts). Del todo blanca parecía provisional.
+    const luce = this.temblor ** 2 * 0.035;
+    this.chica.malla.material.emissive.setRGB(luce, luce * 0.75, luce * 0.5);
+    // Antes de cada golpe, la luz del látigo se le pone morada, muy viva.
     const falta = this.estado !== 'ataca' ? Infinity : (this.ataque === 'agarre' && !this.pillado ? AGARRE.llega : this.golpe.activo[0]) - this.tiempo;
     const alarma = falta > 0.65 ? 0 : falta > 0 ? 1 - falta / 0.65 : this.tiempo <= this.golpe.activo[1] || this.pillado ? 1 : 0;
     this.chica.latigo.alarmar(THREE.MathUtils.damp(this.chica.latigo.alarma, alarma, 14, dt));
@@ -822,6 +823,8 @@ export class Latigadora extends Enemigo {
       if (!this.pillado && this.rival.golpeable) latigo.cuerpos.push(r);
     }
     latigo.apagar(this.deshacer.cuanto > 0.2);
+    // La tinta avisa: lo que viene te tumba.
+    latigo.negra = this.estado === 'ataca' && this.ataque === 'restallido';
     // La cara: le duele, habla, o ya no se levanta.
     this.sufre = this.vida < this.teniaVida ? MUECA[this.vida === 0 ? 1 : 0] : Math.max(0, this.sufre - dt);
     if (this.vida === 0 && this.teniaVida > 0) this.alVencida?.();

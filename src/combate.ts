@@ -3,10 +3,12 @@ import { seVen } from './calle';
 import type { Disparos } from './disparos';
 import { Choque } from './choque';
 import type { TOMAS } from './camara';
-import type { Efectos, Estela } from './efectos';
+import type { Efectos } from './efectos';
+import type { Estela } from './estelas';
 import type { Enemigo } from './enemigo';
 import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
+import { Latigadora } from './latigadora';
 import { radioOnda } from './fuego';
 import type { Suceso } from './solista';
 import type { Sofi } from './sofi';
@@ -146,19 +148,18 @@ class Filo {
   private readonly tocados = new Set<Luchador>();
   private ataque = 0;
   private cortaba = false;
-  private anterior?: Tajo;
 
   constructor(
     readonly dueno: Luchador,
     private readonly rivales: readonly Luchador[],
-    private readonly estela: Estela,
+    private readonly estela?: Estela,
   ) {
     dueno.filo(this.base, this.punta);
   }
 
   /** Borra la estela que llevara. */
   limpiar() {
-    this.estela.cortar();
+    this.estela?.borrar();
   }
 
   /** Llama a `alTocar` una sola vez por rival y tajo, y a `alFallar` si acaba sin tocar a nadie. */
@@ -178,12 +179,10 @@ class Filo {
       // La hoja puede haber cambiado de sitio de golpe (de la espada al pie): no hay camino que recorrer.
       this.basePrevia.copy(this.base);
       this.puntaPrevia.copy(this.punta);
-      if (this.dueno.tajo !== this.anterior) this.estela.cortar();
-      this.anterior = this.dueno.tajo;
       alEmpezar();
     }
     const { cuerda, cortando: corta } = this.dueno;
-    this.estela.actualizar(corta && !this.dueno.alzandose, ...this.vista, dt);
+    this.estela?.actualizar(corta && !this.dueno.alzandose, ...this.vista, dt);
     if (!corta || dt === 0) return void (this.cuerdaPrevia = cuerda?.map((p) => p.clone()));
     this.cortaba = true;
     for (const rival of this.rivales) {
@@ -289,16 +288,12 @@ export class Combate {
     private readonly estilo: Estilo,
     disparos: Disparos,
   ) {
-    this.miEstela = efectos.nuevaEstela(0.55, 0.8, 1.1);
+    this.miEstela = efectos.nuevaEstela();
     this.delJugador = new Filo(jugador, enemigos, this.miEstela);
-    this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], efectos.nuevaEstela(1.2, 0.35, 0.2)));
-    enemigos.forEach((enemigo, i) => {
+    this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], e instanceof Latigadora ? undefined : efectos.nuevaEstela()));
+    enemigos.forEach((enemigo) => {
       enemigo.alCaer = sonido.caida;
-      enemigo.alAvisar = () => {
-        const { base, punta } = this.deEnemigos[i];
-        efectos.avisar(enemigo.clase === 'tirador' ? base : punta);
-        sonido.aviso();
-      };
+      enemigo.alAvisar = sonido.aviso;
       enemigo.alCortar = sonido.tajo;
       enemigo.alDisparar = (sitio) => {
         disparos.lanzar(enemigo, sitio);
@@ -330,7 +325,7 @@ export class Combate {
       this.lento = PERFECTA.dura;
       estilo.sumar(PERFECTA.puntos);
       sonido.perfecta();
-      efectos.rasgar(0.7, 600);
+      efectos.oscurecer(0.7, 600);
       this.alEnfocar?.('perfecta', this.masCercano());
       this.alEsquivarPerfecto?.();
     };
@@ -396,10 +391,9 @@ export class Combate {
     const choque = new Choque(this.jugador);
     choque.alEmpezar = (rival, sitio, largo) => {
       for (const filo of [this.delJugador, ...this.deEnemigos]) if (filo.dueno === this.jugador || filo.dueno === rival) filo.limpiar();
-      this.efectos.rozar(sitio, ARRIBA, 40);
-      this.efectos.onda(sitio, 1.1, false);
+      this.efectos.chocar(sitio, ARRIBA);
       this.efectos.temblar(0.1);
-      this.efectos.rasgar(1, 500);
+      this.efectos.oscurecer(1, 500);
       this.pausa = 0.1;
       sonido.choque(largo);
       this.alEnfocar?.(largo ? 'choque' : 'parada', rival);
@@ -407,7 +401,7 @@ export class Combate {
       this.alChocar?.(largo);
     };
     choque.alRozar = (sitio, fuerza) => {
-      this.efectos.rozar(sitio, ARRIBA, 4 + Math.round(5 * fuerza));
+      this.efectos.raspar(sitio, fuerza, choque.fuerza > 0.5 ? 1 : -1);
       if (!choque.largo) return;
       this.efectos.temblar(0.012);
       sonido.roce();
@@ -433,7 +427,6 @@ export class Combate {
   /** Cae en picado con la espada por delante y revienta el suelo: da también a los de alrededor. */
   private reventar(sitio: THREE.Vector3) {
     this.efectos.onda(sitio, REVIENTA.radio, true);
-    this.efectos.onda(sitio, REVIENTA.radio * 0.6, true);
     this.efectos.impacto(sitio.clone().setY(sitio.y + 0.1), ARRIBA, true, 1);
     this.efectos.temblar(0.14);
     sonido.estampida(0.8);
@@ -458,7 +451,7 @@ export class Combate {
     if (this.golpazo === this.jugador.movimientos) return;
     this.golpazo = this.jugador.movimientos;
     this.frenar('golpazo');
-    this.efectos.rasgar(0.8);
+    this.efectos.oscurecer(0.8);
     this.alEnfocar?.('golpazo', rival);
   }
 
@@ -468,8 +461,8 @@ export class Combate {
     const mio = this.delJugador;
     mio.actualizar(dt, () => {
       const { tajo, movimientos } = this.jugador;
-      this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.pivote !== undefined || tajo === PICADO, tajo?.fina);
-      if (tajo?.derrapa) this.efectos.rasgar(0.5);
+      this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.fina ? 0.55 : tajo?.pierna ? 0.5 : undefined);
+      if (tajo?.derrapa) this.efectos.oscurecer(0.5);
       if (tajo !== REMATE) sonido.tajo(tajo?.derriba ?? false);
       if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
       this.empezado = movimientos;
@@ -571,7 +564,7 @@ export class Combate {
     this.estilo.sumar(VENCER);
     if (this.enemigos.every((e) => e.vida === 0)) {
       this.frenar('ultimo');
-      this.efectos.rasgar(0.9, 700);
+      this.efectos.oscurecer(0.9, 700);
       this.alEnfocar?.('ultimo', rival);
     }
     this.jugador.curar(PREMIO);
@@ -607,6 +600,9 @@ export class Combate {
     }
     if (!nuevo) this.pausa = muere ? 0.16 : 0.05 + 0.07 * carga;
     this.efectos.impacto(sitio, rumbo.clone().negate(), carga > 0.5);
+    this.efectos.humear(sitio, ARRIBA, 30 + 60 * carga);
+    const pies = tocado?.grupo.position.y ?? this.jugador.grupo.position.y;
+    if (Math.abs(sitio.y - pies) < 1.4) this.efectos.onda(sitio.clone().setY(pies), radioOnda(carga), true);
     this.efectos.temblar(0.04 + 0.1 * carga);
     sonido.fuegoEstalla(carga);
     if (!toca) this.alPasar?.('fallafuego');
@@ -649,7 +645,7 @@ export class Combate {
     const luce = lucimiento(tajo, enemigo ? this.jugador.tiempo : 0);
     this.pausa = mortal || sorpresa ? 0.16 : luce.pausa;
     const gala = enemigo ? luce.gala : 0;
-    if (enemigo && tajo.cierre === luce) this.efectos.rasgar(0.4);
+    if (enemigo && tajo.cierre === luce) this.efectos.oscurecer(0.4);
     this.efectos.impacto(punto, chispas, fuerte, gala);
     if (gala >= REMATE_DE_COMBO) this.rematarCombo(rival);
     this.efectos.temblar(mortal ? 0.13 : luce.temblor);

@@ -1,7 +1,11 @@
 import * as THREE from 'three/webgpu';
+import { Fn, attribute, exp, length, mx_noise_float, positionGeometry, smoothstep, vec3 } from 'three/tsl';
+import type { Node } from 'three/webgpu';
 import { tocaPared } from './calle';
 import { alturaSuelo, dentroDeBloque, type Bloque } from './colisiones';
 import type { Luchador } from './combate';
+import { destellar } from './destello';
+import { calor, reloj } from './estelas';
 
 const BOLAS = 3;
 const LLAMAS = 170;
@@ -14,6 +18,10 @@ const TRAMO = 0.15;
 /** Llamas por segundo de la mano y de la bola. */
 const RITMO = { mano: 60, bola: 95 };
 
+/** Lo que mide el dibujo de la bola, con sus lenguas, en radios. */
+const VISTA = 5.4;
+const ARRIBA = new THREE.Vector3(0, 0.8, 0);
+
 const { lerp, clamp } = THREE.MathUtils;
 
 interface Bola {
@@ -23,26 +31,62 @@ interface Bola {
   vida: number;
   blanco?: Luchador;
   nucleo: THREE.Mesh;
-  /** Onda en el suelo al estallar. */
-  onda: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  expande: number;
   suelta: number;
 }
 
-/** Llamas: manchas de luz que miran a la cámara, suben y pasan de amarillo a rojo. */
-export class Llamas {
+type F = Node<'float'>;
+
+const BRILLA = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } as const;
+const ruido = (a: Node, b: Node, c: Node): F => mx_noise_float(vec3(a as F, b as F, c as F)) as unknown as F;
+
+/** Una lengua de fuego, que se rompe según se apaga. `vivo`: lo que le queda (1 a 0) y un número al azar. */
+function deLlama() {
+  const m = new THREE.MeshBasicNodeMaterial(BRILLA);
+  m.name = 'llama';
+  const vivo = attribute<'vec2'>('vivo', 'vec2').toVarying();
+  const p = positionGeometry.xy.mul(2).toVarying();
+  m.colorNode = Fn(() => {
+    const [queda, azar] = [vivo.x, vivo.y.mul(37)];
+    const r = length(p);
+    const n = ruido(p.x.mul(1.8).add(azar), p.y.mul(1.8), reloj.mul(1.8).add(azar)).add(ruido(p.x.mul(4.6), p.y.mul(4.6).add(azar), reloj.mul(3)).mul(0.55)).add(ruido(p.x.mul(11).add(azar), p.y.mul(11), reloj.mul(4)).mul(0.25));
+    const q = n.mul(0.75).add(1).sub(r.mul(1.15)).sub(queda.oneMinus().mul(0.85)).toVar();
+    return calor(q as unknown as F).mul(smoothstep(0.04, 0.4, q)).mul(smoothstep(1, 0.7, r)).mul(queda.min(0.5)).mul(1.1);
+  })();
+  return m;
+}
+
+/** La bola, de cara a la cámara: por dentro hierve y por fuera le salen lenguas. */
+function deBola() {
+  const m = new THREE.MeshBasicNodeMaterial(BRILLA);
+  m.name = 'bola-de-fuego';
+  const p = positionGeometry.xy.mul(2).toVarying();
+  m.colorNode = Fn(() => {
+    const r = length(p).toVar();
+    const n = ruido(p.x.mul(2.6), p.y.mul(2.6).sub(reloj.mul(2.4)), reloj.mul(1.8)).add(ruido(p.x.mul(6.5), p.y.mul(6.5).sub(reloj.mul(4.5)), reloj.mul(3)).mul(0.5)).toVar();
+    const hierve = ruido(p.x.mul(7).add(n), p.y.mul(7).sub(reloj), reloj.mul(2.6)).mul(0.5).add(0.72);
+    const dentro = smoothstep(0.5, 0.3, r.add(n.mul(0.07)));
+    const lenguas = n.mul(0.62).add(1.12).sub(r.mul(1.5)).toVar();
+    const halo = exp(r.mul(r).mul(-5)).sub(0.007).max(0).mul(0.3);
+    return calor(hierve as unknown as F).mul(dentro).mul(1.25).add(calor(lenguas as unknown as F).mul(smoothstep(0.05, 0.4, lenguas)).mul(smoothstep(1, 0.75, r)).mul(0.6)).add(vec3(1, 0.3, 0.04).mul(halo));
+  })();
+  return m;
+}
+
+/** Lenguas de fuego que miran a la cámara y suben. */
+class Llamas {
   readonly malla: THREE.InstancedMesh;
   private readonly todas;
   private siguiente = 0;
   private readonly pieza = new THREE.Object3D();
-  private readonly tono = new THREE.Color(0, 0, 0);
+  private readonly vivo: THREE.InstancedBufferAttribute;
 
-  constructor(textura = mancha(), private readonly cuantas = LLAMAS) {
+  constructor(private readonly cuantas = LLAMAS) {
     this.todas = Array.from({ length: cuantas }, () => ({ sitio: new THREE.Vector3(), velocidad: new THREE.Vector3(), vida: 0, dura: 1, ancho: 0, giro: 0 }));
-    const material = new THREE.MeshBasicMaterial({ map: textura, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    this.malla = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, cuantas);
+    const forma = new THREE.PlaneGeometry(1, 1);
+    this.vivo = new THREE.InstancedBufferAttribute(Float32Array.from({ length: cuantas * 2 }, Math.random), 2);
+    forma.setAttribute('vivo', this.vivo);
+    this.malla = new THREE.InstancedMesh(forma, deLlama(), cuantas);
     this.malla.frustumCulled = false;
-    for (let i = 0; i < cuantas; i++) this.malla.setColorAt(i, this.tono);
   }
 
   /** `abre` es la velocidad a la que se dispersan. */
@@ -77,14 +121,14 @@ export class Llamas {
       const queda = l.vida / l.dura;
       this.pieza.position.copy(l.sitio);
       this.pieza.quaternion.copy(camara.quaternion);
-      this.pieza.rotateZ(l.giro + queda * 2);
+      this.pieza.rotateZ(l.giro + queda * 0.6);
       this.pieza.scale.setScalar(queda > 0 ? l.ancho * (1.25 - 0.6 * queda) : 0);
       this.pieza.updateMatrix();
       this.malla.setMatrixAt(i, this.pieza.matrix);
-      this.malla.setColorAt(i, this.tono.setRGB(1.5 * queda ** 0.7, 0.62 * queda ** 1.7, 0.16 * queda ** 3));
+      this.vivo.setX(i, queda);
     });
     this.malla.instanceMatrix.needsUpdate = true;
-    this.malla.instanceColor!.needsUpdate = true;
+    this.vivo.needsUpdate = true;
   }
 }
 
@@ -92,10 +136,10 @@ export class Llamas {
 export class Fuego {
   /** Ha dado contra alguien, contra una caja o contra el suelo. */
   alEstallar?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, carga: number, tocado?: Luchador) => void;
+  /** Suelta brasas. */
+  alChispear?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, cuantas: number) => void;
   readonly bolas: Bola[];
   private readonly llamas: Llamas;
-  /** Resplandor en el suelo: uno por bola y otro para la mano. */
-  private readonly luces: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
   /** La bola que crece en la palma mientras carga, y el destello al llenarse. */
   private readonly enMano: THREE.Mesh;
   private lleno = 0;
@@ -108,34 +152,19 @@ export class Fuego {
     private readonly bloques: readonly Bloque[],
     private readonly enemigos: readonly Luchador[],
   ) {
-    const textura = mancha();
-    this.llamas = new Llamas(textura);
-    const brilla = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } as const;
-    const plano = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.luces = Array.from({ length: BOLAS + 1 }, () => new THREE.Mesh(plano, new THREE.MeshBasicMaterial({ map: textura, color: 0x000000, ...brilla })));
-    const esfera = new THREE.IcosahedronGeometry(1, 3);
-    const anillo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    const borde = aro();
-    this.bolas = Array.from({ length: BOLAS }, () => ({
-      sitio: new THREE.Vector3(),
-      rumbo: new THREE.Vector3(),
-      carga: 0,
-      vida: 0,
-      nucleo: new THREE.Mesh(esfera, new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.6, 0.7), fog: false })),
-      onda: new THREE.Mesh(anillo, new THREE.MeshBasicMaterial({ map: borde, color: 0x000000, ...brilla })),
-      expande: 0,
-      suelta: 0,
-    }));
-    this.enMano = new THREE.Mesh(esfera, new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.7, 0.35), fog: false }));
-    this.enMano.scale.setScalar(0.0001);
-    escena.add(this.enMano);
+    this.llamas = new Llamas();
+    const forma = new THREE.PlaneGeometry(1, 1);
+    const material = deBola();
+    this.bolas = Array.from({ length: BOLAS }, () => ({ sitio: new THREE.Vector3(), rumbo: new THREE.Vector3(), carga: 0, vida: 0, nucleo: new THREE.Mesh(forma, material), suelta: 0 }));
+    this.enMano = new THREE.Mesh(forma, material);
     // Nada se oculta, solo se encoge: así no hay tirón la primera vez que se usa.
-    for (const b of this.bolas) {
-      b.nucleo.scale.setScalar(0.0001);
-      b.onda.scale.setScalar(0.0001);
-      escena.add(b.nucleo, b.onda);
+    for (const m of [this.enMano, ...this.bolas.map((b) => b.nucleo)]) {
+      m.scale.setScalar(0.0001);
+      m.renderOrder = 56;
+      escena.add(m);
     }
-    escena.add(this.llamas.malla, ...this.luces);
+    this.llamas.malla.renderOrder = 55;
+    escena.add(this.llamas.malla);
   }
 
   lanzar(sitio: THREE.Vector3, rumbo: THREE.Vector3, carga: number, blanco?: Luchador) {
@@ -147,7 +176,7 @@ export class Fuego {
   }
 
   reiniciar() {
-    for (const b of this.bolas) b.vida = b.expande = 0;
+    for (const b of this.bolas) b.vida = 0;
   }
 
   /** Mueve las bolas; con el tiempo del jugador. */
@@ -183,12 +212,17 @@ export class Fuego {
     }
     this.lleno = mano && carga === 1 ? this.lleno + dt : 0;
     this.reloj += dt;
-    if (mano) this.enMano.position.copy(mano);
+    if (mano) {
+      // Un poco hacia la cámara: si no, los dedos asoman por delante.
+      this.enMano.position.copy(mano).addScaledVector(this.quiere.copy(camara.position).sub(mano).normalize(), 0.05 + 0.13 * carga);
+      destellar(mano, 0xff7a28, 1 + 5 * carga, 0.1);
+      if (Math.random() < 14 * carga * dt) this.alChispear?.(mano, ARRIBA, 2);
+    }
+    this.enMano.quaternion.copy(camara.quaternion);
     // Late; y al llenarse da un golpe de luz.
     const late = 1 + (0.06 + 0.08 * carga) * Math.sin(this.reloj * 34) + (this.lleno > 0 ? 0.9 * Math.exp(-this.lleno * 12) : 0);
-    this.enMano.scale.setScalar(mano ? lerp(0.02, 0.1, carga ** 0.7) * late : 0.0001);
-    this.alumbrar(this.luces[BOLAS], mano, carga * 0.6);
-    this.bolas.forEach((b, i) => {
+    this.enMano.scale.setScalar(mano ? lerp(0.02, 0.1, carga ** 0.7) * VISTA * late : 0.0001);
+    for (const b of this.bolas) {
       const vuela = b.vida > 0;
       const grande = lerp(0.09, 0.2, b.carga);
       if (vuela) {
@@ -198,24 +232,14 @@ export class Fuego {
           this.quiere.copy(b.sitio).addScaledVector(b.rumbo, -Math.random() * RAPIDEZ * dt);
           this.llamas.soltar(this.quiere, grande * 3.6, 0.5, 0.3);
         }
+        destellar(b.sitio, 0xff7a28, 7 + 9 * b.carga, 0.1);
+        this.alChispear?.(b.sitio, this.quiere.copy(b.rumbo).multiplyScalar(3), 60 * dt);
       }
       b.nucleo.position.copy(b.sitio);
-      b.nucleo.scale.setScalar(vuela ? grande : 0.0001);
-      this.alumbrar(this.luces[i], vuela ? b.sitio : undefined, 0.5 + 0.5 * b.carga);
-      b.expande = Math.max(0, b.expande - dt / 0.35);
-      const s = 1 - b.expande;
-      b.onda.scale.setScalar(b.expande > 0 ? 0.3 + radioOnda(b.carga) * (1 - (1 - s) ** 3) : 0.0001);
-      b.onda.material.color.setRGB(1.5, 0.5, 0.12).multiplyScalar(b.expande ** 1.5);
-    });
+      b.nucleo.quaternion.copy(camara.quaternion);
+      b.nucleo.scale.setScalar(vuela ? grande * VISTA : 0.0001);
+    }
     this.llamas.actualizar(camara, dt);
-  }
-
-  private alumbrar(luz: Fuego['luces'][number], sitio: THREE.Vector3 | undefined, fuerza: number) {
-    const suelo = sitio ? alturaSuelo(this.bloques, sitio) : 0;
-    const cerca = sitio ? clamp(1 - (sitio.y - suelo) / 3.5, 0, 1) * fuerza : 0;
-    luz.material.color.setRGB(0.6, 0.24, 0.06).multiplyScalar(cerca);
-    luz.scale.setScalar(cerca > 0 ? 4.5 : 0.0001);
-    if (sitio) luz.position.set(sitio.x, suelo + 0.012, sitio.z);
   }
 
   private toca({ sitio, carga }: Bola, { grupo: { position }, enElAire }: Luchador) {
@@ -229,8 +253,6 @@ export class Fuego {
 
   private estallar(b: Bola, tocado?: Luchador) {
     b.vida = 0;
-    b.expande = 1;
-    b.onda.position.set(b.sitio.x, Math.max(0.03, tocado ? tocado.grupo.position.y + 0.05 : b.sitio.y), b.sitio.z);
     for (let i = 0; i < 16 + 12 * b.carga; i++) this.llamas.soltar(b.sitio, lerp(0.38, 0.62, b.carga), lerp(3, 7, b.carga), 0.34);
     this.alEstallar?.(b.sitio, b.rumbo, b.carga, tocado);
   }
@@ -238,32 +260,3 @@ export class Fuego {
 
 /** Hasta dónde alcanza el estallido, en metros. */
 export const radioOnda = (carga: number) => 0.9 + 1.7 * carga;
-
-/** Aro que se difumina hacia dentro, para la onda del estallido. */
-export function aro() {
-  const lienzo = document.createElement('canvas');
-  lienzo.width = lienzo.height = 256;
-  const c = lienzo.getContext('2d')!;
-  const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
-  for (const [donde, a] of [[0, 0], [0.45, 0.04], [0.8, 0.3], [0.91, 1], [1, 0]]) g.addColorStop(donde, `rgba(255,255,255,${a})`);
-  c.fillStyle = g;
-  c.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(lienzo);
-}
-
-/** Mancha de luz con bordes irregulares, dibujada una vez. */
-function mancha() {
-  const lienzo = document.createElement('canvas');
-  lienzo.width = lienzo.height = 128;
-  const c = lienzo.getContext('2d')!;
-  c.globalCompositeOperation = 'lighter';
-  for (const [x, y, r, a] of [[64, 64, 60, 0.5], [54, 56, 38, 0.35], [76, 60, 34, 0.35], [62, 78, 36, 0.35]]) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(255,255,255,${a})`);
-    g.addColorStop(0.5, `rgba(255,255,255,${a * 0.4})`);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 128, 128);
-  }
-  return new THREE.CanvasTexture(lienzo);
-}

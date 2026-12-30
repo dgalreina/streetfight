@@ -17,6 +17,7 @@ import { estrado, monumento, quiosco } from './ciudad/plazas';
 import { farola } from './ciudad/rico';
 import { crearSuelo } from './ciudad/suelo';
 import { alcantarilla, caidas, guirnalda, papelera, velador } from './ciudad/vida';
+import { prestar } from './destello';
 import { bloques, TONOS } from './obstaculos';
 
 /** Dónde empieza el trozo acabado, en metros del recorrido. */
@@ -326,6 +327,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
       // Se apaga según se acerca al relevo: al cambiar de farola no hay salto.
       l.intensity = 26 * Math.min(1, Math.max(0, (tope - d) / 4));
     });
+    prestar(cercanas.at(-1)!);
     mostrar(camara?.position ?? p);
     if (camara) {
       camara.getWorldDirection(mira).setY(0).normalize();

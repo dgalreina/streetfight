@@ -4,6 +4,8 @@ export const ligera = pedido.has('ligera') || (!pedido.has('alta') && window.mat
 
 /** La capa de lo que solo sale en el reflejo del móvil. */
 export const EN_REFLEJO = 3;
+/** Y la de lo que dobla la imagen (estelas.ts), que en el reflejo no sale. */
+export const SIN_REFLEJO = 4;
 
 export const CALIDAD = ligera
   ? { detalle: 0.45, reflejo: 0.3, muestras: 3, gotas: 500, luces: 2, sombra: 1024 }

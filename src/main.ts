@@ -12,6 +12,7 @@ import { Fijado } from './fijar';
 import * as sonido from './sonido';
 import { iniciarEntrada, leerFijar, leerPalancas, leerToque } from './entrada';
 import { crearCiudad } from './ciudad';
+import { SIN_REFLEJO } from './ciudad/calidad';
 import { crearEscena } from './escena';
 import { Fuego } from './fuego';
 import { Jugador, RUIDO } from './jugador';
@@ -58,6 +59,7 @@ escena.add(jugador.grupo);
 const sofi = new Sofi(bloques, jugador, enemigos);
 escena.add(sofi.grupo);
 const camara = new CamaraOrbital(solidos);
+camara.camara.layers.enable(SIN_REFLEJO);
 const efectos = new Efectos(escena, enemigos);
 const estilo = new Estilo();
 /** Vuelve a empezar. */
@@ -69,7 +71,6 @@ function empezar() {
   fijado.soltar();
   fuego.reiniciar();
   disparos.reiniciar();
-  efectos.borrarCerco();
   combate.reiniciar();
   camara.cortar();
   cuadrilla.reiniciar(jugador.grupo.position);
@@ -143,7 +144,7 @@ latigadora.alSoltarse = () => {
   marcador.anunciar('¡Suelto!', 'Ataca: contragolpe', 1000, true);
 };
 latigadora.alRestallar = (sitio) => {
-  efectos.onda(sitio, 0.8, true);
+  efectos.onda(sitio, 0.8);
   efectos.rozar(sitio.setY(sitio.y + 0.05), new THREE.Vector3(0, 1, 0), 16);
   efectos.temblar(0.05);
   sonido.restalla();
@@ -192,6 +193,7 @@ jugador.alLlegar = () => {
   sonido.magiaLlega();
 };
 const fuego = new Fuego(escena, bloques, enemigos);
+fuego.alChispear = (sitio, rumbo, cuantas) => efectos.humear(sitio, rumbo, cuantas);
 jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
   fuego.lanzar(sitio, rumbo, carga, blanco);
   sigilo.sonar(jugador.grupo.position, RUIDO.magia);
@@ -260,6 +262,8 @@ for (let i = 0; i < 2; i++) {
 paso('reflejo');
 
 const reloj = new THREE.Timer();
+/** A qué altura está el suelo que pisa: ahí rebotan las chispas. */
+let suelo = 0;
 renderer.setAnimationLoop(() => {
   reloj.update();
   // Tope para que una pausa larga (pestaña oculta) no provoque un salto.
@@ -313,7 +317,8 @@ renderer.setAnimationLoop(() => {
   for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);
   ella.actualizar(dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
-  efectos.actualizar(camara.camara, dt);
+  if (jugador.enSuelo) suelo = jugador.grupo.position.y;
+  efectos.actualizar(camara.camara, dt, suelo);
   fuego.dibujar(camara.camara, dt, jugador.fuegoEnMano > 0 ? jugador.palma(palma) : undefined, jugador.fuegoEnMano);
   fijado.dibujar(camara.camara);
   marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : jugador.estado === 'atado' ? latigadora.forcejeo : undefined);

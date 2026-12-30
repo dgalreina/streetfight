@@ -471,7 +471,7 @@ export class Jugador implements Luchador {
     this.muneco.grupo.position.x = this.muneco.apartado + (this.temblor > 0 ? (Math.random() - 0.5) * 0.07 * this.temblor : 0);
     this.brillo = Math.max(0, this.brillo - dt / 0.3);
     // Encendido, pero no tanto que deje de vérsele el cuerpo.
-    this.muneco.destellar(this.temblor ** 2, 0.5 * this.brillo, 0, 0.16 * this.brillo);
+    this.muneco.destellar(this.temblor ** 2 * 0.04, 0.5 * this.brillo, 0, 0.16 * this.brillo);
   }
 
   /** Pierde el fuego que tuviera entre manos. */

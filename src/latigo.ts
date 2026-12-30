@@ -5,6 +5,8 @@
 import { deshacible } from './deshacer';
 import * as THREE from 'three/webgpu';
 import { normalView, positionViewDirection, positionWorld } from 'three/tsl';
+import { SIN_REFLEJO } from './ciudad/calidad';
+import { relampagos, tinta } from './estelas-latigo';
 import type { Plano } from './topes';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -25,14 +27,15 @@ const PASO_FISICA = 1 / 120;
 const ENROSCA = { giro: 8.2, sube: 0.13 };
 const GRUESO = 0.02;
 /** Hacia atrás en el tiempo, lo que dura la estela. */
-const ESTELA = 9;
+const ESTELA = 14;
 /** Tramos entre dos posiciones: en un giro rápido, sin ellos la estela sale a trozos rectos. */
 const TRAMOS = 4;
 const FILAS = (ESTELA - 1) * TRAMOS + 1;
 const AZUL = new THREE.Color(0.1, 0.38, 1);
 /** Cuando va a pegar. */
-const ROJO = new THREE.Color(3.2, 0.4, 0.25);
-const ROJIZO = new THREE.Color(1, 0.1, 0.06);
+const VIVO = new THREE.Color(2, 0.32, 3.4);
+/** Y lo que deja en el aire, siempre (lo eligió el usuario el 30-12-2026: espada azul y estela morada). */
+const MORADO = new THREE.Color(0.5, 0.1, 1);
 /** Lo que se aparta del centro de un cuerpo. */
 const CUERPO = 0.2;
 
@@ -151,7 +154,7 @@ export class Latigo extends THREE.Group {
   suelo = 0;
   /** Dónde está dando contra una pared o una caja. */
   roce?: THREE.Vector3;
-  /** De 0, azul, a 1, rojo: va a pegar. */
+  /** De 0, azul, a 1, morado muy vivo: va a pegar. */
   alarma = 0;
   private readonly encendido = new THREE.MeshBasicMaterial();
   private readonly brillo = new THREE.MeshBasicNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -162,7 +165,10 @@ export class Latigo extends THREE.Group {
   private readonly remate: THREE.Mesh;
   private readonly luz: THREE.InstancedMesh;
   private readonly halo: THREE.InstancedMesh;
+  /** Las dos sobre la misma cinta: relámpagos y, en lo más fuerte, tinta (`negra`). */
   private readonly estela: THREE.Mesh;
+  private readonly estelaNegra: THREE.Mesh;
+  negra = false;
   private readonly antes = this.nudos.map((p) => p.clone());
   private readonly quiere = this.nudos.map((p) => p.clone());
   /** Hacia dónde apuntaba el mango, y cuánto estaba suelto: lo último, primero. */
@@ -199,22 +205,30 @@ export class Latigo extends THREE.Group {
         caras.push(a, a + 1, a + SEGMENTOS + 2, a, a + SEGMENTOS + 2, a + SEGMENTOS + 1);
       }
     g.setIndex(caras);
-    this.estela = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    // Lo viejo que es cada punto y por qué parte del látigo va.
+    const datos = Array.from({ length: n }, (_, j) => [Math.floor(j / (SEGMENTOS + 1)) / (FILAS - 1), (j % (SEGMENTOS + 1)) / SEGMENTOS]);
+    g.setAttribute('dato', new THREE.Float32BufferAttribute(datos.flat(), 2));
+    [this.estela, this.estelaNegra] = [relampagos(), tinta()].map((m) => new THREE.Mesh(g, m));
+    for (const m of [this.estela, this.estelaNegra]) {
+      m.renderOrder = 49;
+      m.layers.set(SIN_REFLEJO);
+    }
     for (const m of [this.asa, this.placas, this.remate]) m.castShadow = true;
     for (const m of [this.asa, this.remate]) m.matrixAutoUpdate = false;
-    this.add(this.asa, this.placas, this.remate, this.luz, this.halo, this.estela);
+    this.add(this.asa, this.placas, this.remate, this.luz, this.halo, this.estela, this.estelaNegra);
     this.traverse((o) => (o.frustumCulled = false));
   }
 
   alarmar(cuanto: number) {
     this.alarma = cuanto;
-    this.encendido.color.setRGB(0.12, 0.62, 2.1).lerp(ROJO, cuanto);
-    this.brillo.color.copy(AZUL).lerp(ROJIZO, cuanto);
+    this.encendido.color.setRGB(0.12, 0.62, 2.1).lerp(VIVO, cuanto);
+    this.brillo.color.copy(AZUL).lerp(MORADO, cuanto);
   }
 
   /** La luz de dentro, que se va cuando ella se deshace. */
   apagar(apagada: boolean) {
-    this.luz.visible = this.halo.visible = this.estela.visible = !apagada;
+    this.luz.visible = this.halo.visible = !apagada;
+    if (apagada) this.estela.visible = this.estelaNegra.visible = false;
   }
 
   /** De golpe donde esté la mano, sin arrastrar lo de antes. */
@@ -396,7 +410,9 @@ export class Latigo extends THREE.Group {
     this.rastro.unshift(ahora);
     this.rastro.length = Math.min(this.rastro.length, ESTELA);
     const { position, color } = this.estela.geometry.attributes;
-    const tono = this.brillo.color;
+    let hay = false;
+    // Cerrada, es una espada y no deja nada (lo pidió el usuario el 30-12-2026).
+    const suelta = THREE.MathUtils.smoothstep(this.suelto, 0.15, 0.45);
     const fila = (k: number) => this.rastro[clamp(k, 0, this.rastro.length - 1)];
     for (let k = 0; k < FILAS; k++) {
       const [n, f] = [Math.floor(k / TRAMOS), (k % TRAMOS) / TRAMOS];
@@ -408,10 +424,14 @@ export class Latigo extends THREE.Group {
         const en = (e: number) => a[i * 3 + e] * pesos[0] + b[i * 3 + e] * pesos[1] + c[i * 3 + e] * pesos[2] + d[i * 3 + e] * pesos[3];
         position.setXYZ(j, en(0), en(1), en(2));
         const rapidez = Math.hypot(b[i * 3] - c[i * 3], b[i * 3 + 1] - c[i * 3 + 1], b[i * 3 + 2] - c[i * 3 + 2]) / dt;
-        const brillo = THREE.MathUtils.smoothstep(rapidez, 5, 22) * (1 - k / (FILAS - 1)) ** 1.6 * (0.14 + 0.62 * (i / SEGMENTOS) ** 2);
-        color.setXYZ(j, tono.r * brillo, tono.g * brillo, tono.b * brillo);
+        const brillo = suelta * THREE.MathUtils.smoothstep(rapidez, 9, 24) * (1 - k / (FILAS - 1)) ** 1.6 * (0.14 + 0.62 * (i / SEGMENTOS) ** 2);
+        hay ||= brillo > 0.02;
+        color.setXYZ(j, MORADO.r * brillo, MORADO.g * brillo, MORADO.b * brillo);
       }
     }
     position.needsUpdate = color.needsUpdate = true;
+    // Quieto no se dibuja.
+    this.estela.visible = hay && this.luz.visible && !this.negra;
+    this.estelaNegra.visible = hay && this.luz.visible && this.negra;
   }
 }

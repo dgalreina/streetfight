@@ -40,6 +40,7 @@ sol.target = foco;
 for (const l of azules) l.target = foco;
 
 const camara = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+camara.layers.enableAll();
 camara.position.set(-2.2, 1.7, 5);
 const orbita = new OrbitControls(camara, renderer.domElement);
 orbita.target.set(0, 0.95, 0);
