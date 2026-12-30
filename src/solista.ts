@@ -19,7 +19,12 @@ const VALE = 4;
 /** Segundos que se atiene a lo que ha decidido. */
 const PLAN = 7;
 /** Lo que se espera a que esté pensada la primera frase, ya delante de él; y al ganar, a empezar el gesto. */
-const TARDA = { llega: 6, gana: 0.9 };
+const TARDA = { llega: 12, gana: 0.9 };
+/**
+ * Sus últimas palabras. Las piensa antes, cuando le queda poca vida (esa parte), para soltarlas sin esperas en el golpe que la mata: una sola
+ * toma, con el grito de dolor y la frase (lo pidió el 30-12-2026: el grito aparte y la frase en calma no parecían la misma).
+ */
+const FINAL = { presiente: 0.4 };
 /** Cuánto tiene que haber girado a su alrededor en el último segundo (radianes) para que cuente como entrar por un lado. */
 const DE_LADO = 0.35;
 /** A cuántos metros cuenta como que se le echa encima, y como que se aparta. */
@@ -70,6 +75,10 @@ export class Solista {
   private sinPensar = 0;
   private saludo = false;
   private gano = false;
+  /** Otra cabeza para lo último, que no corte la de la pelea; y lo que ha pensado decir. */
+  private readonly despedida = new Mente();
+  private adios?: { dice: string; audio?: ArrayBuffer };
+  private presentido = false;
   private acabada = false;
   private caido = 0;
   private lista?: { audio: ArrayBuffer; dice: string; edad: number };
@@ -108,12 +117,15 @@ export class Solista {
     this.costumbres.clear();
     this.rastro = [];
     this.encima = false;
-    this.saludo = this.gano = this.acabada = false;
+    this.saludo = this.gano = this.acabada = this.presentido = false;
+    this.despedida.olvidar();
+    this.adios = undefined;
     this.silencio = this.sinPensar = this.caido = this.sinAcercarse = 0;
     this.lista = this.suyo = undefined;
     this.primera = this.dijo = '';
     this.ella.pensando = false;
     this.ella.plan = undefined;
+    this.ella.porDecir = true;
     const { peleas } = this;
     const antes = peleas.length
       ? `Ya te has enfrentado a él, con otros cuerpos, y lo recuerdas todo. ${peleas.map((p, i) => `${i === peleas.length - 1 ? 'La última vez' : 'Una vez anterior'} ${p.gano ? 'lo derrotaste, y ha vuelto' : 'él acabó con tu cuerpo, y ahora estás en este'}.${p.resumen ? ` ${p.resumen}` : ''}${p.dijo ? ` Lo último que le dijiste: «${p.dijo}»` : ''}`).join(' ')} No lo recibas con nada parecido a esto, que ya se lo has dicho: ${peleas.map((p) => `«${p.saludo}»`).join(' ')}.`
@@ -264,15 +276,14 @@ export class Solista {
   }
 
   actualizar(dt: number) {
-    if (this.ella.vida <= 0 && this.saludo && !this.acabada && this.ella.estado !== 'fuera') {
-      this.mente.cortar();
-      this.apuntar(false);
-    }
+    if (this.ella.vida <= 0 && this.ella.estado !== 'fuera') return this.morir();
     if (!this.pelea) return;
+    this.ella.porDecir = !this.saludo || this.voces.pendiente(this.ella);
     this.mirar(dt);
     this.silencio = this.voces.libre ? this.silencio + dt : 0;
     this.sinPensar += dt;
     if (this.jugador.vida <= 0) return this.vencer(dt);
+    if (!this.presentido && this.saludo && this.ella.vida < this.ella.vidaMaxima * FINAL.presiente) this.presentir();
     if (!this.ella.sabe || this.ella.tranquilo) return;
     if (!this.saludo) {
       // Lo está apuntando: se lo dice en cuanto lo tenga.
@@ -328,6 +339,43 @@ export class Solista {
       this.gano = true;
       this.soltar();
     }
+  }
+
+  /** Piensa ya lo que dirá si la vence: se lo guarda hasta entonces. */
+  private presentir() {
+    this.presentido = true;
+    const dichas = this.peleas.map((p) => p.dijo).filter(Boolean);
+    const ultimas = this.novedades;
+    this.despedida.heredar(this.mente);
+    void this.despedida.pensar(
+      `Estás a punto de caer. Lo que digas ahora no lo oirá todavía: es lo que te saldrá si el siguiente golpe acaba con este cuerpo. Esta vez no te calles, y usa el tono «muere». Primero, un grito de dolor escrito (como «¡Aaaah!», «¡Aaagh!» o «¡Nooo…!»), y detrás, entrecortadas con puntos suspensivos, muy pocas palabras tuyas, cinco como mucho, por lo que ha pasado en esta pelea, que sepa que esto no acaba aquí. ${ultimas ? `Lo último, por orden: ${ultimas}. ` : ''}${this.ahora}${dichas.length ? ` No repitas nada de esto, que ya se lo dijiste: ${dichas.map((d) => `«${d}»`).join(' ')}.` : ''}`,
+      ({ dice, tono }) => (this.adios = dice && tono === 'muere' ? { dice } : undefined),
+      (audio) => {
+        if (!this.adios || this.acabada) return;
+        this.adios.audio = audio;
+        this.ella.muereHablando = true;
+      },
+      () => {},
+    );
+  }
+
+  /** La ha vencido: suelta lo que tenía pensado (lo pidió el 30-12-2026: cada vez lo que ella quiera). Si no estaba listo, solo grita. */
+  private morir() {
+    if (!this.acabada) {
+      this.mente.cortar();
+      this.despedida.cortar();
+      this.lista = undefined;
+      this.ella.pensando = false;
+      this.apuntar(false);
+      const { adios } = this;
+      if (adios?.audio) {
+        this.voces.soltar(this.ella, adios.audio, 0, true);
+        this.peleas.at(-1)!.dijo = adios.dice;
+        this.guardar();
+      }
+      this.adios = undefined;
+    }
+    this.ella.porDespedir = this.voces.resta(this.ella);
   }
 
   /** Cómo ha ido, para la próxima. */

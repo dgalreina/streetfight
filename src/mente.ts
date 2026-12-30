@@ -6,7 +6,7 @@ import { apuntar } from './gasto';
 
 export const HACE = ['atacar', 'esperar', 'lejos', 'atrapar', 'rodear'] as const;
 export type Hace = (typeof HACE)[number];
-export const TONOS = ['baja', 'firme', 'gritos'] as const;
+export const TONOS = ['baja', 'firme', 'gritos', 'muere'] as const;
 
 export interface Decision {
   /** Vacío si se calla. */
@@ -40,6 +40,11 @@ export class Mente {
 
   get pensando() {
     return this.corte !== undefined;
+  }
+
+  /** Sigue la conversación por donde la lleva otra, sin tocársela. */
+  heredar(otra: Mente) {
+    this.hilo = [...otra.hilo];
   }
 
   /** Pelea nueva: lo que estuviera pensando ya no vale. */

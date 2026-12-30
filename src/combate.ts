@@ -293,7 +293,6 @@ export class Combate {
     this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], e instanceof Latigadora ? undefined : efectos.nuevaEstela()));
     enemigos.forEach((enemigo) => {
       enemigo.alCaer = sonido.caida;
-      enemigo.alAvisar = sonido.aviso;
       enemigo.alCortar = sonido.tajo;
       enemigo.alDisparar = (sitio) => {
         disparos.lanzar(enemigo, sitio);

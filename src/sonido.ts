@@ -1,4 +1,7 @@
-/** Sonidos hechos por código, sin archivos. El navegador no deja sonar nada hasta el primer toque. */
+/**
+ * Sonidos hechos por código, menos los de la espada y el de Xemini al deshacerse, que son de ElevenLabs (public/sonidos; los pidió y los eligió el usuario el
+ * 30-12-2026): tres de cada, que se van alternando. El navegador no deja sonar nada hasta el primer toque.
+ */
 let audio: AudioContext | undefined;
 let salida: AudioNode;
 let ruido: AudioBuffer;
@@ -28,6 +31,8 @@ export function encender() {
     for (let i = 0; i < datos.length; i++) datos[i] = Math.random() * 2 - 1;
     eco = calle(audio);
     eco.connect(tope);
+    llover(audio);
+    cargar(audio);
   }
   if (audio.state !== 'running') void audio.resume().catch(() => {});
 }
@@ -38,6 +43,82 @@ export const despierto = () => audio?.state === 'running';
 /** Por dónde sacar las voces, si ya puede sonar algo. */
 export function altavoz() {
   return audio?.state === 'running' ? { contexto: audio, tope, eco } : undefined;
+}
+
+type Muestra = 'tajo' | 'golpe' | 'choque' | 'deshace';
+const muestras: Record<Muestra, AudioBuffer[]> = { tajo: [], golpe: [], choque: [], deshace: [] };
+const ultima: Partial<Record<Muestra, AudioBuffer>> = {};
+
+function cargar(ctx: AudioContext) {
+  for (const cual of Object.keys(muestras) as Muestra[]) {
+    for (const n of [1, 2, 3]) {
+      void fetch(`${import.meta.env.BASE_URL}sonidos/${cual}-${n}.mp3`)
+        .then((r) => r.arrayBuffer())
+        .then((datos) => ctx.decodeAudioData(datos))
+        .then((audio) => muestras[cual].push(audio))
+        .catch(() => {}); // Sin ese, suena el de código.
+    }
+  }
+}
+
+/** Una de las grabaciones, nunca la misma dos veces seguidas; si aún no han llegado, no suena y dice que no. */
+function grabado(cual: Muestra, fuerza: number, tono = 1) {
+  if (audio?.state !== 'running') return false;
+  const suyas = muestras[cual];
+  const otras = suyas.length > 1 ? suyas.filter((a) => a !== ultima[cual]) : suyas;
+  if (!otras.length) return false;
+  const fuente = audio.createBufferSource();
+  fuente.buffer = ultima[cual] = otras[Math.floor(Math.random() * otras.length)];
+  fuente.playbackRate.value = tono * (0.95 + Math.random() * 0.1);
+  const volumen = audio.createGain();
+  volumen.gain.value = fuerza;
+  fuente.connect(volumen).connect(salida);
+  fuente.start();
+  return true;
+}
+
+/**
+ * La lluvia, que no para (30-12-2026): un siseo con sus gotas, hecho una vez y repetido. Va aparte de la música y de los golpes, muy por
+ * debajo de todo.
+ */
+const LLUVIA = { volumen: 0.011, dura: 9, gotas: 260, gordas: 7 };
+
+function llover(ctx: AudioContext) {
+  const hz = ctx.sampleRate;
+  const largo = hz * LLUVIA.dura;
+  const cinta = ctx.createBuffer(2, largo, hz);
+  for (let lado = 0; lado < 2; lado++) {
+    const datos = cinta.getChannelData(lado);
+    const blanco = Float32Array.from({ length: largo }, () => Math.random() * 2 - 1);
+    // El siseo: ruido sin lo grave ni lo muy agudo. Se da una vuelta de más para que el final empalme con el principio.
+    const [bajo, alto] = [1 - Math.exp((-2 * Math.PI * 500) / hz), 1 - Math.exp((-2 * Math.PI * 5500) / hz)];
+    let [grave, suave] = [0, 0];
+    for (let i = -hz; i < largo; i++) {
+      const v = blanco[(i + largo) % largo];
+      grave += bajo * (v - grave);
+      suave += alto * (v - grave - suave);
+      // Arrecia y afloja un poco, sin que se note dónde se repite.
+      if (i >= 0) datos[i] = suave * (0.55 + 0.07 * Math.sin((2 * Math.PI * 2 * i) / largo + lado));
+    }
+    // Las gotas: muchas diminutas y, de vez en cuando, una que cae cerca.
+    const gota = (fuerza: number, dura: number, tono: number) => {
+      const desde = Math.floor(Math.random() * largo);
+      const giro = (2 * Math.PI * tono) / hz;
+      for (let k = 0; k < dura * hz; k++) datos[(desde + k) % largo] += fuerza * Math.exp((-5 * k) / (dura * hz)) * Math.sin(giro * k);
+    };
+    for (let i = 0; i < LLUVIA.gotas * LLUVIA.dura; i++) gota(0.5 * Math.random() ** 3, 0.002 + 0.004 * Math.random(), 2000 + 5000 * Math.random());
+    for (let i = 0; i < LLUVIA.gordas * LLUVIA.dura; i++) gota(0.25 + 0.45 * Math.random() ** 2, 0.008 + 0.012 * Math.random(), 900 + 1700 * Math.random());
+  }
+  const fuente = ctx.createBufferSource();
+  fuente.buffer = cinta;
+  fuente.loop = true;
+  const volumen = ctx.createGain();
+  volumen.gain.value = 0;
+  volumen.gain.setTargetAtTime(LLUVIA.volumen / 0.28, ctx.currentTime, 0.8);
+  fuente.connect(volumen).connect(ctx.destination);
+  fuente.start();
+  // Con la pestaña oculta el juego se para; la lluvia, también.
+  document.addEventListener('visibilitychange', () => volumen.gain.setTargetAtTime(document.hidden ? 0 : LLUVIA.volumen / 0.28, ctx.currentTime, 0.1));
 }
 
 /** Eco de calle: rebota en unas cuantas fachadas y se pierde. */
@@ -91,10 +172,12 @@ function nota(forma: OscillatorType, de: number, a: number, fuerza: number, dura
 }
 
 export function tajo(fuerte: boolean) {
+  if (grabado('tajo', fuerte ? 0.75 : 0.5, fuerte ? 0.9 : 1.05)) return;
   soplo('bandpass', fuerte ? 350 : 600, fuerte ? 1900 : 2800, 1.4, fuerte ? 0.6 : 0.4, fuerte ? 0.2 : 0.11, fuerte ? 0.4 : 0.26);
 }
 
 export function impacto(fuerte: boolean) {
+  if (grabado('golpe', fuerte ? 1.1 : 0.8, fuerte ? 0.92 : 1.05)) return;
   const v = 0.94 + Math.random() * 0.12;
   soplo('lowpass', 5200, 300, 0.7, fuerte ? 1 : 0.75, 0.002, fuerte ? 0.24 : 0.15);
   nota('sine', 170 * v, 42, fuerte ? 1 : 0.7, fuerte ? 0.34 : 0.18);
@@ -156,6 +239,7 @@ export function quiebra() {
 
 /** Xemini se deshace en luz: un soplo que sube y un tintineo que se aleja. */
 export function deshace(cerca: number) {
+  if (grabado('deshace', 0.9 * cerca)) return;
   soplo('bandpass', 700, 5200, 1.4, 0.5 * cerca, 0.9, 2);
   nota('sine', 110, 330, 0.22 * cerca, 1.6);
   [1320, 1760, 1980, 2640, 2960, 3520].forEach((f, i) => setTimeout(() => nota('sine', f, f * 1.03, 0.07 * cerca, 0.7), 420 + i * 210 + Math.random() * 90));
@@ -166,18 +250,6 @@ export function herida(fuerte: boolean) {
   soplo('lowpass', 1500, 160, 0.8, fuerte ? 1 : 0.8, 0.002, fuerte ? 0.3 : 0.2);
   nota('sine', 120, 34, 1, fuerte ? 0.42 : 0.26);
   nota('sawtooth', 210, 70, 0.16, 0.16);
-}
-
-/** La espada del enemigo brilla: va a cortar. */
-export function aviso() {
-  nota('sine', 1760, 1720, 0.2, 0.3);
-  nota('sine', 2640, 2600, 0.12, 0.22);
-}
-
-/** Lo han descubierto. */
-export function descubierto() {
-  nota('triangle', 520, 880, 0.3, 0.12);
-  nota('triangle', 880, 1240, 0.26, 0.28);
 }
 
 /** Teletransporte: una llamarada que se aleja, y llega con un golpe de fuego y aire. */
@@ -210,6 +282,7 @@ export function fuegoEstalla(carga: number) {
 
 /** Dos espadas que se encuentran. */
 export function choque(largo: boolean) {
+  if (grabado('choque', largo ? 1 : 0.75, largo ? 0.95 : 1.05)) return;
   const v = 0.96 + Math.random() * 0.08;
   for (const [f, fuerza] of [[1240, 0.2], [1870, 0.17], [2790, 0.13], [4180, 0.1], [5630, 0.06]]) nota('triangle', f * v, f * v * 0.992, fuerza, largo ? 1.1 : 0.7);
   soplo('highpass', 6500, 2200, 0.8, 0.9, 0.001, 0.14);

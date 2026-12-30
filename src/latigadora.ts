@@ -58,12 +58,14 @@ const REMATADA = 0.35;
 /** Segundos que tarda en enlazar una postura con otra. */
 const ENLAZA = 0.2;
 /** Vencida: a los cuántos segundos empieza a deshacerse, ya de rodillas, y lo que mide así, en metros. */
-const ACABA = { empieza: 1.15, alto: 1.42 };
+const ACABA = { empieza: 1.5, alto: 1.42 };
+/** Sus últimas palabras: en qué punto de la caída se queda mientras las dice, ya de rodillas, y cuánto antes de acabarlas empieza a deshacerse. */
+const DESPEDIDA = { rodillas: 1.4, antes: 0.4 };
 /** Lo mismo, si cae tumbada. */
 const TENDIDA = { empieza: 0.45, alto: 0.5 };
 
 /** Al presentarse, lo más que aguanta apuntándote, lo que tarda en ir y venir la postura, y lo cerca que hay que ponerse para que lo deje. */
-const PRESENTA = { aguanta: 7, respira: 1.5, cerca: 2.8 };
+const PRESENTA = { aguanta: 18, respira: 1.5, cerca: 2.8 };
 
 /** Peleando solo grita; habla cuando la dejan libre (lo pidió el 29-12-2026): tan lejos, y tanto rato sin golpes. Si te acercas a `calla`, se calla y pelea. */
 const LIBRE = { lejos: 5, calla: 3, tranquila: 0.8 };
@@ -142,6 +144,13 @@ export class Latigadora extends Enemigo {
   private presentada = false;
   /** Segundos que lleva apuntándote con la espada; nada, si no lo está haciendo. */
   private apuntando?: number;
+  /** Aún no ha dicho, entera, la frase con la que te recibe (lo lleva solista.ts); y si ya se la ha oído empezar. */
+  porDecir = false;
+  /** Tiene pensado qué decir al morir (lo pone solista.ts), y los segundos que le quedan diciéndolo. */
+  muereHablando = false;
+  porDespedir = 0;
+  private aguardando = 0;
+  private hablo = false;
   /** Hablándote con gestos; `aunque`, estés donde estés. */
   private hablando?: { aunque: boolean };
   private queGesto = Math.floor(Math.random() * AL_HABLAR.length);
@@ -208,6 +217,8 @@ export class Latigadora extends Enemigo {
   venir(x: number, z: number) {
     this.reiniciar(x, z, 0, VIDA, 1, 1, 'latigo');
     this.presentada = this.encendida = false;
+    this.porDecir = this.hablo = this.muereHablando = false;
+    this.porDespedir = 0;
     this.deshacer.olvidar();
     this.seguidas = this.sinEsquivar = this.forcejeo = 0;
     this.atrapado = this.anterior = undefined;
@@ -237,6 +248,7 @@ export class Latigadora extends Enemigo {
   }
 
   protected override acabar() {
+    if (this.porDespedir > DESPEDIDA.antes) this.tiempo = Math.min(this.tiempo, TENDIDA.empieza);
     this.deshacerse(TENDIDA);
   }
 
@@ -253,6 +265,13 @@ export class Latigadora extends Enemigo {
   }
 
   // --- Lo que ven los demás.
+
+  /** Ya se pelea: ha acabado de presentarse (desde que se calla, aunque aún esté bajando la espada), o le han dado antes. */
+  get peleando() {
+    if (this.estado === 'fuera') return false;
+    const callada = this.apuntando === undefined || (this.hablo && !this.porDecir);
+    return this.vida < this.vidaMaxima || (this.presentada && callada);
+  }
 
   /** Con qué está atacando. */
   get conQue() {
@@ -667,6 +686,11 @@ export class Latigadora extends Enemigo {
     const antes = this.tiempo - dt;
     if (this.estado === 'roto') {
       this.frenar(6, dt);
+      // De rodillas, respirando, hasta que casi ha acabado de hablar.
+      if (this.porDespedir > DESPEDIDA.antes && this.tiempo > DESPEDIDA.rodillas - 0.1) {
+        this.aguardando += dt;
+        this.tiempo = DESPEDIDA.rodillas - 0.1 + 0.08 * Math.sin(this.aguardando * 2.6);
+      }
       this.deshacerse(ACABA);
       return;
     }
@@ -695,7 +719,8 @@ export class Latigadora extends Enemigo {
       return;
     }
     // Te apunta hasta que acaba de hablar, respirando.
-    if (this.apuntando !== undefined && this.tiempo > APUNTA.desde && antes < APUNTA.hasta && this.habla > 0 && this.apuntando < PRESENTA.aguanta) {
+    if (this.apuntando !== undefined && this.habla > 0) this.hablo = true;
+    if (this.apuntando !== undefined && this.tiempo > APUNTA.desde && antes < APUNTA.hasta && this.porDecir && this.apuntando < PRESENTA.aguanta) {
       this.apuntando += dt;
       this.tiempo = lerp(APUNTA.desde, APUNTA.hasta, 0.5 - 0.5 * Math.cos((this.apuntando * Math.PI) / PRESENTA.respira));
     }
@@ -832,7 +857,7 @@ export class Latigadora extends Enemigo {
     const { cara } = chica;
     const caida = this.vida === 0 && this.sufre === 0;
     cara.duele = THREE.MathUtils.damp(cara.duele, this.sufre > 0 ? 1 : 0, this.sufre > 0 ? 30 : 7, dt);
-    cara.abre = THREE.MathUtils.damp(cara.abre, caida ? 0.22 : Math.max(this.abreBoca, this.sufre > 0 ? 0.3 : 0), 28, dt);
+    cara.abre = THREE.MathUtils.damp(cara.abre, Math.max(this.abreBoca, caida ? 0.22 : this.sufre > 0 ? 0.3 : 0), 28, dt);
     chica.colocar(dt);
     const baja = this.centro.y;
     chica.cadera(this.centro);

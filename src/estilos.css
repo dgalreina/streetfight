@@ -602,6 +602,11 @@ canvas {
   font-size: 22px;
 }
 
+.musica > span {
+  font-size: inherit;
+  opacity: 0.75;
+}
+
 .medidas {
   position: fixed;
   left: calc(12px + env(safe-area-inset-left));

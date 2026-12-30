@@ -173,6 +173,11 @@ export class CamaraOrbital {
     if (sitio < toma.distancia * CABE.parte) Object.assign(toma, { lado: undefined, inclinacion: undefined, distancia: CABE.acerca });
   }
 
+  /** El plano que haya no avanza: aguanta donde está (la órbita sigue). */
+  sostener() {
+    if (this.toma) this.tiempoToma = Math.min(this.tiempoToma, this.toma.entra + 1.2);
+  }
+
   /** Acaba el plano que haya, y vuelve. */
   desenfocar() {
     if (this.toma) this.tiempoToma = Math.max(this.tiempoToma, this.toma.dura);

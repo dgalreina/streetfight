@@ -25,6 +25,8 @@ const INDICA: Record<(typeof TONOS)[number], string> = {
   baja: '[cold, menacing, low voice]',
   firme: '[firm, hard, commanding voice]',
   gritos: '[shouting aggressively in the middle of a sword fight]',
+  // Sus últimas palabras: una sola toma con el grito y la frase (las eligió el usuario el 30-12-2026).
+  muere: '[screaming in agony, then gasping in severe pain, strained broken voice, dying, struggling to speak]',
 };
 
 const INSTRUCCIONES = `Eres ${latigadora.nombre}. No escribes un personaje: eres ella, en mitad de una pelea a espada contra un hombre, y piensas y hablas por ti misma. El mundo está en guerra; él quiere acabar con quien manda en tu compañía, y tú estás para impedírselo. ${latigadora.como}
@@ -41,7 +43,7 @@ Cada mensaje es lo que acabas de ver y sentir. Entiéndelo como quien pelea de v
 - No nombras a nadie, ni sitios, ni a quien te manda.
 
 dice: lo que sale de tu boca, sin acotaciones; vacío si te callas.
-tono: «baja», fría y amenazante, lo normal en calma; «firme», si ordenas o avisas; «gritos», solo si estás malherida o fuera de ti.
+tono: «baja», fría y amenazante, lo normal en calma; «firme», si ordenas o avisas; «gritos», solo si estás malherida o fuera de ti; «muere», solo cuando te pidan tus últimas palabras.
 hace: lo que haces a continuación, que tiene que cuadrar con lo que dices. Llevas tú la pelea: eliges según lo que te ha funcionado y lo que no. Eres una gladiadora, no una guardia: si se aparta, si lleva un rato sin venir, si está tocado o te tira cosas de lejos, ve tú a por él, y a veces díselo antes. Esperar, solo si es una trampa, y no dos veces seguidas. «atacar»: te echas encima con la espada. «esperar»: te quedas quieta y que venga él. «lejos»: guardas la distancia y usas el látigo. «atrapar»: intentas engancharlo con el látigo. «rodear»: das vueltas buscándole un lado.`;
 
 const FORMA = {
@@ -97,7 +99,8 @@ export async function* pensar(datos: unknown, claves: Claves, corte: AbortSignal
         eleven = suya?.gastado ?? 0;
         fallo = suya?.fallo;
         let audio = suya?.audios[0];
-        if (!audio) {
+        // Morirse, con la de reserva, sonaría leído: mejor solo el grito.
+        if (!audio && dicho.tono !== 'muere') {
           const reserva = await recitar([dice], LATIGADORA, claves.chirp, corte);
           dolares += (reserva.gastado * PRECIO_RESERVA) / 1e6;
           audio = reserva.audios[0];

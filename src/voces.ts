@@ -19,6 +19,8 @@ export interface Hablante {
   abreBoca?: number;
   /** Su voz ya viene actuada: suena tal cual, igual de cerca y de fuerte que sus gritos, para que se note que es la misma persona. */
   readonly actuada?: boolean;
+  /** Al morir no grita aparte: sus últimas palabras ya empiezan con el grito. */
+  readonly muereHablando?: boolean;
 }
 
 /** Trozos por segundo en que se mide la voz para mover la boca. */
@@ -112,6 +114,8 @@ interface Dicho {
   espera: number;
   /** Una respuesta, que ya viene con su sonido. */
   lista?: Lista;
+  /** Sus últimas palabras: suenan aunque ya no tenga vida. */
+  ultima?: boolean;
 }
 
 /** Que suene desde donde está: más flojo de lejos, y por su lado. */
@@ -129,7 +133,7 @@ export class Voces {
   /** Quién contesta con ese carácter, si está para contestar. */
   buscar?: (voz: number) => Hablante | undefined;
   private cola: Dicho[] = [];
-  private suena?: { quien: Hablante; momento: Momento; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode; labios?: Labios };
+  private suena?: { quien: Hablante; momento: Momento; ultima?: boolean; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode; labios?: Labios };
   private queda = 0;
   private quejado = -Infinity;
   /** Con cuánta vida estaba cada uno la última vez que se quejó. */
@@ -137,6 +141,17 @@ export class Voces {
   /** Los quejidos que están sonando. */
   private ayes: { quien: Hablante; fuente: AudioBufferSourceNode; volumen: GainNode; lado: StereoPannerNode; hasta: number; labios?: Labios }[] = [];
   private readonly bocas = new Set<Hablante>();
+
+  /** Está hablando o tiene algo en la cola. */
+  pendiente(quien: Hablante) {
+    return this.suena?.quien === quien || this.cola.some((d) => d.quien === quien);
+  }
+
+  /** Segundos que le quedan de lo que está diciendo; sin fin si aún no ha empezado a sonar, y 0 si no tiene nada. */
+  resta(quien: Hablante) {
+    if (this.suena?.quien === quien) return this.suena.fuente ? Math.max(0, this.queda) : Infinity;
+    return this.cola.some((d) => d.quien === quien) ? Infinity : 0;
+  }
 
   /** Nadie habla ni espera para hablar. */
   get libre() {
@@ -172,8 +187,8 @@ export class Voces {
   }
 
   /** Dice algo que ya trae su sonido. */
-  soltar(quien: Hablante, audio: ArrayBuffer, espera = 0) {
-    this.cola.push({ quien, momento: 'suya', espera, lista: { quien: quien.voz, audio } });
+  soltar(quien: Hablante, audio: ArrayBuffer, espera = 0, ultima = false) {
+    this.cola.push({ quien, momento: 'suya', espera, ultima, lista: { quien: quien.voz, audio } });
   }
 
   /** Se callan de golpe si estaban charlando de camino. */
@@ -184,6 +199,11 @@ export class Voces {
 
   /** Le han dado: si estaba hablando se corta a media palabra, y se queja. Si lo han matado, grita siempre. */
   golpear(quien: Hablante, ahogado = false) {
+    if (quien.vida === 0 && quien.muereHablando) {
+      if (this.suena?.quien === quien && !this.suena.ultima) this.parar();
+      this.cola = this.cola.filter((d) => d.quien !== quien || d.ultima);
+      return;
+    }
     const hablaba = this.suena?.quien === quien;
     if (hablaba) {
       // Lo que le iban a contestar ya no viene a cuento.
@@ -275,21 +295,26 @@ export class Voces {
     if (this.suena) {
       this.queda -= dt;
       this.suena.quien.habla = Math.max(0, this.queda);
-      if (this.suena.quien.vida === 0) this.parar(); // Se calla de golpe.
+      if (this.suena.quien.vida === 0 && !this.suena.ultima) this.parar(); // Se calla de golpe.
       else this.situar(oido);
-      if (this.queda <= PISA) this.suena = undefined;
+      // Acabada la frase, ya no está hablando: si no, se quedaba apuntándote callada y la música de pelea no entraba.
+      // Si ya tiene sonido, manda él (arriba); la cuenta es para las que no lo tienen, y por si no avisara.
+      if (this.suena && this.queda <= (this.suena.fuente ? -1 : PISA)) {
+        this.suena.quien.habla = 0;
+        this.suena = undefined;
+      }
     }
     for (const d of this.cola) d.espera -= dt;
-    this.cola = this.cola.filter((d) => d.espera > -(AL_MOMENTO.includes(d.momento) ? CADUCA_YA : CADUCA) && d.quien.vida > 0);
+    this.cola = this.cola.filter((d) => d.espera > -(AL_MOMENTO.includes(d.momento) ? CADUCA_YA : CADUCA) && (d.quien.vida > 0 || d.ultima));
     if (this.suena) return;
     const toca = this.cola.findIndex((d) => d.espera <= 0);
     if (toca >= 0) this.empezar(this.cola.splice(toca, 1)[0], oido);
   }
 
-  private empezar({ quien, momento, lista = this.guion.sacar(quien.voz, momento) }: Dicho, oido: THREE.Camera) {
+  private empezar({ quien, momento, ultima, lista = this.guion.sacar(quien.voz, momento) }: Dicho, oido: THREE.Camera) {
     if (!lista) return; // Se queda sin decir.
     const salida = altavoz();
-    const suena: NonNullable<Voces['suena']> = (this.suena = { quien, momento });
+    const suena: NonNullable<Voces['suena']> = (this.suena = { quien, momento, ultima });
     quien.habla = this.queda = CALLADA;
     const contesta = CON_REPLICA.includes(momento) && lista.replica && this.buscar?.(lista.replica.quien);
     if (contesta) this.cola.unshift({ quien: contesta, momento, lista: lista.replica, espera: 0 });
@@ -331,6 +356,8 @@ export class Voces {
         suena.fuente.connect(empuje).connect(garra).connect(presencia).connect(tiembla).connect(suena.volumen).connect(suena.lado).connect(tope);
         suena.lado.connect(rebote).connect(eco);
         this.situar(oido);
+        // La frase se acaba cuando deja de sonar, no cuando lo diga la cuenta.
+        suena.fuente.onended = () => this.suena === suena && this.parar();
         suena.fuente.start(0, de, dura);
         suena.labios = this.leerLabios(quien, audio, de, tono, contexto);
         apuntar({ frases: 1 });

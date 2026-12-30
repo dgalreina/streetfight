@@ -1,6 +1,7 @@
 /** Botón pequeño de ajustes y su ventana, con lo que se va gastando. Mientras está abierta, el juego se para. */
 import { ahora, euros, eurosVoz, total } from './gasto';
 import type { Medidas } from './medidas';
+import type { Musica } from './musica';
 
 const numero = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
 
@@ -20,14 +21,17 @@ export class Ajustes {
   /** Quiere volver a empezar. */
   alEmpezar?: () => void;
 
-  constructor(private readonly medidas: Medidas) {
+  constructor(
+    private readonly medidas: Medidas,
+    private readonly musica: Musica,
+  ) {
     this.boton.className = 'engranaje';
     this.boton.type = 'button';
     this.boton.tabIndex = -1; // Que el espacio, al saltar, no lo pulse.
     this.boton.setAttribute('aria-label', 'Ajustes');
     this.boton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
     this.fondo.className = 'ajustes';
-    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir otra" tabindex="-1">Volver a empezar<span>›</span></button><section></section></div>';
+    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir musica" tabindex="-1">Música<span></span></button><button type="button" class="medir otra" tabindex="-1">Volver a empezar<span>›</span></button><section></section></div>';
     document.body.append(this.boton, this.fondo);
     // Se usa el puntero y no el clic, que en el móvil está anulado para que no se amplíe la página.
     this.boton.addEventListener('pointerup', () => this.abrir());
@@ -35,6 +39,9 @@ export class Ajustes {
       if ((target as Element).closest('.otra')) {
         this.cerrar();
         this.alEmpezar?.();
+      } else if ((target as Element).closest('.musica')) {
+        this.musica.cambiar();
+        this.pintar();
       } else if ((target as Element).closest('.medir')) {
         this.medidas.alternar();
         this.pintar();
@@ -70,6 +77,7 @@ export class Ajustes {
 
   private pintar() {
     this.fondo.querySelector('.medir')!.setAttribute('aria-checked', String(this.medidas.puestas));
+    this.fondo.querySelector('.musica > span')!.textContent = this.musica.volumen;
     this.fondo.querySelector('section')!.innerHTML = `
       <table>
         <thead><tr><th></th><td>Ahora</td><td>En total</td></tr></thead>

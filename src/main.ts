@@ -19,6 +19,7 @@ import { Jugador, RUIDO } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
 import { Medidas } from './medidas';
+import { Musica } from './musica';
 import { abrirCon, cerrarModelos } from './modelos';
 import { BOTON } from './palancas';
 import { Portada } from './portada';
@@ -74,7 +75,11 @@ function empezar() {
   combate.reiniciar();
   camara.cortar();
   cuadrilla.reiniciar(jugador.grupo.position);
+  vencida = false;
 }
+const musica = new Musica();
+/** Vencida ella, ya no hay música. */
+let vencida = false;
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
@@ -108,6 +113,7 @@ cuadrilla.alEmpezar = () => {
 };
 // Tras Xemini no celebra: la cámara se queda con ella (lo pidió el 29-12-2026, por ahora).
 cuadrilla.alVencer = () => {
+  vencida = true;
   jugador.curar(DESCANSO);
   marcador.guardar();
 };
@@ -152,7 +158,6 @@ latigadora.alRestallar = (sitio) => {
 const { sigilo } = cuadrilla;
 sigilo.alDescubrir = (quien) => {
   efectos.descubrir(quien);
-  sonido.descubierto();
   cuadrilla.mando.avistar(quien);
   if (!quien.tranquilo) ella.ver('lo has vuelto a encontrar, que se había escondido');
 };
@@ -221,7 +226,7 @@ window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
 const medidas = new Medidas(renderer, ella.mente);
-const ajustes = new Ajustes(medidas);
+const ajustes = new Ajustes(medidas, musica);
 ajustes.alEmpezar = empezar;
 
 const suCuerpo = latigadora.cargar(`${import.meta.env.BASE_URL}modelos/chica.glb`);
@@ -288,6 +293,7 @@ renderer.setAnimationLoop(() => {
     marcador.actualizar();
   }
   if (ajustes.abierto || portada.abierta) return dibujar();
+  musica.poner(jugador.vida <= 0 || vencida ? 'nada' : latigadora.peleando ? 'pelea' : 'paseo', latigadora.habla > 0);
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
   const { paso, pasoEnemigos } = combate.tiempos(dt);
   if (leerFijar()) fijado.alternar();
@@ -309,6 +315,7 @@ renderer.setAnimationLoop(() => {
   seguir(jugador.grupo.position, camara.camara);
   estilo.actualizar(paso);
   latigadora.brillar(pasoEnemigos);
+  if (latigadora.porDespedir > 0) camara.sostener();
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);
@@ -329,8 +336,9 @@ setTimeout(() => {
   portada.lista = true;
   contarPor(() => `${portada.abierta ? 'portada' : ajustes.abierto ? 'ajustes' : cuadrilla.paseando ? 'paseo' : 'pelea'} · él ${jugador.estado} ${Math.round(jugador.vida)} · ${enemigos.filter((e) => e.estado !== 'fuera').map((e) => `${e.clase} ${e.estado}`).join(', ')}`);
   abrir();
+  musica.cargar();
   localStorage.removeItem(A_MEDIAS);
 }, 150);
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, ella, marcador, magia, fuego, disparos, seguir, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, ella, marcador, musica, magia, fuego, disparos, seguir, escena } });

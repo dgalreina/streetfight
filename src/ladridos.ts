@@ -1,8 +1,7 @@
 /**
- * Lo que se le oye a Sofi: ladridos, gruñidos, chillidos y gemidos de perros de verdad, en voces/perro. Todo de dominio público (CC0):
- * los ladridos y un gruñido, de un mudi, casi de su tamaño («Small dog barking», de Joseph Sardin, bigsoundbank.com); un chillido, de
- * «Dogs barking and crying #3», del mismo; los demás gruñidos, de «Dog Snarl Grunt Grumble», de qubodup, y los gemidos, de «dog sounds»,
- * los dos en opengameart.org.
+ * Lo que se le oye a Sofi, en voces/perro. Los ladridos y los gruñidos, de ElevenLabs (los eligió el usuario el 30-12-2026: los de antes
+ * sonaban a pedos). Los chillidos y los gemidos, de perros de verdad y de dominio público (CC0): un chillido, de «Dogs barking and crying #3»,
+ * de Joseph Sardin (bigsoundbank.com), y los gemidos, de «dog sounds» (opengameart.org).
  */
 import type * as THREE from 'three/webgpu';
 import { altavoz } from './sonido';
@@ -12,8 +11,8 @@ export type Ladrido = 'ladra' | 'grune' | 'chilla' | 'gime';
 
 /** Volumen de cada cosa, y por cuánto se acelera: es más pequeña que los de las grabaciones. */
 const SUENA: Record<Ladrido, { fuerza: number; tono: number }> = {
-  ladra: { fuerza: 0.85, tono: 1.08 },
-  grune: { fuerza: 0.55, tono: 1.2 },
+  ladra: { fuerza: 0.55, tono: 1 },
+  grune: { fuerza: 0.45, tono: 1 },
   chilla: { fuerza: 0.6, tono: 1.3 },
   gime: { fuerza: 0.36, tono: 1.12 },
 };
