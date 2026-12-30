@@ -5,7 +5,6 @@ import { apagarDestello } from './destello';
 import { vibrarMando } from './entrada';
 import { Estela, reloj } from './estelas';
 import type { Enemigo } from './enemigo';
-import { REMATE_DE_COMBO } from './tajos';
 
 /** Puñado de chispas que saltan, caen y se apagan. */
 export class Chispas {
@@ -51,6 +50,8 @@ export class Chispas {
   }
 }
 
+/** El «!», el «?» y el «…» sobre los enemigos: apagados por ahora (lo pidió el 30-12-2026). */
+const AVISOS: boolean = false;
 /** Segundos que se ve el «!». */
 const SUSTO = 1;
 
@@ -71,7 +72,7 @@ class Barra {
   }
 
   descubrir() {
-    this.susto = SUSTO;
+    if (AVISOS) this.susto = SUSTO;
   }
 
   actualizar(camara: THREE.Camera, dt: number) {
@@ -86,7 +87,7 @@ class Barra {
     if (seVe) this.caja.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
     this.caja.style.setProperty('--vida', String(vida / vidaMaxima));
     this.susto = Math.max(0, this.susto - dt);
-    const texto = this.enemigo.marcado ? '▼' : this.susto > 0 ? '!' : this.enemigo.curando ? '+' : this.enemigo.sabe || this.enemigo.tranquilo ? '' : this.enemigo.disimula ? '…' : '?';
+    const texto = this.enemigo.marcado ? '▼' : this.susto > 0 ? '!' : this.enemigo.curando ? '+' : !AVISOS || this.enemigo.sabe || this.enemigo.tranquilo ? '' : this.enemigo.disimula ? '…' : '?';
     this.caja.classList.toggle('cura', this.enemigo.curando);
     this.alerta.style.opacity = seVe && texto ? '1' : '0';
     if (!seVe || !texto) return;
@@ -193,9 +194,9 @@ export class Efectos {
     this.chispas.estallar(sitio, direccion, Math.min(0.5, cuantas / 90));
   }
 
-  impacto(sitio: THREE.Vector3, direccion: THREE.Vector3, fuerte: boolean, gala = 0) {
+  impacto(sitio: THREE.Vector3, direccion: THREE.Vector3, fuerte: boolean, gala = 0, arde = false) {
     this.chispas.estallar(sitio, direccion, (fuerte ? 0.4 : 0.2) + 0.35 * gala);
-    if (gala >= REMATE_DE_COMBO) this.chispas.arder(sitio, direccion);
+    if (arde) this.chispas.arder(sitio, direccion);
   }
 
   /** El agua que le salta de encima con el golpe que la vence. */

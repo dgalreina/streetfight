@@ -400,6 +400,8 @@ export class Latigadora extends Enemigo {
       this.temblor = 0.7;
       return undefined;
     }
+    // Los finales con fuego son incortables: le deshacen la guardia.
+    if (golpe.rompe) this.guarda = 0;
     if (this.guarda > 0 && this.estado === 'pie' && !golpe.sorpresa && !golpe.lanza && this.deFrente(golpe)) return this.parar(golpe);
     const antes = this.vida;
     const respuesta = super.golpear({ ...golpe, dano });
@@ -409,6 +411,7 @@ export class Latigadora extends Enemigo {
     this.espera = Math.min(this.espera, 0.3);
     if (this.vida === antes) return respuesta;
     // Caer no le borra la cuenta: al levantarse se cubre antes.
+    if (golpe.rompe) return respuesta;
     this.seguidas++;
     if (this.seguidas >= this.aguanta && this.estado === 'pie') this.cubrirse();
     return respuesta;

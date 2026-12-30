@@ -86,6 +86,10 @@ export interface Tajo {
   lanza?: boolean;
   /** De 0 a 1, lo vistoso que es: el tamaño y el color de la estela, los destellos y las ondas. Desde `REMATE_DE_COMBO`, la cámara se acerca. */
   gala?: number;
+  /** La hoja arde y pega mucho más. Solo en el final de dos combos, los que él eligió: el mandoble y el último tajo en el aire (30-12-2026). */
+  arde?: boolean;
+  /** Incortable: no se puede parar cubriéndose. Solo los dos golpes con fuego. */
+  rompe?: boolean;
   /** Las piernas, si lo da en el aire: tiempo; muslo, rodilla y tobillo de la derecha, y luego los de la izquierda. */
   vuelo?: readonly Clave[];
   /** Pausa al impactar, en segundos, y temblor de cámara, en metros. */
@@ -277,7 +281,7 @@ export const MANDOBLE: Tajo = {
   ],
   dosManos: [0.02, 0.66], fina: true,
   filo: 0, activo: [0.25, 0.42], impacto: 0.31, encadena: 0.6, fin: 0.76,
-  dano: 26, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11, gala: 0.9,
+  dano: 46, empuje: 6, derriba: true, pausa: 0.13, temblor: 0.11, gala: 0.9, arde: true, rompe: true,
 };
 
 /** De abajo arriba: manda al enemigo por los aires. */
@@ -363,7 +367,7 @@ export const AEREOS: readonly Tajo[] = [
     ],
   },
   {
-    ...TAJOS[0], nombre: 'aéreo vuelta', empuje: 1, dano: 12, vertical: 3.3, gala: 0.75, distancia: 1.45, pausa: 0.09, temblor: 0.06,
+    ...TAJOS[0], nombre: 'aéreo vuelta', empuje: 1, dano: 36, vertical: 3.3, gala: 0.9, arde: true, rompe: true, distancia: 1.45, pausa: 0.09, temblor: 0.06,
     gira: [0.02, 0.36], encadena: 0.36, fin: 0.54,
     vuelo: [
       [0, 0.4, 0.8, 1, -1.3, 1.3, 0.3],

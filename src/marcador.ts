@@ -1,5 +1,5 @@
 import type { Cuadrilla } from './cuadrilla';
-import { NOTAS, type Estilo } from './estilo';
+import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 
 /** Por debajo de esta parte de la vida, la barra se pone roja. */
@@ -25,17 +25,15 @@ function crear(clase: string, html = '') {
   return caja;
 }
 
-/** Todo lo escrito en pantalla: vida, puntos, nota de estilo, avisos y final. */
+/** Todo lo escrito en pantalla: vida, puntos, avisos y final. */
 export class Marcador {
   private readonly barra = crear('vida jugador', '<i></i><b></b>');
   private readonly cuenta = crear('cuenta');
-  private readonly nota = crear('nota', '<strong></strong><span><i></i></span>');
   private readonly cartel = crear('cartel', '<strong></strong><span></span>');
   private readonly final = crear('final');
   private readonly pulso = crear('pulso', '¡Dale a atacar!<div></div>');
   private record = leerRecord();
   private vida = -1;
-  private notaVista = -1;
   private magiaVista = true;
   private cargaVista = 0;
   private readonly boton = document.querySelector<HTMLElement>('.boton.magia');
@@ -101,16 +99,6 @@ export class Marcador {
       this.boton?.classList.toggle('cargando', carga > 0);
       this.boton?.classList.toggle('llena', carga === 1);
     }
-    const { nota } = this.estilo;
-    if (nota !== this.notaVista) {
-      const [letra] = this.nota.children;
-      letra.textContent = NOTAS[nota].letra;
-      this.nota.dataset.nota = NOTAS[nota].letra;
-      if (nota > this.notaVista) letra.animate([{ scale: 1.9 }, { scale: 1 }], { duration: 260, easing: 'ease-out' });
-      this.notaVista = nota;
-    }
-    this.nota.style.setProperty('--avance', this.estilo.avance.toFixed(3));
-
     if (vencido === this.terminado) return;
     this.terminado = vencido;
     this.desde = performance.now();
@@ -131,10 +119,10 @@ export class Marcador {
   }
 
   private terminar() {
-    const { puntos, mejor } = this.estilo;
+    const { puntos } = this.estilo;
     const superado = this.guardar();
     this.final.innerHTML = `<strong>Has caído</strong>
-      <p>${numero(puntos)} puntos${mejor > 0 ? ` · mejor nota ${NOTAS[mejor].letra}` : ''}</p>
+      <p>${numero(puntos)} puntos</p>
       <p class="${superado ? 'superado' : ''}">${superado ? '¡Nuevo récord!' : `Récord: ${numero(this.record)} puntos`}</p>
       <span>Toca o pulsa cualquier botón para volver a empezar</span>`;
   }

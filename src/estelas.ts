@@ -6,7 +6,6 @@ import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraViewMatrix, exp, float, mix, mx_noise_float, normalize, positionGeometry, screenUV, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { ligera, SIN_REFLEJO } from './ciudad/calidad';
-import { REMATE_DE_COMBO } from './tajos';
 
 type F = Node<'float'>;
 type V2 = Node<'vec2'>;
@@ -276,10 +275,10 @@ export class Estela extends THREE.Group {
     this.add(...this.cintas);
   }
 
-  /** `gala`, de 0 a 1, lo vistoso del golpe: los que cierran un combo arden. `desde`, en qué parte de la hoja empieza. */
-  lucir(gala: number, desde = 0.12) {
+  /** `gala`, de 0 a 1, lo vistoso del golpe. `arde`, si deja fuego en vez de cristal. `desde`, en qué parte de la hoja empieza. */
+  lucir(gala: number, arde: boolean, desde = 0.12) {
     this.turno = (this.turno + 1) % this.cintas.length;
-    this.cintas[this.turno].empezar(gala >= REMATE_DE_COMBO, desde, 0.8 + 0.4 * gala);
+    this.cintas[this.turno].empezar(arde, desde, 0.8 + 0.4 * gala);
   }
 
   /** Lo borra todo de golpe. */

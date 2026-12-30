@@ -29,6 +29,8 @@ export interface Golpe {
   lanza?: boolean;
   /** No lo ha visto venir: ni el escudo le vale. */
   sorpresa?: boolean;
+  /** No lo para una guardia. */
+  rompe?: boolean;
 }
 
 /** Lo que tienen en común el jugador y los enemigos. */
@@ -339,7 +341,6 @@ export class Combate {
       this.alEsquivarPerfecto?.((otro ?? jugador).grupo.position, PERFECTA.dura);
     };
     estilo.alSubir = (nota) => {
-      sonido.subir(nota);
       if (nota >= IMPRESIONA) this.alPasar?.('combo');
     };
     estilo.alRepetir = () => this.alPasar?.('repite');
@@ -441,7 +442,7 @@ export class Combate {
 
   /** Cae en picado con la espada por delante y revienta el suelo: da también a los de alrededor. */
   private reventar(sitio: THREE.Vector3) {
-    this.efectos.onda(sitio, REVIENTA.radio, true);
+    this.efectos.onda(sitio, REVIENTA.radio);
     this.efectos.impacto(sitio.clone().setY(sitio.y + 0.1), ARRIBA, true, 1);
     this.efectos.temblar(0.14);
     sonido.estampida(0.8);
@@ -475,7 +476,7 @@ export class Combate {
     const mio = this.delJugador;
     mio.actualizar(dt, () => {
       const { tajo, movimientos } = this.jugador;
-      this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.fina ? 0.55 : tajo?.pierna ? 0.5 : undefined);
+      this.miEstela.lucir(tajo ? lucimiento(tajo, this.jugador.tiempo).gala : 0, tajo?.arde ?? false, tajo?.fina ? 0.55 : tajo?.pierna ? 0.5 : undefined);
       if (tajo !== REMATE) sonido.tajo(tajo?.derriba ?? false);
       if (tajo && movimientos !== this.empezado) this.alAtacar?.(tajo);
       this.empezado = movimientos;
@@ -634,7 +635,7 @@ export class Combate {
     const enemigo = dueno === this.jugador ? (rival as Enemigo) : undefined;
     const sorpresa = enemigo?.desprevenido ?? false;
     const dano = Math.round(tajo.dano * (dueno.fuerza ?? 1) * (sorpresa ? SORPRESA.dano : 1));
-    const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano, derriba: tajo.derriba, aparta: tajo.aparta, vertical: tajo.vertical, lanza: tajo.lanza, sorpresa });
+    const respuesta = rival.golpear({ direccion, corte, empuje: tajo.empuje, dano, derriba: tajo.derriba, aparta: tajo.aparta, vertical: tajo.vertical, lanza: tajo.lanza, rompe: tajo.rompe, sorpresa });
     if (enemigo) this.alTocar?.(enemigo);
     if (respuesta) {
       // La chispa salta en la madera, no a su lado.
@@ -657,7 +658,7 @@ export class Combate {
     const luce = lucimiento(tajo, enemigo ? this.jugador.tiempo : 0);
     this.pausa = mortal || sorpresa ? 0.16 : luce.pausa;
     const gala = enemigo ? luce.gala : 0;
-    this.efectos.impacto(punto, chispas, fuerte, gala);
+    this.efectos.impacto(punto, chispas, fuerte, gala, enemigo !== undefined && tajo.arde);
     if (gala >= REMATE_DE_COMBO) this.rematarCombo(rival);
     this.efectos.temblar(mortal ? 0.13 : luce.temblor);
     return fuerte;

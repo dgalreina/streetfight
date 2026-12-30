@@ -17,7 +17,7 @@ const MEMORIA = 8;
 /** Veces que ha salido ya, de esas, para que canse. */
 const CANSA = 4;
 
-/** Puntuación por estilo: premia variar los movimientos y que no te den. */
+/** Puntuación por estilo: premia variar los movimientos y que no te den. La letra ya no se enseña (la quitó el 30-12-2026): solo cuenta para los puntos y para lo que Xemini ve de cómo pelea. */
 export class Estilo {
   /** Estilo del momento: sube y baja. */
   estilo = 0;

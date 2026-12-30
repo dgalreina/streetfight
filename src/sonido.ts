@@ -350,13 +350,6 @@ export function perfecta() {
   soplo('lowpass', 3000, 120, 1.2, 0.5, 0.02, 0.8);
 }
 
-/** Sube la nota de estilo: más agudo cuanto mejor. */
-export function subir(cual: number) {
-  const f = 392 * 2 ** (cual / 6);
-  nota('triangle', f, f, 0.22, 0.22);
-  nota('triangle', f * 1.5, f * 1.5, 0.16, 0.34);
-}
-
 export function esquiva() {
   soplo('bandpass', 1500, 420, 0.9, 0.35, 0.05, 0.3);
 }
