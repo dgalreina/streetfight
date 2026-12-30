@@ -18,6 +18,7 @@ import { farola } from './ciudad/rico';
 import { crearSuelo } from './ciudad/suelo';
 import { alcantarilla, caidas, guirnalda, papelera, velador } from './ciudad/vida';
 import { prestar } from './destello';
+import { relampago } from './ciudad/tormenta';
 import { bloques, TONOS } from './obstaculos';
 
 /** Dónde empieza el trozo acabado, en metros del recorrido. */
@@ -290,7 +291,8 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
 
   // Las luces de los personajes: una con sombra, un contraluz que sigue a la cámara y las farolas que tengan más cerca.
   const contra = new THREE.DirectionalLight(0x9fc4ff, 2.2);
-  escena.add(sol, sol.target, contra, contra.target, new THREE.HemisphereLight(0x8ea6cc, 0x4a3a2c, 0.55));
+  const ambiente = new THREE.HemisphereLight(0x8ea6cc, 0x4a3a2c, 0.55);
+  escena.add(sol, sol.target, contra, contra.target, ambiente);
   const farolas = focos.todos.filter((f) => f.fuerza > 20);
   const cercanas = Array.from({ length: CALIDAD.luces }, () => new THREE.PointLight(0xffc080, 0, 14, 1.6));
   escena.add(...cercanas);
@@ -333,6 +335,9 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
     });
     prestar(cercanas.at(-1)!);
     mostrar(camara?.position ?? p);
+    // El relámpago les da por detrás.
+    contra.intensity = 2.2 + 9 * relampago.value;
+    ambiente.intensity = 0.55 + 0.9 * relampago.value;
     if (camara) {
       camara.getWorldDirection(mira).setY(0).normalize();
       contra.target.position.copy(p);

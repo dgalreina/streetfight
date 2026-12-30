@@ -76,7 +76,7 @@ const DESPEDIDA = { rodillas: 1.4, antes: 0.8 };
 const TENDIDA = { empieza: 0.45, alto: 0.5 };
 
 /** Al presentarse, lo más que aguanta apuntándote, lo que tarda en ir y venir la postura, y lo cerca que hay que ponerse para que lo deje. */
-const PRESENTA = { aguanta: 18, respira: 1.5, cerca: 2.8 };
+const PRESENTA = { aguanta: 18, respira: 1.5, cerca: 2.8, quieta: 0.9 };
 
 /** Peleando solo grita; habla cuando la dejan libre (lo pidió el 29-12-2026): tan lejos, y tanto rato sin golpes. Si te acercas a `calla`, se calla y pelea. */
 const LIBRE = { lejos: 5, calla: 3, tranquila: 0.8 };
@@ -170,6 +170,8 @@ export class Latigadora extends Enemigo {
   private apuntando?: number;
   /** Aún no ha dicho, entera, la frase con la que te recibe (lo lleva solista.ts); y si ya se la ha oído empezar. */
   porDecir = false;
+  /** Al presentarse, lo que lleva quieta antes de levantar la espada. */
+  private plantada = 0;
   /** Tiene pensado qué decir al morir (lo pone solista.ts), y los segundos que le quedan diciéndolo. */
   muereHablando = false;
   porDespedir = 0;
@@ -568,7 +570,10 @@ export class Latigadora extends Enemigo {
       this.presentada = true;
       this.empezarGesto('apunta');
       this.pasar('grita');
-      this.apuntando = 0;
+      this.apuntando = this.plantada = 0;
+      // El corte de cámara lo tapa: si no, seguía andando y se le echaba encima.
+      this.velocidad.x = this.velocidad.z = 0;
+      this.enlace = 1;
       this.centro.copy(this.grupo.position);
       this.alApuntar?.();
     }
@@ -830,6 +835,11 @@ export class Latigadora extends Enemigo {
       }
       return;
     }
+    // Primero, plantada: la cámara le va subiendo desde las botas, y la espada se levanta cuando llega a ella.
+    if (this.apuntando === 0 && this.plantada < PRESENTA.quieta) {
+      this.plantada += dt;
+      this.tiempo = Math.min(this.tiempo, 0.03);
+    }
     // Te apunta hasta que acaba de hablar, respirando.
     if (this.apuntando !== undefined && this.habla > 0) this.hablo = true;
     if (this.apuntando !== undefined && this.porDecir && this.apuntando < PRESENTA.aguanta && (this.apuntando > 0 || this.tiempo > APUNTA.desde)) {
@@ -837,7 +847,7 @@ export class Latigadora extends Enemigo {
       this.tiempo = lerp(APUNTA.desde, APUNTA.hasta, 0.5 - 0.5 * Math.cos((this.apuntando * Math.PI) / PRESENTA.respira));
     }
     // Si te le echas encima, se deja de presentaciones.
-    const encima = this.tiempo > 0.6 && cerca < PRESENTA.cerca;
+    const encima = (this.tiempo > 0.6 || this.plantada > 0.5) && cerca < PRESENTA.cerca;
     if (encima) this.alCallar?.();
     if (encima || this.tiempo > GESTOS_CHICA.apunta.dura - 0.1) this.pasar('pie');
   }

@@ -198,6 +198,11 @@ export class Efectos {
     if (gala >= REMATE_DE_COMBO) this.chispas.arder(sitio, direccion);
   }
 
+  /** El agua que le salta de encima con el golpe que la vence. */
+  sacudir(sitio: THREE.Vector3, rumbo: THREE.Vector3) {
+    this.chispas.sacudir(sitio, rumbo);
+  }
+
   nuevaEstela() {
     const estela = new Estela();
     estela.alArder = (de, a, base, dt) => this.chispas.desprender(de, a, base, dt);

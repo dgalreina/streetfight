@@ -106,6 +106,8 @@ export interface Toma {
   orbita?: number;
   /** Lo que sube la mirada en la segunda mitad, en metros. */
   sube?: number;
+  /** Empieza así de cerca y así de bajo, y en esos segundos llega a su sitio: recorre a alguien de los pies a la cara. A medio camino se aleja `abre` metros de más, para verlo entero. */
+  nace?: { distancia: number; altura: number; segundos: number; abre: number };
   /** Con el móvil en vertical, a qué distancia se queda, cuánto abre de más y por qué lado se pone, si no vale lo de siempre. */
   vertical?: { minimo: number; abre: number; lado?: number };
 }
@@ -115,12 +117,14 @@ export const TOMAS = {
   golpazo: { entra: 0.05, dura: 0.26, sale: 0.4, distancia: 0.68, abre: 46, ladea: 0.05 },
   // Encima de los dos y girando, lo justo para verlo; enseguida vuelve, que hay que pegarle.
   perfecta: { entra: 0.08, dura: 0.7, sale: 0.45, distancia: 2.4, lado: 1, inclinacion: -0.02, altura: 1.1, entre: 0.4, abre: 40, ladea: -0.08, orbita: 0.45 },
-  presenta: { entra: 0, dura: 9, sale: 0, distancia: 2.7, lado: 0.5, inclinacion: -0.04, altura: 1.22, entre: 1, abre: 40, orbita: 0.04, vertical: { minimo: 3.4, abre: 20, lado: -0.46 } },
+  // De las botas a la cara, muy cerca, mientras levanta la espada; y ahí se queda mientras habla.
+  presenta: { entra: 0, dura: 9, sale: 0, distancia: 0.95, lado: 0.5, inclinacion: -0.06, altura: 1.57, entre: 1, abre: 40, orbita: 0.05, nace: { distancia: 1.15, altura: 0.24, segundos: 2.5, abre: 1.5 }, vertical: { minimo: 2.4, abre: 14, lado: -0.46 } },
   parada: { entra: 0, dura: 0.42, sale: 0.35, distancia: 3.1, lado: 1.05, inclinacion: 0.02, altura: 1.02, entre: 0.5, abre: 44, ladea: 0.07 },
   remate: { entra: 0.12, dura: 1.3, sale: 0.45, distancia: 2.7, lado: 1.2, inclinacion: 0.05, altura: 1.15, entre: 0.5, abre: 42, ladea: -0.05 },
   ultimo: { entra: 0.06, dura: 0.95, sale: 0.6, distancia: 3.6, lado: 0.9, inclinacion: 0.02, altura: 1.05, entre: 0.5, abre: 46, ladea: 0.06 },
-  // El golpe que la vence: a cámara muy lenta, muy cerca y girando alrededor de los dos.
-  final: { entra: 0, dura: 9, sale: 0, distancia: 2.5, lado: 1.2, inclinacion: -0.06, altura: 1.12, entre: 0.6, abre: 36, ladea: -0.07, orbita: 0.7 },
+  // El golpe que la vence: primero, encima del impacto, casi parado; luego, desde el suelo y girando, los dos contra el relámpago.
+  impacto: { entra: 0, dura: 9, sale: 0, distancia: 1.75, lado: 1.15, inclinacion: 0, altura: 1.22, entre: 0.8, abre: 34, ladea: 0.12, orbita: 0.25 },
+  final: { entra: 0, dura: 9, sale: 0, distancia: 3.1, lado: 1.35, inclinacion: -0.2, altura: 1.0, entre: 0.5, abre: 42, ladea: -0.06, orbita: 0.55 },
   deshace: { entra: 0.45, dura: 4, sale: 0.8, distancia: 3.3, lado: 1, inclinacion: -0.02, altura: 1.1, sube: 0.95, entre: 1, abre: 44, orbita: 0.13 },
   victoria: { entra: 0.75, dura: 9, sale: 0.8, distancia: 1.7, lado: 0.12, inclinacion: -0.02, altura: 1.52, entre: 0, abre: 36, vertical: { minimo: 2.35, abre: 13 } },
   choque: { entra: 0, dura: 9, sale: 0.35, distancia: 3.4, lado: 1.2, inclinacion: -0.02, altura: 0.98, entre: 0.5, abre: 42, ladea: 0.08 },
@@ -157,6 +161,8 @@ export class CamaraOrbital {
   private rango = 0;
   private tiempoToma = 0;
   private foco?: THREE.Vector3;
+  /** Segundos que lleva el plano, aunque esté sostenido. */
+  private recorrido = 0;
   private giroToma = 0;
   /** A qué lado de los dos se ha puesto. */
   private sentido = 1;
@@ -184,6 +190,7 @@ export class CamaraOrbital {
     // Si aún está volviendo de otro, sigue desde donde va.
     this.tiempoToma = toma.entra * this.pesoToma();
     this.toma = toma;
+    this.recorrido = 0;
     this.foco = foco;
     this.giroToma = 0;
     if (lateral === undefined || !foco) return;
@@ -540,18 +547,23 @@ export class CamaraOrbital {
   private rodar(toma: Toma, peso: number, objetivo: THREE.Vector3, inclinacion: number, dt: number) {
     const { lerp } = THREE.MathUtils;
     const deLado = toma.lado !== undefined && this.foco !== undefined;
+    const viaje = toma.nace ? THREE.MathUtils.smoothstep(this.recorrido, 0, toma.nace.segundos) : 1;
+    this.recorrido += dt;
     this.guardada.copy(this.mirada);
     if (this.foco) {
       this.medio.copy(objetivo).lerp(this.foco, toma.entre ?? 0.4);
-      this.medio.y += (toma.altura ?? ALTURA_MIRADA) + (toma.sube ?? 0) * THREE.MathUtils.smootherstep(this.tiempoToma / toma.dura, 0.5, 1);
+      this.medio.y += lerp(toma.nace?.altura ?? 0, toma.altura ?? ALTURA_MIRADA, toma.nace ? viaje : 1) + (toma.sube ?? 0) * THREE.MathUtils.smootherstep(this.tiempoToma / toma.dura, 0.5, 1);
       this.mirada.lerp(this.medio, peso);
       apartarDeParedes(this.mirada, FACHADA.margen + 0.02);
     }
-    const pide = deLado ? Math.max(toma.distancia, this.estrecho ? (toma.vertical?.minimo ?? ESTRECHO.minimo) : 0) : Math.max(this.distancia * toma.distancia, Math.min(this.distancia, ACORRALADO.cerca));
-    if (deLado) this.girarPlano(toma, toma.inclinacion ?? inclinacion, pide, peso, dt);
+    // Tan abajo, mirando hacia arriba se daría con el suelo: nace recto y se inclina al subir.
+    const inclina = toma.nace ? lerp(0, toma.inclinacion ?? 0, viaje) : (toma.inclinacion ?? inclinacion);
+    const llega = Math.max(toma.distancia, this.estrecho ? (toma.vertical?.minimo ?? ESTRECHO.minimo) : 0);
+    const pide = deLado ? lerp(toma.nace ? (toma.nace.distancia / toma.distancia) * llega : llega, llega, viaje) + (toma.nace?.abre ?? 0) * Math.sin(Math.PI * viaje) : Math.max(this.distancia * toma.distancia, Math.min(this.distancia, ACORRALADO.cerca));
+    if (deLado) this.girarPlano(toma, inclina, pide, peso, dt);
     const falta = deLado ? Math.atan2(Math.sin(this.giroToma - this.giro), Math.cos(this.giroToma - this.giro)) : 0;
     const distancia = lerp(this.distancia, pide, peso);
-    const libre = this.probar(lerp(inclinacion, toma.inclinacion ?? inclinacion, peso), this.giro + falta * peso, distancia);
+    const libre = this.probar(lerp(inclinacion, inclina, peso), this.giro + falta * peso, distancia);
     this.camara.position.copy(this.mirada).addScaledVector(this.direccion, libre);
     this.camara.lookAt(this.mirada);
     this.camara.rotateZ((toma.ladea ?? 0) * peso);

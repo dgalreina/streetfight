@@ -5,7 +5,8 @@ import { contarPor, fotograma, vigilarGrafica } from './caja';
 import { abrir, empezarA, fallar, paso } from './carga';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
-import { Combate, GOLPE_FINAL } from './combate';
+import { moverTormenta, relampago, relampaguear } from './ciudad/tormenta';
+import { Combate, GOLPE_FINAL, IMPACTO_FINAL } from './combate';
 import { Disparos } from './disparos';
 import { Efectos } from './efectos';
 import { Cuadrilla } from './cuadrilla';
@@ -139,14 +140,20 @@ combate.alEsquivarPerfecto = (sigue, dura) => {
   marcador.anunciar('¡Esquiva perfecta!', '', 900, true);
   efectoEsquiva.empezar(sigue, dura);
 };
-// El golpe que la vence, aparte: la música se corta, todo va despacio y la cámara gira alrededor. Luego ya, para ella.
+// El golpe que la vence, aparte: la música se corta y todo casi se para. Primero, encima del impacto; luego, desde abajo y girando,
+// con el relámpago detrás y la lluvia colgada en el aire. Luego ya, para ella.
 let golpeFinal = 0;
+/** La luz de la calle entera, que sube con el relámpago. */
+const EXPOSICION = renderer.toneMappingExposure;
 latigadora.alVencida = () => {
   golpeFinal = GOLPE_FINAL;
   efectoEsquiva.cortar();
   musica.cortar();
   sonido.ultimoGolpe(GOLPE_FINAL);
-  camara.enfocar('final', jugador.grupo.position, latigadora.centro);
+  camara.enfocar('impacto', jugador.grupo.position, latigadora.centro);
+  relampaguear();
+  const rumbo = latigadora.centro.clone().sub(jugador.grupo.position).setY(0).normalize();
+  efectos.sacudir(latigadora.grupo.position.clone().add(new THREE.Vector3(0, 1.15, 0)), rumbo);
 };
 latigadora.alApuntar = () => camara.enfocar('presenta', jugador.grupo.position, latigadora.centro);
 latigadora.alBajar = () => {
@@ -313,6 +320,7 @@ renderer.setAnimationLoop(() => {
   // La entrada, en lugar del juego: con la portada puesta, quieta en su primer plano.
   if (intro.activa && !ajustes.abierto) {
     intro.fotograma(portada.abierta ? 1e-4 : dt);
+    moverTormenta(dt, false);
     seguir(jugador.grupo.position, camara.camara);
     ladridos.actualizar(camara.camara);
     efectos.actualizar(camara.camara, dt, 0);
@@ -352,13 +360,19 @@ renderer.setAnimationLoop(() => {
   seguir(jugador.grupo.position, camara.camara);
   estilo.actualizar(paso);
   latigadora.brillar(pasoEnemigos);
-  if (golpeFinal > 0 && (golpeFinal -= dt) <= 0) camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
+  moverTormenta(dt, golpeFinal > 0);
+  renderer.toneMappingExposure = EXPOSICION * (1 + 0.9 * relampago.value);
+  const quedaba = golpeFinal;
+  golpeFinal = Math.max(0, golpeFinal - dt);
+  const abre = GOLPE_FINAL - IMPACTO_FINAL;
+  if (quedaba > abre && golpeFinal <= abre) camara.enfocar('final', jugador.grupo.position, latigadora.centro);
+  if (quedaba > 0 && golpeFinal === 0) camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
   if (latigadora.porDespedir > 0) camara.sostener();
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);
   for (const e of enemigos) e.marcado = e === jugador.rematable;
-  for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);
+  for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) || camara.enPlano(latigadora.centro) ? 0.7 : undefined);
   ella.actualizar(dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   if (jugador.enSuelo) suelo = jugador.grupo.position.y;

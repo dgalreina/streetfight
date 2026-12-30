@@ -326,6 +326,18 @@ export class Chisporroteo extends THREE.Group {
     if (arde) this.soltarBrasas(sitio, new THREE.Vector3(0, 1.2, 0), 50, 2.6 * radio);
   }
 
+  /** El golpe le arranca de encima el agua de la lluvia, por el lado al que va. `sitio`, su pecho. */
+  sacudir(sitio: THREE.Vector3, rumbo: THREE.Vector3) {
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 230 * CUANTAS; i++) {
+      p.copy(sitio).add(alAzar(0.22));
+      p.y += azar(0.5);
+      const fuera = alAzar(1.5).addScaledVector(rumbo, 1 + 4 * Math.random() ** 2);
+      fuera.y += 0.8;
+      this.gotas.nacer(p, fuera, { dura: 0.5 + 0.4 * Math.random(), cae: 9.8, frena: 1.4, ancho: 0.003 + 0.006 * Math.random() ** 3 });
+    }
+  }
+
   /** Las brasas sueltas de un fuego. */
   humear(sitio: THREE.Vector3, rumbo: THREE.Vector3, cuantas: number) {
     this.soltarBrasas(sitio, rumbo, cuantas, 1.2);

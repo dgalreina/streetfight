@@ -113,9 +113,11 @@ const IMPRESIONA = 4;
 /** Ganar un choque de espadas: puntos de estilo, si solo lo para y si le gana empujando. */
 const CHOCADO = [60, 110];
 /** Los segundos que dura a cámara lenta el golpe que acaba la pelea: ni habla ella ni empieza a deshacerse hasta que pasan. */
-export const GOLPE_FINAL = 1.1;
+export const GOLPE_FINAL = 1.4;
+/** De ese tiempo, lo que dura el primer plano, encima del impacto: casi parado del todo. */
+export const IMPACTO_FINAL = 0.45;
 /** A qué velocidad va todo en los momentos grandes, y cuántos segundos. */
-const DESPACIO = { golpazo: [0.3, 0.2], parada: [0.25, 0.24], ganado: [0.3, 0.3], ultimo: [0.12, GOLPE_FINAL], perfecta: [0.3, 0.55] } as const;
+const DESPACIO = { golpazo: [0.3, 0.2], parada: [0.25, 0.24], ganado: [0.3, 0.3], ultimo: [0.13, GOLPE_FINAL], perfecta: [0.3, 0.55] } as const;
 /** Tras una esquiva perfecta, o mientras otros empujan, los enemigos van así de lentos. */
 const LENTITUD = 0.22;
 /** Puntos de estilo por cada mordisco de Sofi en la cara. */
@@ -370,7 +372,7 @@ export class Combate {
 
   /** Reparte el tiempo real: lo que pasa para el jugador y lo que pasa para los enemigos. */
   tiempos(dt: number) {
-    const paso = Math.max(0, dt - this.pausa) * (this.despacio.queda > 0 ? this.despacio.cuanto : 1);
+    const paso = Math.max(0, dt - this.pausa) * (this.despacio.queda > 0 ? this.despacio.cuanto * (this.despacio.queda > GOLPE_FINAL - IMPACTO_FINAL ? 0.35 : 1) : 1);
     this.pausa = Math.max(0, this.pausa - dt);
     this.lento = Math.max(0, this.lento - dt);
     this.despacio.queda = Math.max(0, this.despacio.queda - dt);
@@ -384,6 +386,8 @@ export class Combate {
 
   /** A qué velocidad van las chispas: en los momentos grandes, también más despacio, aunque no tanto. */
   get ritmo() {
+    // En el golpe final saltan de golpe y se quedan colgadas en el aire.
+    if (this.despacio.cuanto === DESPACIO.ultimo[0] && this.despacio.queda > 0) return this.despacio.queda > GOLPE_FINAL - 0.09 ? 1 : 0.14;
     return this.despacio.queda > 0 ? Math.max(0.35, this.despacio.cuanto) : 1;
   }
 

@@ -6,10 +6,11 @@ import { CALIDAD } from './calidad';
 import { bloque, CIAN, METAL } from './fachadas';
 import { dado, v, type Acabado, type Foco, type Obra } from './obra';
 import { BASTO, trozos } from './rico';
+import { gotasQuietas, relampago, relojLluvia } from './tormenta';
 
 /** De noche, con la luz de la ciudad en las nubes bajas. */
 const [ABAJO, ARRIBA] = [color(0x5f7289), color(0x18222f)];
-const cielo = (alto: THREE.Node<'float'>) => mix(ABAJO, ARRIBA, smoothstep(-0.02, 0.75, alto));
+const cielo = (alto: THREE.Node<'float'>) => mix(ABAJO, ARRIBA, smoothstep(-0.02, 0.75, alto)).add(vec3(0.5, 0.6, 0.85).mul(relampago));
 
 export function abrirCielo(escena: THREE.Scene) {
   escena.backgroundNode = cielo(normalWorldGeometry.y as THREE.Node<'float'>);
@@ -217,15 +218,15 @@ export function crearLluvia() {
   const punta = attribute<'vec3'>('punta', 'vec3');
   const caja = vec3(22, 12, 22);
   const m = new THREE.MeshBasicNodeMaterial({ name: 'ciudad-lluvia', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  const cae = vec3(0.6, -9.5, 0.3).mul(time.mul(punta.z.mul(0.35).add(0.85)));
+  const cae = vec3(0.6, -9.5, 0.3).mul(relojLluvia.mul(punta.z.mul(0.35).add(0.85)));
   const semilla = attribute<'vec3'>('position', 'vec3');
   const sitio = fract(semilla.add(cae.sub(cameraPosition).div(caja))).sub(0.5).mul(caja).add(cameraPosition);
   const hacia = sitio.sub(cameraPosition);
   const canto = vec3(hacia.z.negate(), 0, hacia.x).normalize();
   const lejos = hacia.length();
-  m.positionNode = sitio.add(canto.mul(punta.x).mul(lejos.mul(0.0004).add(0.0016))).add(vec3(-0.02, 0.32, -0.01).mul(punta.y));
+  m.positionNode = sitio.add(canto.mul(punta.x).mul(lejos.mul(0.0004).add(0.0016)).mul(gotasQuietas.mul(1.4).add(1))).add(vec3(-0.02, 0.32, -0.01).mul(punta.y).mul(gotasQuietas.mul(-0.86).add(1)));
   m.colorNode = vec3(0.62, 0.72, 0.85);
-  m.opacityNode = smoothstep(1.2, 3, lejos).mul(smoothstep(11, 7, lejos)).mul(0.17).mul(float(1).sub(punta.y.mul(0.7)));
+  m.opacityNode = smoothstep(1.2, 3, lejos).mul(smoothstep(11, 7, lejos)).mul(gotasQuietas.mul(0.4).add(0.17)).mul(float(1).sub(punta.y.mul(0.7)));
   m.fog = false;
   const malla = new THREE.Mesh(forma, m);
   malla.frustumCulled = false;
