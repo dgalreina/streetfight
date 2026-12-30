@@ -25,7 +25,7 @@ const TARDA = { llega: 12, gana: 0.9 };
  * Sus últimas palabras. Las piensa antes, cuando le queda poca vida (esa parte), para soltarlas sin esperas en el golpe que la mata: una sola
  * toma, con el grito de dolor y la frase (lo pidió el 30-12-2026: el grito aparte y la frase en calma no parecían la misma).
  */
-const FINAL = { presiente: 0.4 };
+const FINAL = { presiente: 0.65 };
 /** Cuánto tiene que haber girado a su alrededor en el último segundo (radianes) para que cuente como entrar por un lado. */
 const DE_LADO = 0.35;
 /** A cuántos metros cuenta como que se le echa encima, y como que se aparta. */

@@ -296,6 +296,12 @@ export class Latigadora extends Enemigo {
 
   // --- Lo que ven los demás.
 
+  /** Mientras se presenta, nada escrito encima (30-12-2026). */
+  rotulada = false;
+  override get conBarra() {
+    return this.rotulada;
+  }
+
   /** Ya se pelea: ha acabado de presentarse (desde que se calla, aunque aún esté bajando la espada), o le han dado antes. */
   get peleando() {
     if (this.estado === 'fuera') return false;

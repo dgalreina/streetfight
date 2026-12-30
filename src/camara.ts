@@ -96,6 +96,8 @@ export interface Toma {
   /** Ángulo con la línea que une a los dos; si se dice, se pone de lado, por donde haya sitio. */
   lado?: number;
   inclinacion?: number;
+  /** Si hay sitio, se pone a la izquierda del jugador: es el puño que aprieta al vencer. */
+  izquierda?: boolean;
   /** A qué altura mira, y hacia quién: 0, el jugador; 1, el otro. */
   altura?: number;
   entre?: number;
@@ -109,7 +111,7 @@ export interface Toma {
   /** Empieza así de cerca y así de bajo, y en esos segundos llega a su sitio: recorre a alguien de los pies a la cara. A medio camino se aleja `abre` metros de más, para verlo entero. */
   nace?: { distancia: number; altura: number; segundos: number; abre: number };
   /** Con el móvil en vertical, a qué distancia se queda, cuánto abre de más y por qué lado se pone, si no vale lo de siempre. */
-  vertical?: { minimo: number; abre: number; lado?: number };
+  vertical?: { minimo: number; abre: number; lado?: number; entre?: number };
 }
 
 /** Los planos, por orden de importancia: uno no corta a otro que valga más. */
@@ -124,8 +126,8 @@ export const TOMAS = {
   ultimo: { entra: 0.06, dura: 0.95, sale: 0.6, distancia: 3.6, lado: 0.9, inclinacion: 0.02, altura: 1.05, entre: 0.5, abre: 46, ladea: 0.06 },
   // El golpe que la vence: primero, encima del impacto, casi parado; luego, desde el suelo y girando, los dos contra el relámpago.
   impacto: { entra: 0, dura: 9, sale: 0, distancia: 1.75, lado: 1.15, inclinacion: 0, altura: 1.22, entre: 0.8, abre: 34, ladea: 0.12, orbita: 0.25 },
-  final: { entra: 0, dura: 9, sale: 0, distancia: 3.1, lado: 1.35, inclinacion: -0.2, altura: 1.0, entre: 0.5, abre: 42, ladea: -0.06, orbita: 0.55 },
-  deshace: { entra: 0.45, dura: 4, sale: 0.8, distancia: 3.3, lado: 1, inclinacion: -0.02, altura: 1.1, sube: 0.95, entre: 1, abre: 44, orbita: 0.13 },
+  final: { entra: 0, dura: 9, sale: 0, distancia: 3.1, lado: 1.35, inclinacion: -0.2, altura: 1.0, entre: 0.5, abre: 42, ladea: -0.06, orbita: 0.55, izquierda: true },
+  deshace: { entra: 0.45, dura: 4, sale: 0.8, distancia: 3.3, lado: 1, inclinacion: -0.02, altura: 1.1, sube: 0.95, entre: 0.8, abre: 46, orbita: 0.13, izquierda: true, vertical: { minimo: 4.3, abre: 17, lado: 0.75, entre: 0.6 } },
   victoria: { entra: 0.75, dura: 9, sale: 0.8, distancia: 1.7, lado: 0.12, inclinacion: -0.02, altura: 1.52, entre: 0, abre: 36, vertical: { minimo: 2.35, abre: 13 } },
   choque: { entra: 0, dura: 9, sale: 0.35, distancia: 3.4, lado: 1.2, inclinacion: -0.02, altura: 0.98, entre: 0.5, abre: 42, ladea: 0.08 },
 } satisfies { [nombre: string]: Toma };
@@ -184,6 +186,7 @@ export class CamaraOrbital {
     const toma: Toma = { ...TOMAS[cual] };
     if (toma.lado !== undefined) toma.distancia *= talla;
     else if (this.estrecho) Object.assign(toma, { distancia: Math.max(toma.distancia, ESTRECHO.cerca), entre: 0.36 });
+    if (this.estrecho && toma.vertical?.entre !== undefined) toma.entre = toma.vertical.entre;
     const lateral = toma.lado !== undefined && this.estrecho ? (toma.vertical?.lado ?? (toma.entre !== 1 ? toma.lado * ESTRECHO.lado : toma.lado)) : toma.lado;
     if (this.toma && this.tiempoToma < this.toma.dura && this.rango > ORDEN.indexOf(cual)) return;
     this.rango = ORDEN.indexOf(cual);
@@ -201,13 +204,13 @@ export class CamaraOrbital {
     // De los dos lados, el que tenga sitio; y si los dos lo tienen, el que esté más a mano.
     let mejor = -Infinity;
     // Con el lado puesto para el móvil en vertical, ese, si cabe: por el otro se saldría la espada.
-    const preferido = this.estrecho && toma.vertical?.lado !== undefined;
+    const preferido = this.estrecho && toma.vertical?.lado !== undefined && !toma.izquierda;
     let sitio = 0;
     for (const lado of [lateral, -lateral]) {
       const giro = eje + lado;
       const falta = preferido ? (lado === lateral ? 0 : Math.PI) : Math.abs(Math.atan2(Math.sin(giro - this.giro), Math.cos(giro - this.giro)));
       const cabe = Math.min(this.despejado(toma.inclinacion ?? 0, giro, toma.distancia), toma.distancia);
-      const nota = cabe * 3 - falta;
+      const nota = cabe * 3 - falta + (toma.izquierda && lado < 0 ? Math.PI : 0);
       if (nota > mejor) [mejor, this.giroToma, sitio, this.sentido] = [nota, giro, cabe, Math.sign(lado)];
     }
     this.mirada.copy(this.guardada);
@@ -220,6 +223,11 @@ export class CamaraOrbital {
   }
 
   /** Acaba el plano que haya, y vuelve. */
+  /** Que el plano no se acabe todavía. */
+  aguantar() {
+    if (this.toma) this.tiempoToma = Math.min(this.tiempoToma, this.toma.dura);
+  }
+
   desenfocar() {
     if (this.toma) this.tiempoToma = Math.max(this.tiempoToma, this.toma.dura);
   }

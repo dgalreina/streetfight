@@ -141,6 +141,10 @@ export class Enemigo implements Luchador, Hablante {
   private encoge = 0;
   /** El jugador lo tiene a tiro por la espalda. */
   marcado = false;
+  /** Se le ve la barra de vida. */
+  get conBarra() {
+    return true;
+  }
   /** Entretiene al jugador: solo amaga. */
   distrae = false;
   /** Segundos que le quedan de esquivar, o de aguantar firme con el escudo. */

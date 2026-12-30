@@ -86,6 +86,8 @@ const musica = new Musica();
 let vencida = false;
 let sola = 0;
 const SILENCIO = 0.5;
+/** Y los que la cámara se queda viendo subir sus estelas. */
+const ESTELAS = 1.1;
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
@@ -116,9 +118,9 @@ const portada = new Portada(() => intro.empezar());
 cuadrilla.alAcercarse = () => ella.preparar();
 cuadrilla.alEmpezar = () => {
   ella.empezar();
-  if (!portada.abierta) marcador.presentar();
+  latigadora.rotulada = false;
 };
-// Tras Xemini no celebra: la cámara se queda con ella (lo pidió el 29-12-2026, por ahora).
+// Tras Xemini, la cámara es para ella y sus estelas; él, a un lado, guarda la espada y aprieta el puño (lo pidió el 30-12-2026).
 cuadrilla.alVencer = () => {
   vencida = true;
   sola = 0;
@@ -147,6 +149,7 @@ let golpeFinal = 0;
 const EXPOSICION = renderer.toneMappingExposure;
 latigadora.alVencida = () => {
   golpeFinal = GOLPE_FINAL;
+  jugador.acabar();
   efectoEsquiva.cortar();
   musica.cortar();
   sonido.ultimoGolpe(GOLPE_FINAL);
@@ -339,6 +342,11 @@ renderer.setAnimationLoop(() => {
   if (ajustes.abierto || portada.abierta) return dibujar();
   if (vencida && latigadora.estado === 'fuera') sola += dt;
   musica.poner(jugador.vida <= 0 || (vencida && sola < SILENCIO) ? 'nada' : !vencida && latigadora.peleando && !camara.enPlano(latigadora.centro) ? 'pelea' : 'paseo', latigadora.habla > 0);
+  // Su nombre, el consejo y su barra: cuando acaba de presentarse y la cámara vuelve a él.
+  if (!latigadora.rotulada && !vencida && latigadora.peleando && !camara.enPlano(latigadora.centro)) {
+    latigadora.rotulada = true;
+    marcador.presentar();
+  }
   // Al impactar, los personajes se congelan un instante; la cámara y las chispas, no.
   const { paso, pasoEnemigos } = combate.tiempos(dt);
   if (leerFijar()) fijado.alternar();
@@ -366,8 +374,16 @@ renderer.setAnimationLoop(() => {
   golpeFinal = Math.max(0, golpeFinal - dt);
   const abre = GOLPE_FINAL - IMPACTO_FINAL;
   if (quedaba > abre && golpeFinal <= abre) camara.enfocar('final', jugador.grupo.position, latigadora.centro);
-  if (quedaba > 0 && golpeFinal === 0) camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
+  if (quedaba > 0 && golpeFinal === 0) {
+    jugador.posar();
+    camara.enfocar('deshace', jugador.grupo.position, latigadora.centro);
+  }
   if (latigadora.porDespedir > 0) camara.sostener();
+  // Mientras él no se mueva, la cámara no se va de ella hasta que sus motas han subido.
+  if (vencida && golpeFinal === 0 && jugador.contempla) {
+    if (latigadora.deshacer.cuanto > 0) jugador.cerrarPuño();
+    if (sola < ESTELAS && camara.enPlano(latigadora.centro)) camara.aguantar();
+  }
   magia.actualizar(paso, dt);
   camara.tiron = magia.tiron;
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);

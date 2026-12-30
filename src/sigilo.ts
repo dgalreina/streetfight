@@ -33,6 +33,8 @@ const AL_LEVANTARSE = 0.5;
 const ADIVINA = 0.4;
 /** Si lo ha visto meterse detrás de algo, sabe que está ahí mientras no se mueva más que esto, en metros. */
 const SITIO = 2.5;
+/** Peleando de pie, a menos de esto no lo pierde aunque se cruce algo: solo si se agacha se está escondiendo (30-12-2026). */
+const A_MANO = 10;
 /** A cuántos metros se avisan unos a otros, y lo que tarda el otro en enterarse. */
 const GRITO = { metros: 10, tarda: 0.4 };
 /** Al perderlo o al oír algo se queda parado pensando. */
@@ -320,6 +322,7 @@ export class Sigilo {
       // En el suelo o por los aires no lo olvida del todo: al levantarse, si no lo ve, lo pierde enseguida.
       else idea.sinNoticia = e.despierto ? idea.sinNoticia + dt : Math.min(Math.max(idea.sinNoticia, MEMORIA - AL_LEVANTARSE), idea.sinNoticia + dt);
     }
+    if (e.sabe && !presa.agachado && !presa.invisible && e.grupo.position.distanceTo(jugador) < A_MANO) this.saber(e, 0);
     // Si uno de los suyos se pone en guardia, los que van con él también.
     if (e.tranquilo) {
       const alarmado = this.enemigos.find((o) => o !== e && o.vida > 0 && !o.tranquilo && o.grupo.position.distanceTo(e.grupo.position) < GRITO.metros);

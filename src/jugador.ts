@@ -79,6 +79,8 @@ const GRITA = 0.85;
  * se corta si se pulsa algo, lo más que espera si está en el aire o a mitad de un golpe, y cuánto se ladea para que se vea la axila.
  */
 const VICTORIA = { espera: 1, dura: 4, guiña: 1.05, corta: 0.5, caduca: 3.5, ladea: 0.3 };
+/** La victoria corta, tras vencer a una sola: aprieta el puño, como un tenista. Lo que dura, y hasta cuándo aprieta los dientes antes de sonreír. */
+const PUÑO = { dura: 1.9, aprieta: 0.95 };
 /** Las caras que pone al quedarse solo sin haber celebrado nada, por turno. */
 const GANA = ['contento', 'guiño', 'pícaro'] as const;
 /** Bola de fuego: segundos hasta cargarla del todo, lo que dura el gesto y en qué momento sale de la mano. */
@@ -113,6 +115,9 @@ const ATADO = [-0.12, -0.2, 0.24, -0.15];
 
 /** La patada del combo, que aparta el escudo. */
 const APARTA_ESCUDO = TAJOS.find((t) => t.aparta)!;
+
+/** Tras el golpe que acaba la pelea, lo que aguanta la postura, y desde cuándo la deja si se le manda andar. */
+const POSA = { dura: 1.2, minimo: 0.5 };
 
 /** Qué golpe sigue a otro si se pulsa a tiempo... */
 function siguiente(tajo?: Tajo): Tajo {
@@ -296,6 +301,10 @@ export class Jugador implements Luchador {
   /** Segundos que le quedan para soltar el contragolpe. */
   private contra = 0;
   private clavado = false;
+  /** Ha dado el golpe que acaba la pelea: ni encadena ni se mueve. */
+  private rematando = false;
+  /** Segundos que le quedan de aguantar esa postura, en seco, mientras ella cae. */
+  private posa = 0;
 
   /** Está soltando un tajo que puede pararle la espada a otro. */
   get chocable() {
@@ -441,7 +450,31 @@ export class Jugador implements Luchador {
   }
 
   /** Vuelve al centro, entero. */
+  /** Acaba de dar el último golpe: a partir de aquí no hace nada más... */
+  acabar() {
+    this.rematando = true;
+  }
+
+  /** ...y, al volver el tiempo a su paso, se queda clavado en la postura. Girando tendido sobre la espada no puede: se pone de pie. */
+  posar() {
+    if (!this.rematando) return;
+    this.rematando = false;
+    this.posa = POSA.dura;
+    this.contempla = true;
+    this.celebrado = false;
+    if (this.tajo?.pivote) this.soltar();
+  }
+
+  /** No obedece a los botones. */
+  private get quieto() {
+    return this.rematando || this.posa > 0;
+  }
+
   reiniciar() {
+    this.contempla = false;
+    this.puño = undefined;
+    this.rematando = false;
+    this.posa = 0;
     this.actual = this.preso = this.rematable = undefined;
     this.ultimo = undefined;
     this.desdeTajo = this.desdeLanzar = this.desdeContra = Infinity;
@@ -506,7 +539,8 @@ export class Jugador implements Luchador {
     this.desdeEsquiva = leerEsquiva() ? 0 : this.desdeEsquiva + dt;
     const magia = leerMagia();
     this.desdeMagia = magia.toque ? 0 : this.desdeMagia + dt;
-    this.prender(magia, dt);
+    if (this.quieto) this.desdeMagia = this.desdeEsquiva = Infinity;
+    else this.prender(magia, dt);
     this.recarga -= dt;
     if (this.tajo === REMATE) this.desdeMagia = this.desdeEsquiva = Infinity; // Hasta que lo suelta, no puede hacer otra cosa.
     if ((this.estado === 'libre' || this.estado === 'esquiva') && this.recarga <= 0 && this.desdeMagia <= MARGEN_ESQUIVA) this.desaparecer();
@@ -727,6 +761,11 @@ export class Jugador implements Luchador {
     this.contra = Math.max(0, this.contra - dt);
     this.desdeRebote += dt;
     if (this.rebote) return this.rebotando(this.rebote, dt);
+    if (this.quieto) {
+      leerLanzar();
+      this.desdeAtaque = this.desdeLanzar = Infinity;
+      if (this.posa > 0 && this.enSuelo && this.tajo) return;
+    }
     this.tiempo += dt;
     // En picado aguanta la postura hasta que toca el suelo.
     if (this.actual === PICADO && !this.clavado) this.tiempo = Math.min(this.tiempo, this.enSuelo ? Infinity : PICADO_CAE);
@@ -897,6 +936,27 @@ export class Jugador implements Luchador {
     this.ganada = 0;
   }
 
+  /** Ha vencido y se queda viendo cómo se va ella, hasta que se le manda hacer algo. */
+  contempla = false;
+  private celebrado = false;
+  /** Segundos que lleva apretando el puño. */
+  private puño?: number;
+
+  /** La victoria corta: una vez, si está quieto y ya ha guardado la espada. */
+  cerrarPuño() {
+    if (this.celebrado || this.armado || this.tajo || !this.muneco.enSuFunda) return;
+    this.celebrado = true;
+    this.peleado = false;
+    this.puño = 0;
+  }
+
+  private contemplar(dt: number) {
+    // El golpe con el que la ha vencido aún puede estar acabando: ese no cuenta.
+    const hace = this.pedida.lengthSq() > 0 || this.desdeAtaque === 0 || this.estado !== 'libre' || !this.enSuelo || this.carga > 0 || this.vida <= 0;
+    if (hace && this.posa <= 0 && !this.rematando) this.contempla = false;
+    if (this.puño !== undefined && ((this.puño += dt) > PUÑO.dura || hace)) this.puño = undefined;
+  }
+
   /** Está celebrándolo, o a punto. */
   get celebra() {
     return this.ganada !== undefined || this.estado === 'victoria';
@@ -929,12 +989,15 @@ export class Jugador implements Luchador {
     this.giroCamara = giroCamara;
     const { lado, frente, deprisa } = this.mandado === undefined ? leerMovimiento() : { lado: 0, frente: this.mandado, deprisa: false };
     if (this.mandado === 0) this.mandado = this.actua ? 0 : undefined;
+    // Pasado lo justo, si quiere andar, anda.
+    this.posa = this.posa < POSA.dura - POSA.minimo && (lado || frente) ? 0 : Math.max(0, this.posa - dt);
     const sen = Math.sin(giroCamara);
     const cos = Math.cos(giroCamara);
     this.pedida
       .set(lado * cos - frente * sen, 0, -lado * sen - frente * cos)
       .clampLength(0, 1)
       .multiplyScalar(this.agachado ? AGACHADO.paso : deprisa ? CORRER : this.armado ? ANDAR : PASEO);
+    if (this.quieto) this.pedida.set(0, 0, 0);
     this.parado = this.pedida.lengthSq() > 0 || this.estado !== 'libre' || !this.enSuelo ? 0 : this.parado + dt;
     this.corriendo = deprisa && this.pedida.lengthSq() > 0 ? this.corriendo + dt : 0;
     this.seguirEstado(dt);
@@ -966,7 +1029,7 @@ export class Jugador implements Luchador {
       if (this.estado !== 'vuelo') this.velocidad.multiplyScalar(Math.exp(-6.5 * dt));
     } else this.velocidad.lerp(this.pedida, 1 - Math.exp((this.enSuelo ? -11 : -3.5) * dt));
 
-    this.desdePulsacion = leerSalto() ? 0 : this.desdePulsacion + dt;
+    this.desdePulsacion = leerSalto() && !this.quieto ? 0 : this.desdePulsacion + dt;
     const ocupado = tajo !== undefined && this.tiempo < tajo.activo[1];
     if (this.desdePulsacion <= MARGEN_PULSACION && this.sinSuelo <= MARGEN_BORDE && !ocupado && libre) {
       if (tajo) this.soltar();
@@ -976,6 +1039,7 @@ export class Jugador implements Luchador {
     }
 
     this.festejar(dt);
+    this.contemplar(dt);
     this.pirueta += dt;
     if (this.enSuelo || this.estado !== 'libre') this.pirueta = Infinity;
     if (this.enSuelo) this.doblado = false;
@@ -1034,6 +1098,8 @@ export class Jugador implements Luchador {
       fuerza: lanza ? this.fuerzaFuego : this.carga,
       guardia: libre && this.enSuelo && this.armado ? 1 : 0,
       porte: this.armado && !festeja ? 'mano' : 'espalda',
+      puño: this.puño,
+      ocioso: this.puño === undefined && libre && !this.actua && !this.agachado && !lanza && this.carga <= 0,
       victoria: festeja ? { tiempo: this.reloj } : undefined,
       sigilo: this.enSuelo ? this.encogido / AGACHADO.baja : 0,
       pirueta: this.pirueta < DOBLE.dura ? Math.max(0.001, this.pirueta / DOBLE.dura) : 0,
@@ -1089,7 +1155,7 @@ export class Jugador implements Luchador {
     const fuerte = pega && ((tajo.gala ?? 0) >= GRITA || (tajo.cierre && this.tiempo >= tajo.cierre.desde));
     const duele = estado === 'herido' || estado === 'vuelo' || estado === 'suelo' || this.vida <= 0;
     // Al quedarse solo tras una pelea, sonríe; cada vez, de una manera.
-    const contento = this.peleado && this.enCalma > 0.5 && this.enCalma < 3;
+    const contento = this.peleado && !this.contempla && this.enCalma > 0.5 && this.enCalma < 3;
     if (this.enCalma >= 3) {
       this.peleado = false;
       this.gana++;
@@ -1097,10 +1163,11 @@ export class Jugador implements Luchador {
     const festeja = this.estado === 'victoria';
     this.muneco.miraEscena.set(this.actua?.abajo ?? 0, this.actua?.lado ?? 0);
     if (this.actua) return this.muneco.expresar(dt, this.actua.animo, 0, 0);
-    const animo = festeja ? (this.reloj > VICTORIA.guiña ? 'pícaro' : 'calma') : duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'atado' || estado === 'esquiva' ? 'aprieta' : contento ? GANA[this.gana % GANA.length] : this.enCalma === 0 ? 'alerta' : 'calma';
+    const { puño } = this;
+    const animo = puño !== undefined ? (puño > PUÑO.aprieta ? 'contento' : puño > 0.2 ? 'grita' : 'aprieta') : festeja ? (this.reloj > VICTORIA.guiña ? 'pícaro' : 'calma') : duele ? 'duele' : fuerte ? 'grita' : pega || estado === 'choque' || estado === 'atado' || estado === 'esquiva' ? 'aprieta' : contento ? GANA[this.gana % GANA.length] : this.enCalma === 0 ? 'alerta' : 'calma';
     const quien = this.fijado ?? this.masCerca();
     // En el pulso de espadas, a tope; en los tajos, más cuanto más fuertes.
-    const empeño = estado === 'choque' || estado === 'atado' ? 1 : pega ? 0.6 + 0.4 * (tajo.gala ?? 0) : this.carga > 0 ? 0.5 : duele ? 0.35 : 0;
+    const empeño = estado === 'choque' || estado === 'atado' || (puño !== undefined && puño < 1.3) ? 1 : pega ? 0.6 + 0.4 * (tajo.gala ?? 0) : this.carga > 0 ? 0.5 : duele ? 0.35 : 0;
     // Celebrando, mira a la cámara.
     const { x, y, z } = this.grupo.position;
     if (festeja) this.mirado.set(x + 4 * Math.sin(this.rumboVictoria - VICTORIA.ladea), y + 1.62, z + 4 * Math.cos(this.rumboVictoria - VICTORIA.ladea));

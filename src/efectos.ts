@@ -83,7 +83,7 @@ class Barra {
     this.sitio.project(camara);
     // Ni la barra ni la señal se ven a través de las casas.
     const seVe = vida > 0 && !escondido && seVen(camara.position, grupo.position) && this.sitio.z > 0 && this.sitio.z < 1 && Math.abs(this.sitio.x) < 1.1 && Math.abs(this.sitio.y) < 1.1;
-    this.caja.style.opacity = seVe ? '1' : '0';
+    this.caja.style.opacity = seVe && this.enemigo.conBarra ? '1' : '0';
     if (seVe) this.caja.style.transform = `translate(${((this.sitio.x + 1) / 2) * window.innerWidth}px, ${((1 - this.sitio.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
     this.caja.style.setProperty('--vida', String(vida / vidaMaxima));
     this.susto = Math.max(0, this.susto - dt);

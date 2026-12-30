@@ -86,7 +86,7 @@ export class Marcador {
       this.barra.style.setProperty('--vida', String(vida / vidaMaxima));
       this.barra.classList.toggle('poca', vida / vidaMaxima < POCA);
     }
-    const cuenta = `${this.cuadrilla.paseando ? '' : 'Xemini · '}${numero(this.estilo.puntos)}`;
+    const cuenta = `${this.cuadrilla.latigadora.rotulada ? 'Xemini · ' : ''}${numero(this.estilo.puntos)}`;
     if (cuenta !== this.cuentaVista) this.cuenta.textContent = this.cuentaVista = cuenta;
 
     if (magiaLista !== this.magiaVista) {
