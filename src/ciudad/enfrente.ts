@@ -64,7 +64,7 @@ function repartir(entero: readonly Par[], paso: number) {
 }
 
 /** Pared de cristal que sigue la curva: junquillos, travesaños y, arriba, las ojivas con su cuenta de esmalte. */
-function cristalera(o: Obra, camino: readonly Par[], [y0, y1]: Tramo, dibujo = 0.6) {
+export function cristalera(o: Obra, camino: readonly Par[], [y0, y1]: Tramo, dibujo = 0.6) {
   const { n, w, en } = repartir(camino, 0.46);
   const [s, normales, uvs] = [[], [], []] as number[][];
   const hojas = n * (BASTO ? 1 : 3);
@@ -101,7 +101,7 @@ function cristalera(o: Obra, camino: readonly Par[], [y0, y1]: Tramo, dibujo = 0
 }
 
 /** El vuelo entre dos plantas: molduras lisas, dos hilos de oro y, si se quiere, uno de luz por debajo. */
-function faja(o: Obra, camino: readonly Par[], [y0, y1]: Tramo, sale = 0.16, luz = false) {
+export function faja(o: Obra, camino: readonly Par[], [y0, y1]: Tramo, sale = 0.16, luz = false) {
   const h = y1 - y0;
   moldura(o, camino, [[-0.25, y0], [sale * 0.4, y0], ...curvo([sale * 0.45, y0 + h * 0.04], [sale, y0 + h * 0.3], 0.03), [sale, y0 + h * 0.72], ...curvo([sale + 0.02, y0 + h * 0.76], [sale + 0.02, y1 - h * 0.06], 0.03, 4), [sale - 0.03, y1], [-0.25, y1]], LISO);
   for (const f of [0.36, 0.66]) moldura(o, camino, curvo([sale + 0.003, y0 + h * f], [sale + 0.003, y0 + h * f + 0.03], 0.012, 3), ORO);
@@ -156,7 +156,7 @@ function salita(o: Obra, camino: readonly Par[], y: Tramo, semilla: number, luz:
 }
 
 /** Una planta que trepa: tronco fino y hojas a los dos lados. */
-function enredadera(o: Obra, tallo: readonly THREE.Vector3[], hojas: number, semilla: number) {
+export function enredadera(o: Obra, tallo: readonly THREE.Vector3[], hojas: number, semilla: number) {
   const azar = dado(semilla);
   o.tubo(tallo, (t) => 0.03 - t * 0.02, { tono: 0x4a3626, aspero: 0.9 }, { lados: 5, pasos: tallo.length * 4 });
   const curva = new THREE.CatmullRomCurve3([...tallo], false, 'centripetal');

@@ -676,7 +676,7 @@ export function rotulo(o: Obra, u: number, y: number, d: number, neon = LIRIO_NE
 }
 
 /** Bajante de agua con codos, abrazaderas y bote, y los cables que corren a su lado. */
-function bajante(o: Obra, u: number, alto: number, d: number) {
+export function bajante(o: Obra, u: number, alto: number, d: number) {
   o.tubo([v(u, 0.35, d + 0.16), v(u, 0.55, d + 0.03), v(u, 0.8, d), v(u, alto - 0.9, d), v(u, alto - 0.55, d + 0.05), v(u, alto - 0.3, d + 0.24)], 0.06, BRONCE, { lados: 10, pasos: 40 });
   for (let y = 1.1; y < alto - 1; y += 1.7) {
     torno(o, [[0.062, 0.06], [0.082, 0.05], [0.082, 0.01], [0.062, 0]], PAVON, v(u, y, d), 12);

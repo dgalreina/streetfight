@@ -1,5 +1,6 @@
 /** Los materiales de la ciudad: muy pocos, y para toda la calle. Lo macizo (metal, oro, luces) es uno solo: lo que cambia va en cada punto. */
 import * as THREE from 'three/webgpu';
+import { BRILLO, LUZ_TOPE } from './obra';
 import { attribute, cameraPosition, color, float, floor, fract, fwidth, hash, lights, mix, mx_noise_float, positionLocal, positionWorld, sin, smoothstep, step, texture, time, uv, vec2, vec3 } from 'three/tsl';
 
 /** Dónde está cada cosa en vistas.webp y plantas.webp, de 0 a 1. Los pone blender/texturas_ciudad.py. */
@@ -22,9 +23,14 @@ export async function abrirTextura(nombre: string, repite = false, esColor = tru
   return t;
 }
 
-const tono = attribute<'vec3'>('tono', 'vec3');
-const acabado = attribute<'vec3'>('acabado', 'vec3');
-export const luz = attribute<'vec3'>('luz', 'vec3');
+// Van apretados en bytes (obra.ts): el color y el brillo, en raíz.
+const crudo = attribute<'vec3'>('tono', 'vec3');
+const tono = crudo.mul(crudo);
+const suyo = attribute<'vec3'>('acabado', 'vec3');
+const acabado = vec3(suyo.x, suyo.y, suyo.z.mul(suyo.z).mul(BRILLO));
+/** La del suelo y los brotes, tal cual; la de lo demás va apretada. */
+export const luzCruda = attribute<'vec3'>('luz', 'vec3');
+const luz = luzCruda.mul(luzCruda).mul(LUZ_TOPE);
 /** Las luces de los personajes no tocan la calle: la suya ya va apuntada en cada punto. */
 export const sinLuces = () => lights([]);
 
@@ -56,7 +62,7 @@ export async function crearMateriales() {
   pared.emissiveNode = suya.mul(luz);
 
   const vista = new THREE.MeshBasicNodeMaterial();
-  vista.colorNode = texture(vistas).rgb.mul(acabado.z);
+  vista.colorNode = texture(vistas).rgb.mul(tono).mul(acabado.z);
 
   const cristalina = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   cristalina.colorNode = texture(vistas).rgb.mul(acabado.z);
@@ -100,14 +106,15 @@ export async function crearMateriales() {
   // Nervio claro, base en sombra (ahí se tapan unas a otras) y punta más viva.
   const nervio = smoothstep(0.09, 0.02, uv().x.sub(0.5).abs()).mul(0.5);
   const costillas = smoothstep(0.35, 0.5, fract(uv().y.mul(7).sub(uv().x.sub(0.5).abs().mul(5))).sub(0.5).abs()).mul(0.22);
-  const hoja = tono.mul(uv().y.mul(1.05).add(0.12)).mul(nervio.sub(costillas).add(1));
+  const hoja = crudo.mul(uv().y.mul(1.05).add(0.12)).mul(nervio.sub(costillas).add(1));
   verde.colorNode = hoja;
-  verde.emissiveNode = hoja.mul(luz.mul(0.42).add(0.03));
+  verde.emissiveNode = hoja.mul(luzCruda.mul(0.42).add(0.03));
   const aire = sin(time.mul(1.7).add(positionLocal.x.mul(1.3)).add(positionLocal.z.mul(1.9))).add(sin(time.mul(4.1).add(positionLocal.z.mul(7)))).mul(0.006);
   verde.positionNode = positionLocal.add(vec3(aire, aire.mul(0.4), aire));
 
   const todos = { macizo, verde, piedra: pared, vista, cristalina, cristal, hojas, torre };
-  const copia = new THREE.MeshBasicMaterial({ name: 'ciudad-reflejo', vertexColors: true, side: THREE.DoubleSide });
+  const copia = new THREE.MeshBasicNodeMaterial({ name: 'ciudad-reflejo', side: THREE.DoubleSide });
+  copia.colorNode = tono.mul(BRILLO);
   for (const [nombre, m] of Object.entries(todos)) {
     m.name = `ciudad-${nombre}`;
     if (m instanceof THREE.MeshStandardNodeMaterial) m.lightsNode = sinLuces();

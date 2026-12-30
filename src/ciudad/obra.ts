@@ -23,26 +23,59 @@ export interface Foco {
   halo: boolean;
 }
 
+/** Una lista de números que crece, ya apretada: con listas normales, la calle entera no cabía en el móvil. */
+class Lista<T extends Float32Array | Uint32Array | Uint16Array | Uint8Array | Int8Array> {
+  largo = 0;
+  constructor(public datos: T) {}
+  /** Hace sitio para `n` más y dice dónde empiezan. */
+  mas(n: number) {
+    const desde = this.largo;
+    this.largo += n;
+    if (this.largo > this.datos.length) {
+      const otra = new (this.datos.constructor as new (n: number) => T)(Math.max(this.largo, Math.ceil(this.datos.length * 1.6)));
+      otra.set(this.datos);
+      this.datos = otra;
+    }
+    return desde;
+  }
+  justa() {
+    return this.datos.slice(0, this.largo) as T;
+  }
+}
+
+/** Lo que más brilla. El brillo y el color van en un byte, en raíz: así lo oscuro no hace escalones. */
+export const BRILLO = 16;
+/** La luz más fuerte que se apunta; va en dos bytes, también en raíz. */
+export const LUZ_TOPE = 64;
+const enByte = (x: number) => Math.round(Math.sqrt(Math.min(1, Math.max(0, x))) * 255);
+
 class Monton {
-  sitios: number[] = [];
-  normales: number[] = [];
-  uvs: number[] = [];
-  colores: number[] = [];
-  acabados: number[] = [];
-  /** Cuánto le llega de la luz de fuera, de 0 a 1. */
-  abiertos: number[] = [];
-  /** La luz de su propia sala, si la tiene (`dentro`): tres números por punto, o NaN. */
-  propias: number[] = [];
+  readonly sitios = new Lista(new Float32Array(3072));
+  readonly normales = new Lista(new Int8Array(4096));
+  readonly uvs = new Lista(new Float32Array(2048));
+  /** Color y, en el cuarto, cuánto le llega de la luz de fuera. */
+  readonly colores = new Lista(new Uint8Array(4096));
+  /** Metal, aspereza, brillo y, en el cuarto, si su luz ya está puesta (`dentro`). */
+  readonly acabados = new Lista(new Uint8Array(4096));
+  readonly luces = new Lista(new Uint16Array(4096));
+  readonly orden = new Lista(new Uint32Array(4096));
+  constructor(readonly conDibujo: boolean) {}
 }
 
 const [O, U, Y, D, p, n, a, b, c, L] = Array.from({ length: 10 }, () => new THREE.Vector3());
 const PASO = 0.02;
+/** Lo que mide menos que esto, en metros, es menudo. */
+const MENUDO = 0.36;
+const [SITIOS, NORMALES] = [[], []] as number[][];
 
 /** Lo que se repite miles de veces: se guarda una sola forma y dónde va cada una. */
 export type Brote = 'hoja' | 'petalo' | 'boton';
 
 export class Obra {
   readonly montones = new Map<string, Monton>();
+  /** Lo pequeño, que de lejos no se distingue: va aparte y solo se dibuja de cerca. */
+  readonly menudos = new Map<string, Monton>();
+  private delgado = false;
   readonly brotes = new Map<Brote, { matriz: THREE.Matrix4; tono: THREE.Color }[]>();
   readonly focos: Foco[] = [];
   /** Con lo que se choca. */
@@ -77,15 +110,25 @@ export class Obra {
   /** Añade una forma ya colocada en las medidas de la fachada. */
   poner(material: string, forma: THREE.BufferGeometry, { tono, metal = 0, aspero = 0.6, brillo = 0 }: Acabado, matriz?: THREE.Matrix4) {
     if (matriz) forma.applyMatrix4(matriz);
-    const suelta = forma.index ? forma.toNonIndexed() : forma;
-    const { position, normal, uv } = suelta.attributes;
-    const m = this.montones.get(material) ?? new Monton();
-    this.montones.set(material, m);
+    const { position, normal, uv } = forma.attributes;
+    // A lo macizo no se le pega ningún dibujo: se ahorra decir dónde va.
+    let donde = this.montones;
+    if (material !== 'vista' && material !== 'torre' && brillo < 2) {
+      forma.computeBoundingBox();
+      forma.boundingBox!.getSize(L);
+      if (this.delgado || Math.max(L.x, L.y, L.z) < MENUDO) donde = this.menudos;
+    }
+    const m = donde.get(material) ?? new Monton(material !== 'macizo');
+    donde.set(material, m);
     const color = new THREE.Color(tono);
-    const puntos: THREE.Vector3[] = [];
-    const normales: THREE.Vector3[] = [];
+    const tinte = [enByte(color.r), enByte(color.g), enByte(color.b), Math.round(this.abierto * 255)];
+    const pulido = [Math.round(metal * 255), Math.round(aspero * 255), enByte(brillo / BRILLO), this.propios ? 255 : 0];
+    const cuantos = position.count;
+    const base = m.sitios.largo / 3;
+    const [iS, iN, iC, iA, iL] = [m.sitios.mas(cuantos * 3), m.normales.mas(cuantos * 4), m.colores.mas(cuantos * 4), m.acabados.mas(cuantos * 4), m.luces.mas(cuantos * 4)];
+    const iU = m.conDibujo ? m.uvs.mas(cuantos * 2) : 0;
     let antes = NaN;
-    for (let i = 0; i < position.count; i++) {
+    for (let i = 0; i < cuantos; i++) {
       p.fromBufferAttribute(position, i);
       n.fromBufferAttribute(normal, i);
       this.marco(p.x, p.y, p.z, O);
@@ -96,25 +139,37 @@ export class Obra {
         this.marco(p.x, p.y + PASO, p.z, Y).sub(O).normalize();
         this.marco(p.x, p.y, p.z + PASO, D).sub(O).normalize();
       }
-      puntos.push(O.clone());
-      normales.push(new THREE.Vector3().addScaledVector(U, n.x).addScaledVector(Y, n.y).addScaledVector(D, n.z).normalize());
-    }
-    for (let i = 0; i < puntos.length; i += 3) {
-      a.subVectors(puntos[i + 1], puntos[i]);
-      b.subVectors(puntos[i + 2], puntos[i]);
-      c.crossVectors(a, b);
-      // En la acera de enfrente todo sale del revés: se le da la vuelta.
-      const orden = c.dot(normales[i]) >= 0 ? [i, i + 1, i + 2] : [i, i + 2, i + 1];
-      for (const j of orden) {
-        m.sitios.push(...puntos[j].toArray());
-        m.normales.push(...normales[j].toArray());
-        m.uvs.push(uv ? uv.getX(j) : 0, uv ? uv.getY(j) : 0);
-        m.colores.push(color.r, color.g, color.b);
-        m.acabados.push(metal, aspero, brillo);
-        m.abiertos.push(this.abierto);
-        if (this.propios) m.propias.push(...this.propios.alumbrar(puntos[j], normales[j], L).toArray());
-        else m.propias.push(NaN, NaN, NaN);
+      c.set(0, 0, 0).addScaledVector(U, n.x).addScaledVector(Y, n.y).addScaledVector(D, n.z).normalize();
+      O.toArray(m.sitios.datos, iS + i * 3);
+      O.toArray(SITIOS, i * 3);
+      c.toArray(NORMALES, i * 3);
+      for (let k = 0; k < 4; k++) {
+        m.normales.datos[iN + i * 4 + k] = k < 3 ? Math.round(NORMALES[i * 3 + k] * 127) : 0;
+        m.colores.datos[iC + i * 4 + k] = tinte[k];
+        m.acabados.datos[iA + i * 4 + k] = pulido[k];
       }
+      if (m.conDibujo && uv) {
+        m.uvs.datos[iU + i * 2] = uv.getX(i);
+        m.uvs.datos[iU + i * 2 + 1] = uv.getY(i);
+      }
+      if (this.propios) {
+        this.propios.alumbrar(O, c, L);
+        ponerLuz(m.luces.datos, iL + i * 4, L);
+      }
+    }
+    const { index } = forma;
+    const puntas = index ? index.count : cuantos;
+    const iO = m.orden.mas(puntas);
+    for (let i = 0; i < puntas; i += 3) {
+      const [i0, i1, i2] = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+      c.fromArray(SITIOS, i0 * 3);
+      a.fromArray(SITIOS, i1 * 3).sub(c);
+      b.fromArray(SITIOS, i2 * 3).sub(c);
+      // En la acera de enfrente todo sale del revés: se le da la vuelta.
+      const bien = a.cross(b).dot(n.fromArray(NORMALES, i0 * 3)) >= 0;
+      m.orden.datos[iO + i] = base + i0;
+      m.orden.datos[iO + i + 1] = base + (bien ? i1 : i2);
+      m.orden.datos[iO + i + 2] = base + (bien ? i2 : i1);
     }
   }
 
@@ -138,6 +193,8 @@ export class Obra {
       for (let i = 0; i < puntos.length - 1; i++) camino.add(new THREE.LineCurve3(puntos[i], puntos[i + 1]));
       curva = camino;
     } else curva = new THREE.CatmullRomCurve3([...puntos], cerrado, 'centripetal');
+    // De fábrica mide cada curva en 200 trozos: con miles de tubos, es lo que más tarda.
+    curva.arcLengthDivisions = Math.max(16, pasos * 3);
     const forma = new THREE.TubeGeometry(curva, pasos, 1, lados, cerrado);
     const { position, normal } = forma.attributes;
     for (let i = 0; i < position.count; i++) {
@@ -146,7 +203,10 @@ export class Obra {
       p.fromBufferAttribute(position, i).addScaledVector(n.fromBufferAttribute(normal, i), r - 1);
       position.setXYZ(i, p.x, p.y, p.z);
     }
+    // Un hilo corto tampoco se ve de lejos.
+    this.delgado = (typeof grueso === 'number' ? grueso : grueso(0)) < 0.022 && curva.getLength() < 2.5;
     this.poner('macizo', forma, acabado);
+    this.delgado = false;
   }
 
   /** Una plancha con esa planta (vista desde arriba: x a lo largo, y hacia la calle), de `y0` a `y1`. */
@@ -172,25 +232,35 @@ export class Obra {
     this.poner(material, forma, acabado);
   }
 
-  /** Lo que se nota en un reflejo borroso: lo que da luz y lo grande, con su color ya hecho. Para el móvil. */
-  paraReflejo(focos: Focos, sitios: number[], colores: number[], soloLuces = false) {
+  /** Lo que se nota en un reflejo borroso: lo que da luz y lo grande, con su color ya hecho. Para el móvil; después de `mallas`. */
+  paraReflejo(material: THREE.Material, soloLuces = false) {
+    const [sitios, colores] = [new Lista(new Float32Array(3072)), new Lista(new Uint8Array(4096))];
     for (const nombre of ['macizo', 'piedra', 'torre']) {
       const m = this.montones.get(nombre);
       if (!m) continue;
-      for (let i = 0; i < m.sitios.length; i += 9) {
-        const brillo = m.acabados[i + 2];
-        const [p0, p1, p2] = [0, 3, 6].map((k, j) => [a, b, c][j].fromArray(m.sitios, i + k));
-        const area = O.subVectors(p1, p0).cross(U.subVectors(p2, p0)).length() / 2;
-        if (nombre === 'macizo' && (soloLuces ? brillo < 1.6 || area < 0.4 : brillo < 2 && area < 0.12)) continue;
-        for (let k = 0; k < 9; k += 3) {
-          p.fromArray(m.sitios, i + k);
-          focos.alumbrar(p, n.fromArray(m.normales, i + k), D).multiplyScalar(m.abiertos[(i + k) / 3] * (1 - 0.7 * (nombre === 'torre' ? 0 : m.acabados[i + k])));
-          sitios.push(p.x, p.y, p.z);
+      const [orden, acabados, tintes, luces] = [m.orden.datos, m.acabados.datos, m.colores.datos, m.luces.datos];
+      for (let i = 0; i < m.orden.largo; i += 3) {
+        const brillo = (acabados[orden[i] * 4 + 2] / 255) ** 2 * BRILLO;
+        [a, b, c].forEach((q, k) => q.fromArray(m.sitios.datos, orden[i + k] * 3));
+        const area = O.subVectors(b, a).cross(U.subVectors(c, a)).length() / 2;
+        if (nombre === 'macizo' && (soloLuces ? brillo < 1.6 || area < 0.4 : brillo < 1.95 && area < 0.12)) continue;
+        const [iS, iC] = [sitios.mas(9), colores.mas(12)];
+        [a, b, c].forEach((q, k) => {
+          const j = orden[i + k] * 4;
+          q.toArray(sitios.datos, iS + k * 3);
           const [propio, tinte] = nombre === 'torre' ? [0.35, 1] : nombre === 'piedra' ? [0.05, 0.12] : [brillo + 0.05, 1];
-          colores.push(...[D.x, D.y, D.z].map((l, j) => m.colores[i + k + j] * tinte * (l + propio)));
-        }
+          const llega = 1 - 0.7 * (nombre === 'torre' ? 0 : acabados[j] / 255);
+          for (let l = 0; l < 3; l++) colores.datos[iC + k * 4 + l] = enByte((((tintes[j + l] / 255) ** 2 * tinte) * ((luces[j + l] / 65535) ** 2 * LUZ_TOPE * llega + propio)) / BRILLO);
+        });
       }
     }
+    if (!sitios.largo) return [];
+    const forma = new THREE.BufferGeometry();
+    forma.setAttribute('position', new THREE.BufferAttribute(sitios.justa(), 3));
+    forma.setAttribute('tono', new THREE.BufferAttribute(colores.justa(), 4, true));
+    const malla = new THREE.Mesh(forma, material);
+    malla.name = 'ciudad-reflejo';
+    return [malla];
   }
 
   /** Una hoja o un pétalo. Solo donde el marco no se dobla. */
@@ -216,6 +286,7 @@ export class Obra {
       forma.setAttribute('luz', new THREE.InstancedBufferAttribute(luces, 3));
       malla.computeBoundingSphere();
       malla.name = `ciudad-${cual}`;
+      malla.userData.menuda = true;
       return malla;
     });
   }
@@ -227,42 +298,57 @@ export class Obra {
 
   /** Las mallas, con la luz de los focos ya apuntada en cada punto. */
   mallas(materiales: Record<string, THREE.Material>, focos: Focos) {
-    return [...this.montones].map(([nombre, m]) => {
-      const forma = new THREE.BufferGeometry();
-      const luz = new Float32Array(m.sitios.length);
-      for (let i = 0; i < m.sitios.length; i += 3) {
-        if (Number.isNaN(m.propias[i])) focos.alumbrar(p.fromArray(m.sitios, i), n.fromArray(m.normales, i), a).multiplyScalar(m.abiertos[i / 3]).toArray(luz, i);
-        else a.fromArray(m.propias, i).toArray(luz, i);
+    return [this.montones, this.menudos].flatMap((grupo) => [...grupo].map(([nombre, m]) => {
+      for (let i = 0; i < m.sitios.largo / 3; i++) {
+        if (m.acabados.datos[i * 4 + 3]) continue;
+        focos.alumbrar(p.fromArray(m.sitios.datos, i * 3), n.fromArray(m.normales.datos, i * 4).divideScalar(127), a).multiplyScalar(m.colores.datos[i * 4 + 3] / 255);
+        ponerLuz(m.luces.datos, i * 4, a);
       }
-      const poner = (cual: string, datos: ArrayLike<number>, de: number) => forma.setAttribute(cual, new THREE.Float32BufferAttribute(datos, de));
-      poner('position', m.sitios, 3);
-      poner('normal', m.normales, 3);
-      poner('uv', m.uvs, 2);
-      poner('tono', m.colores, 3);
-      poner('acabado', m.acabados, 3);
-      poner('luz', luz, 3);
+      const forma = new THREE.BufferGeometry();
+      forma.setAttribute('position', new THREE.BufferAttribute(m.sitios.justa(), 3));
+      forma.setAttribute('normal', new THREE.BufferAttribute(m.normales.justa(), 4, true));
+      if (m.conDibujo) forma.setAttribute('uv', new THREE.BufferAttribute(m.uvs.justa(), 2));
+      forma.setAttribute('tono', new THREE.BufferAttribute(m.colores.justa(), 4, true));
+      forma.setAttribute('acabado', new THREE.BufferAttribute(m.acabados.justa(), 4, true));
+      forma.setAttribute('luz', new THREE.BufferAttribute(m.luces.justa(), 4, true));
+      forma.setIndex(new THREE.BufferAttribute(m.orden.justa(), 1));
       const malla = new THREE.Mesh(forma, materiales[nombre]);
       malla.name = `ciudad-${nombre}`;
+      malla.userData.menuda = grupo === this.menudos;
       return malla;
-    });
+    }));
   }
+
+  /** Suelta lo que ya está en las mallas. */
+  soltar() {
+    this.montones.clear();
+    this.menudos.clear();
+    this.brotes.clear();
+  }
+}
+
+function ponerLuz(datos: Uint16Array, i: number, l: THREE.Vector3) {
+  datos[i] = Math.sqrt(Math.min(1, l.x / LUZ_TOPE)) * 65535;
+  datos[i + 1] = Math.sqrt(Math.min(1, l.y / LUZ_TOPE)) * 65535;
+  datos[i + 2] = Math.sqrt(Math.min(1, l.z / LUZ_TOPE)) * 65535;
 }
 
 const CASILLA = 4;
 /** Los focos, repartidos en casillas: cada sitio solo mira los que le llegan. */
 export class Focos {
-  private readonly casillas = new Map<number, (Foco & { r2: number })[]>();
+  private readonly casillas = new Map<number, number[]>();
+  private readonly listas = new Map<number, Float32Array>();
 
   constructor(readonly todos: readonly Foco[]) {
     for (const foco of todos) {
       const alcance = Math.min(14, 2.5 + Math.sqrt(foco.fuerza) * 2.6);
-      const suyo = { ...foco, r2: alcance * alcance };
+      const suyo = [foco.sitio.x, foco.sitio.y, foco.sitio.z, foco.tono.r * foco.fuerza, foco.tono.g * foco.fuerza, foco.tono.b * foco.fuerza, alcance * alcance];
       const [x0, x1, z0, z1] = [foco.sitio.x - alcance, foco.sitio.x + alcance, foco.sitio.z - alcance, foco.sitio.z + alcance].map((n) => Math.floor(n / CASILLA));
       for (let x = x0; x <= x1; x++) {
         for (let z = z0; z <= z1; z++) {
           const casilla = this.casillas.get(x * 4096 + z);
-          if (casilla) casilla.push(suyo);
-          else this.casillas.set(x * 4096 + z, [suyo]);
+          if (casilla) casilla.push(...suyo);
+          else this.casillas.set(x * 4096 + z, [...suyo]);
         }
       }
     }
@@ -271,21 +357,27 @@ export class Focos {
   /** La luz que llega a un sitio, sin contar lo que se ponga en medio. */
   alumbrar(sitio: THREE.Vector3, normal: THREE.Vector3, sale: THREE.Vector3) {
     sale.set(0, 0, 0);
-    const casilla = this.casillas.get(Math.floor(sitio.x / CASILLA) * 4096 + Math.floor(sitio.z / CASILLA));
-    if (!casilla) return sale;
-    for (const { sitio: s, tono, fuerza, r2 } of casilla) {
-      const x = s.x - sitio.x;
-      const y = s.y - sitio.y;
-      const z = s.z - sitio.z;
+    const cual = Math.floor(sitio.x / CASILLA) * 4096 + Math.floor(sitio.z / CASILLA);
+    let f = this.listas.get(cual);
+    if (!f) {
+      const casilla = this.casillas.get(cual);
+      if (!casilla) return sale;
+      this.listas.set(cual, (f = new Float32Array(casilla)));
+    }
+    for (let i = 0; i < f.length; i += 7) {
+      const x = f[i] - sitio.x;
+      const y = f[i + 1] - sitio.y;
+      const z = f[i + 2] - sitio.z;
+      const r2 = f[i + 6];
       const d2 = x * x + y * y + z * z;
       if (d2 > r2) continue;
       // Algo le llega también de lado: la luz rebota.
       const cara = Math.max(0, (x * normal.x + y * normal.y + z * normal.z) / Math.sqrt(d2 + 0.01)) * 0.8 + 0.2;
       const borde = 1 - d2 / r2;
-      const cuanta = (fuerza * cara * borde * borde) / (d2 + 0.6);
-      sale.x += tono.r * cuanta;
-      sale.y += tono.g * cuanta;
-      sale.z += tono.b * cuanta;
+      const cuanta = (cara * borde * borde) / (d2 + 0.6);
+      sale.x += f[i + 3] * cuanta;
+      sale.y += f[i + 4] * cuanta;
+      sale.z += f[i + 5] * cuanta;
     }
     return sale;
   }

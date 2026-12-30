@@ -274,7 +274,7 @@ export function marquesina(o: Obra, [u0, u1]: Tramo, y: number, vuelo: number, r
 }
 
 /** La torre que sigue hacia arriba, retranqueada. */
-function encima(o: Obra, u: Tramo, desde: number, alto: number, atras: number, semilla: number, lineas: readonly number[] = []) {
+export function encima(o: Obra, u: Tramo, desde: number, alto: number, atras: number, semilla: number, lineas: readonly number[] = []) {
   // Dos cuerpos, con costillas y una terraza donde se retranquea.
   const corte = desde + alto * 0.42;
   bloque(o, u, [desde, corte], [-14, -atras], semilla, 0.55);

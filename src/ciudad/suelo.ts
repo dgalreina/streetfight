@@ -7,7 +7,7 @@ import { attribute, cameraPosition, float, floor, fract, fwidth, hash, mix, mx_n
 import type { Node } from 'three/webgpu';
 import { ACERA, enCalle, LARGO, mitad } from '../calle';
 import { CALIDAD, EN_REFLEJO, ligera } from './calidad';
-import { abrirTextura, luz } from './materiales';
+import { abrirTextura, luzCruda as luz } from './materiales';
 import type { Focos } from './obra';
 
 type N = Node<'float'>;

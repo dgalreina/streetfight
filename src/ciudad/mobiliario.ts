@@ -98,7 +98,7 @@ export const banco = (o: Obra) => conFinura(o, () => {
 });
 
 /** Una planta recortada, siempre derecha y mirando a `giro`. */
-function recorte(o: Obra, trozo: readonly number[], ancho: number, alto: number, sitio: THREE.Vector3, giro: number, tumba = 0, tono = 0xffffff) {
+export function recorte(o: Obra, trozo: readonly number[], ancho: number, alto: number, sitio: THREE.Vector3, giro: number, tumba = 0, tono = 0xffffff) {
   const forma = new THREE.PlaneGeometry(ancho, alto);
   recortar(forma, trozo);
   forma.translate(0, alto / 2, 0);

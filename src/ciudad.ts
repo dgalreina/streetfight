@@ -1,21 +1,23 @@
 /**
- * La ciudad de noche (la eligió el 29-12-2026: referencias/escenario/2-nouveau-toque.png). De momento, solo está acabado el
- * trozo de la salida; el recorrido y los escondites son los de siempre (calle.ts y obstaculos.ts). La luz de la calle va ya apuntada en cada punto;
+ * La ciudad de noche (la eligió el 29-12-2026: referencias/escenario/2-nouveau-toque.png). El primer trozo está copiado de las
+ * láminas pieza a pieza; el resto lo reparte edificios.ts, sin repetir tienda ni casa. El recorrido y los escondites son los de siempre (calle.ts y obstaculos.ts). La luz de la calle va ya apuntada en cada punto;
  * solo los personajes llevan luces de verdad.
  */
 import * as THREE from 'three/webgpu';
-import { ACERA, enCalle, LARGO, mitad } from './calle';
+import { ACERA, enCalle, LARGO, libreHastaPared, mitad, tramo } from './calle';
 import { CALIDAD, EN_REFLEJO, ligera } from './ciudad/calidad';
-import { cambiarTanda, ladoDerecho, ladoIzquierdo, bloque } from './ciudad/fachadas';
+import { urbanista } from './ciudad/edificios';
+import { encima, ladoDerecho, ladoIzquierdo } from './ciudad/fachadas';
 import { LARGO_TRAMO } from './ciudad/medidas';
 import { abrirCielo, crearHalos, crearLluvia, crearTren, crearVapor, materialTren, moverTren, torres, viaducto } from './ciudad/fondo';
 import { crearMateriales } from './ciudad/materiales';
 import { arbol, banco, bolardo, en, formasBrotes, jardinera, macetero } from './ciudad/mobiliario';
-import { Focos, Obra } from './ciudad/obra';
+import { dado, Focos, Obra } from './ciudad/obra';
+import { estrado, monumento, quiosco } from './ciudad/plazas';
 import { farola } from './ciudad/rico';
 import { crearSuelo } from './ciudad/suelo';
 import { alcantarilla, caidas, guirnalda, papelera, velador } from './ciudad/vida';
-import { bloques } from './obstaculos';
+import { bloques, TONOS } from './obstaculos';
 
 /** Dónde empieza el trozo acabado, en metros del recorrido. */
 const EMPIEZA = 1;
@@ -35,9 +37,9 @@ function corte(i: number) {
 }
 
 /** Dibuja derecho y dobla con la calle: `u` avanza a la derecha según se mira la fachada. */
-function porLaCalle(obra: Obra, desde: number, lado: 1 | -1) {
+function porLaCalle(obra: Obra, desde: number, lado: 1 | -1, ancho = LARGO_TRAMO) {
   obra.marco = (u, y, d, sale) => {
-    const s = (lado < 0 ? desde + u : desde + LARGO_TRAMO - u) / TRECHO;
+    const s = (lado < 0 ? desde + u : desde + ancho - u) / TRECHO;
     const i = Math.floor(s);
     const [a, b, k] = [corte(i), corte(i + 1), s - i];
     const l = lado * (a.m + (b.m - a.m) * k - d);
@@ -52,6 +54,40 @@ function rumbo(s: number, lado: number) {
   return Math.atan2(b.x - a.x, b.z - a.z);
 }
 
+/** Cada pieza de calle con los sitios desde donde se la reconoce: solo se dibuja si se alcanza a ver alguno. */
+interface Trozo {
+  obra: Obra;
+  s: number;
+  sitios: { x: number; z: number }[];
+}
+
+/** Deja que la pantalla de carga se mueva mientras se construye. */
+let descanso = 0;
+const respira = async () => {
+  if (performance.now() - descanso < 60) return;
+  await new Promise((r) => setTimeout(r));
+  descanso = performance.now();
+};
+
+/**
+ * Pasa la malla a la gráfica ya, y suelta la copia que se quedaba aquí. El 30-12-2026 el iPhone cerraba el juego al abrirlo:
+ * con las copias de toda la calle a la vez, no le llegaba la memoria.
+ */
+function entregar(malla: THREE.Object3D, renderer: THREE.WebGPURenderer) {
+  if (!(malla instanceof THREE.Mesh) || malla instanceof THREE.InstancedMesh) return;
+  const forma = malla.geometry as THREE.BufferGeometry;
+  forma.computeBoundingSphere();
+  forma.computeBoundingBox();
+  const { _attributes: grafica } = renderer as unknown as { _attributes: { update(a: THREE.BufferAttribute, tipo: number): void } };
+  const [PUNTOS, ORDEN] = [1, 2]; // AttributeType, de Three.js.
+  const suelta = (a: THREE.BufferAttribute, tipo: number) => {
+    grafica.update(a, tipo);
+    a.array = a.array.slice(0, 0) as THREE.TypedArray;
+  };
+  for (const a of Object.values(forma.attributes)) suelta(a as THREE.BufferAttribute, PUNTOS);
+  if (forma.index) suelta(forma.index, ORDEN);
+}
+
 export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   const escena = new THREE.Scene();
   abrirCielo(escena);
@@ -61,66 +97,135 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
     obras.push(o);
     return o;
   };
+  const trozos: Trozo[] = [];
+  const trozo = (de: number, a: number, lados: readonly number[]) => {
+    const o = obra();
+    const sitios = Array.from({ length: Math.ceil((a - de) / 3) + 1 }, (_, i, s = Math.min(a, de + i * 3)) => lados.map((l) => enCalle(s, l * (mitad(s) - 0.4)))).flat();
+    trozos.push({ obra: o, s: (de + a) / 2, sitios });
+    return o;
+  };
 
-  // El trozo, y el siguiente y el anterior con los lados cambiados. En la curva, sin torres encima: ahí se abre la vista.
-  for (const tramo of [-1, 0, 1]) {
-    for (const lado of [-1, 1] as const) {
-      const o = obra();
-      porLaCalle(o, EMPIEZA + tramo * LARGO_TRAMO, lado);
-      cambiarTanda(tramo);
-      (lado * (tramo ? -1 : 1) < 0 ? ladoIzquierdo : ladoDerecho)(o, tramo < 1);
-    }
-  }
-  // El resto del circuito, por ahora en bruto.
-  const resto = obra();
+  // El primer trozo, el de las láminas.
   for (const lado of [-1, 1] as const) {
-    porLaCalle(resto, 0, lado);
-    const fin = LARGO + EMPIEZA - LARGO_TRAMO;
-    for (let s = EMPIEZA + 2 * LARGO_TRAMO, i = 0; s < fin - 1; i++) {
-      const w = Math.min(9 + ((i * 37) % 7), fin - s);
-      const u: [number, number] = lado < 0 ? [s, s + w] : [LARGO_TRAMO - s - w, LARGO_TRAMO - s];
-      bloque(resto, u, [0, 14 + ((i * 53) % 26)], [-12, ((i * 7) % 3) * -0.2 - 0.02], (i * 31 + (lado + 1) * 9) % 97, 1.2, 0x2b313a);
-      s += w;
+    const o = trozo(EMPIEZA, EMPIEZA + LARGO_TRAMO, [lado]);
+    porLaCalle(o, EMPIEZA, lado);
+    (lado < 0 ? ladoIzquierdo : ladoDerecho)(o);
+  }
+  // Y todos los demás, edificio a edificio. Las torres de encima van aparte: se ven por encima de los tejados desde cualquier sitio.
+  const pide = urbanista();
+  const azar = dado(515);
+  const salientes: { s0: number; s1: number; lado: 1 | -1 }[] = [];
+  const terrazas: { s: number; lado: 1 | -1 }[] = [];
+  const altas = [obra(), obra(), obra(), obra()];
+  for (const lado of [-1, 1] as const) {
+    const [desde, hasta] = [EMPIEZA + LARGO_TRAMO, EMPIEZA + LARGO];
+    const pesos = Array.from({ length: Math.round((hasta - desde) / 10.8) }, () => 0.75 + azar() * 0.5);
+    const suma = pesos.reduce((a, b) => a + b);
+    let s = desde;
+    let o: Obra | undefined;
+    for (const [i, peso] of pesos.entries()) {
+      const ancho = ((hasta - desde) * peso) / suma;
+      const siguiente = ((hasta - desde) * (pesos[i + 1] ?? 0)) / suma;
+      if (i % 2 === 0) o = trozo(s, s + ancho + siguiente, [lado]);
+      const casa = pide(ancho);
+      porLaCalle(o!, s, lado, ancho);
+      casa.hacer(o!);
+      await respira();
+      if (casa.sale) salientes.push({ s0: s, s1: s + ancho, lado });
+      if (casa.terraza !== undefined) terrazas.push({ s: lado < 0 ? s + casa.terraza : s + ancho - casa.terraza, lado });
+      const alta = altas[Math.floor((s / LARGO) * 4) % 4];
+      porLaCalle(alta, s, lado, ancho);
+      if (azar() < 0.62) encima(alta, [0.2, ancho - 0.2], casa.alto, 22 + azar() ** 2 * 55, 1.6 + azar() * 1.6, 100 + i * 7 + lado, azar() < 0.5 ? [0.08 + azar() * 0.84] : []);
+      s += ancho;
     }
   }
 
-  const muebles = obra();
+  // Lo de la acera y la calzada, a trozos de unos 25 m.
+  const cuantos = Math.round(LARGO / 25);
+  const porTrozo = Array.from({ length: cuantos }, (_, i) => trozo((i * LARGO) / cuantos, ((i + 1) * LARGO) / cuantos, [-0.8, 0, 0.8]));
+  let muebles = porTrozo[0];
+  const elegir = (s: number) => (muebles = porTrozo[Math.floor(((((s % LARGO) + LARGO) % LARGO) / LARGO) * cuantos)]);
   const poner = (s: number, lado: number, hacer: () => void, giro = 0) => {
     const { x, z } = enCalle(s, lado);
+    elegir(s);
     en(muebles, x, Math.abs(lado) > mitad(s) - ACERA.ancho ? ACERA.alto : 0, z, rumbo(s, lado) + giro, hacer);
   };
   const M = 8; // Aquí la calle mide siempre lo mismo.
-  for (const s of [6, 17.5, 29, 40.5, 52]) poner(s, M - 1.95, () => farola(muebles));
-  for (const s of [-6, 23, 34.5, 46, 58]) poner(s, 1.95 - M, () => farola(muebles));
+  for (const s of [6, 17.5, 29]) poner(s, M - 1.95, () => farola(muebles));
+  for (const s of [-6, 23]) poner(s, 1.95 - M, () => farola(muebles));
   for (const s of [3.4, 13.4, 15.2, 21, 31]) poner(s, 1.8 - M, () => bolardo(muebles));
   for (const s of [9, 14.5, 25, 32]) poner(s, M - 1.8, () => bolardo(muebles));
   poner(4.6, 1.25 - M, () => macetero(muebles, 0.95, 0.85, 3));
   poner(14.3, 0.95 - M, () => macetero(muebles, 0.6, 0.8, 4, 'mata'));
   poner(26.5, 1 - M, () => arbol(muebles, false, 11));
-  poner(38, 1 - M, () => arbol(muebles, false, 14));
-  poner(49, 1 - M, () => arbol(muebles, false, 15));
   poner(8.6, M - 0.95, () => arbol(muebles, true, 12));
   poner(11.4, M - 0.75, () => banco(muebles));
   poner(13.2, M - 0.75, () => macetero(muebles, 0.45, 0.62, 5, 'mata'));
   poner(21, M - 0.75, () => banco(muebles));
   poner(24.3, M - 0.95, () => arbol(muebles, false, 13));
-  poner(35, M - 0.95, () => arbol(muebles, true, 17));
-  poner(47, M - 0.95, () => arbol(muebles, false, 18));
   // Lo que da vida: la terraza de la pastelería, papeleras, tapas de alcantarilla y luces de lado a lado.
   poner(2.85, M - 1, () => velador(muebles, 5));
   poner(4.5, M - 0.95, () => velador(muebles, 6));
-  for (const [s, lado] of [[15.7, M - 1.3], [12.3, 1.2 - M], [27.6, M - 1.4], [30.2, 1.3 - M]]) poner(s, lado, () => papelera(muebles));
+  for (const [s, lado] of [[15.7, M - 1.3], [12.3, 1.2 - M], [27.6, M - 1.4]]) poner(s, lado, () => papelera(muebles));
   for (const [s, lado] of [[7, -1.7], [18, 2.3], [27, -0.9], [40, 1.6]]) poner(s, lado, () => alcantarilla(muebles));
   for (const [i, s] of [9, 14.5, 20, 25.5, 31].entries()) poner(s, 0.01, () => guirnalda(muebles, M, 8.4, 1.1, i % 2 ? 3 : -3));
   const [bordillo, rosas, ocres] = [ACERA.ancho, [0xe88ab0, 0xf3a8c4, 0xf8c6d8, 0xd66f98], [0x6a7a2c, 0x8a6a24, 0x4a6a2c, 0xa07a30]];
   poner(8.6, M - 0.95, () => caidas(muebles, rosas, 150, bordillo - 0.95, ACERA.alto, 21));
-  poner(35, M - 0.95, () => caidas(muebles, rosas, 110, bordillo - 0.95, ACERA.alto, 22));
   poner(24.3, M - 0.95, () => caidas(muebles, ocres, 45, bordillo - 0.95, ACERA.alto, 23, 0.06));
   poner(26.5, 1 - M, () => caidas(muebles, ocres, 45, bordillo - 1, ACERA.alto, 24, 0.06));
+  // El resto de la vuelta: farolas a los dos lados y, entre una y otra, lo que toque. Nada delante de un escondite ni de una terraza.
+  const libre = (s: number, lado: number, r: number) => {
+    const p = enCalle(s, lado);
+    return bloques.every((b) => Math.hypot(p.x - (b.x0 + b.x1) / 2, p.z - (b.z0 + b.z1) / 2) > r + Math.min(b.x1 - b.x0, b.z1 - b.z0) / 2 + 0.5) && terrazas.every((t) => t.lado !== Math.sign(lado) || Math.abs(tramo(t.s, s)) > 2.2 + r);
+  };
+  for (const { s, lado } of terrazas) for (const k of [-0.95, 0.95]) if (bloques.every((b) => Math.hypot(enCalle(s + k, lado * 7).x - b.x0, enCalle(s + k, lado * 7).z - b.z0) > 2)) poner(s + k, lado * (mitad(s) - 1), () => velador(muebles, Math.round(s * 3 + k)));
+  // Entre una cosa y otra se pasa, o no cabe nadie: ni un hueco donde quedarse encajado.
+  const puestos: { x: number; z: number; r: number }[] = [];
+  const cabe = (s: number, lado: number, r: number) => {
+    const p = enCalle(s, lado);
+    if (salientes.some((q) => q.lado === Math.sign(lado) && s > q.s0 - r && s < q.s1 + r) && mitad(s) - Math.abs(lado) - r < 1.15) return false;
+    if (puestos.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + r + 0.72)) return false;
+    puestos.push({ ...p, r });
+    return true;
+  };
+  const cosas = [
+    { r: 0.7, d: 0.95, hacer: (n: number) => arbol(muebles, false, n) }, { r: 0.4, d: 1.4, hacer: () => papelera(muebles) }, { r: 1.2, d: 0.75, hacer: () => banco(muebles) },
+    { r: 0.6, d: 0.95, hacer: (n: number) => macetero(muebles, 0.6, 0.8, n, 'mata') }, { r: 0.7, d: 0.95, hacer: (n: number) => arbol(muebles, true, n) }, { r: 0.3, d: 1.8, hacer: () => bolardo(muebles) },
+    { r: 1, d: 1.25, hacer: (n: number) => macetero(muebles, 0.9, 0.85, n) }, { r: 1.2, d: 0.75, hacer: () => banco(muebles) }, { r: 0.3, d: 1.8, hacer: () => bolardo(muebles) },
+  ];
+  for (const lado of [-1, 1] as const) {
+    let turno = lado > 0 ? 0 : 4;
+    for (let s = lado > 0 ? 40.5 : 34.5; s < LARGO - 9; s += 11.5) if (libre(s, lado * (mitad(s) - 1.95), 0.3)) puestos.push({ ...enCalle(s, lado * (mitad(s) - 1.95)), r: 0.2 });
+    for (let s = lado > 0 ? 40.5 : 34.5; s < LARGO - 9; s += 11.5) {
+      if (libre(s, lado * (mitad(s) - 1.95), 0.3)) poner(s, lado * (mitad(s) - 1.95), () => farola(muebles));
+      for (const mas of [2.9, 5.6, 8.4]) {
+        const { r, d, hacer } = cosas[turno++ % cosas.length];
+        const aqui = s + mas + (azar() - 0.5) * 0.7;
+        if (aqui > LARGO - 9 || !libre(aqui, lado * (mitad(aqui) - d), r) || !cabe(aqui, lado * (mitad(aqui) - d), r)) continue;
+        poner(aqui, lado * (mitad(aqui) - d), () => hacer(Math.round(aqui * 10)));
+        if (turno % 9 === 5) poner(aqui, lado * (mitad(aqui) - d), () => caidas(muebles, rosas, 80, ACERA.ancho - d, ACERA.alto, turno));
+      }
+    }
+  }
+  for (const [i, s] of [66, 71.5, 77, 104, 109.5, 190, 195.5, 201, 206.5, 296, 301.5, 307, 334, 339.5].entries()) poner(s, 0.01, () => guirnalda(muebles, mitad(s), 8.4, 1.2, i % 2 ? 3 : -3));
+  for (const [s, lado] of [[64, 1.4], [88, -2], [112, 0.6], [130, 2.2], [160, -1.2], [186, 1.8], [205, -2.2], [226, 1], [255, -0.6], [292, 1.6], [320, -1.4], [345, 0.8]]) poner(s, lado, () => alcantarilla(muebles));
+
   // Los escondites de siempre, hechos jardineras del mismo tamaño.
-  bloques.forEach((b, i) => {
-    const [w, f] = [b.x1 - b.x0, b.z1 - b.z0];
-    en(muebles, (b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2, b.giro ?? 0, () => jardinera(muebles, w, b.y1 - b.y0, f, 40 + i, i >= 10));
+  // Las tarimas y sus peldaños, de losa: por ahí se anda.
+  const siempre = [...bloques];
+  siempre.forEach((b, i) => {
+    const [w, f, alto] = [b.x1 - b.x0, b.z1 - b.z0, b.y1 - b.y0];
+    const [x, z] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+    let s = 0;
+    for (let k = 0; k < LARGO; k += 2) if (Math.hypot(enCalle(k).x - x, enCalle(k).z - z) < Math.hypot(enCalle(s).x - x, enCalle(s).z - z)) s = k;
+    elegir(s);
+    const suelo = b.tono === TONOS.tarima || b.tono === TONOS.peldano;
+    en(muebles, x, b.y0, z, b.giro ?? 0, () => {
+      if (!suelo) return jardinera(muebles, w, alto, f, 40 + i, false);
+      estrado(muebles, w, f, alto);
+      if (Math.min(w, f) > 6) quiosco(muebles, w, f, alto);
+      else if (Math.abs(w - f) < 0.01 && alto > 1) monumento(muebles, alto);
+    });
   });
 
   // Después de las jardineras, que salen de los de siempre: main.ts monta el juego con todos.
@@ -134,7 +239,20 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   const focos = new Focos(obras.flatMap((o) => o.focos));
   const materiales = await crearMateriales();
   const formas = formasBrotes();
-  for (const o of obras) escena.add(...o.mallas(materiales, focos), ...o.mallasBrotes(formas, materiales.verde, focos));
+  const suyas = new Map<Obra, THREE.Object3D[]>();
+  for (const o of obras) {
+    const mallas: THREE.Object3D[] = [...o.mallas(materiales, focos), ...o.mallasBrotes(formas, materiales.verde, focos)];
+    // El suelo del móvil no refleja la calle, sino esta copia sencilla.
+    if (ligera) for (const copia of o.paraReflejo(materiales.copia, o === lejos)) {
+      copia.layers.set(EN_REFLEJO);
+      mallas.push(copia);
+    }
+    o.soltar();
+    for (const m of mallas) entregar(m, renderer);
+    suyas.set(o, mallas);
+    await respira();
+    escena.add(...mallas);
+  }
   const sol = new THREE.DirectionalLight(0xbfd0ee, 1.5);
   const desde = new THREE.Vector3(5, 14, 7);
   sol.castShadow = true;
@@ -144,15 +262,6 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   const suelo = await crearSuelo(focos, sol);
   escena.add(...suelo.mallas, suelo.espejo);
   if (ligera) {
-    const [sitios, colores] = [[] as number[], [] as number[]];
-    for (const o of obras) o.paraReflejo(focos, sitios, colores, o === lejos);
-    const forma = new THREE.BufferGeometry();
-    forma.setAttribute('position', new THREE.Float32BufferAttribute(sitios, 3));
-    forma.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
-    const copia = new THREE.Mesh(forma, materiales.copia);
-    copia.name = 'ciudad-reflejo';
-    copia.layers.set(EN_REFLEJO);
-    escena.add(copia);
     // La vidriera y las pantallas ya son sencillas: valen las mismas.
     escena.traverse((m) => m.name === 'ciudad-vista' && m.layers.enable(EN_REFLEJO));
   }
@@ -168,7 +277,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   for (const m of suelo.mallas) m.visible = true;
   pmrem.dispose();
 
-  const rejillas = [[19, -5.35], [33, 5.35], [44, -5.35]].map(([s, lado]) => {
+  const rejillas = [[19, -5.35], [33, 5.35], [44, -5.35], [88, 5.35], [126, -5.35], [184, 5.35], [222, -5.35], [306, 5.35]].map(([s, lado]) => {
     const { x, z } = enCalle(s, lado);
     return new THREE.Vector3(x, 0.05, z);
   });
@@ -180,6 +289,29 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   const farolas = focos.todos.filter((f) => f.fuerza > 20);
   const cercanas = Array.from({ length: CALIDAD.luces }, () => new THREE.PointLight(0xffc080, 0, 14, 1.6));
   escena.add(...cercanas);
+
+  // Desde cada sitio de la calle, qué se ve: se mira una vez, tirando líneas hasta cada edificio.
+  const ZONA = LARGO / Math.round(LARGO / 7);
+  const zonas = Array.from({ length: Math.round(LARGO / ZONA) }, (_, i) => {
+    const centro = i * ZONA;
+    const ojos = [-4, 0, 4].flatMap((d) => [-0.75, 0, 0.75].map((l) => enCalle(centro + d, l * mitad(centro + d))));
+    return trozos.map(({ s, sitios }) => (Math.abs(tramo(centro, s)) < 30 || sitios.some((q) => ojos.some((p) => {
+      const l = Math.hypot(q.x - p.x, q.z - p.z);
+      return libreHastaPared({ x: p.x, z: p.z }, (q.x - p.x) / l, (q.z - p.z) / l, l, 0) > l - 1.2;
+    }))) && Math.min(...sitios.map((q) => Math.hypot(q.x - enCalle(centro).x, q.z - enCalle(centro).z))));
+  });
+  const centros = zonas.map((_, i) => enCalle(i * ZONA));
+  let zona = -1;
+  /** Hasta dónde se dibuja lo menudo, en metros. */
+  const CERCA = ligera ? 24 : 40;
+  /** Enciende lo que se ve desde donde está la cámara. */
+  const mostrar = (p: THREE.Vector3) => {
+    let suya = 0;
+    centros.forEach((c, i) => { if (Math.hypot(c.x - p.x, c.z - p.z) < Math.hypot(centros[suya].x - p.x, centros[suya].z - p.z)) suya = i; });
+    if (suya === zona) return;
+    zona = suya;
+    trozos.forEach(({ obra: o }, i) => { const d = zonas[suya][i]; for (const malla of suyas.get(o)!) malla.visible = d !== false && (d < CERCA || !malla.userData.menuda); });
+  };
 
   const cerca = (n: number) => Math.round(n / PASO_SOL) * PASO_SOL;
   const mira = new THREE.Vector3();
@@ -194,6 +326,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
       // Se apaga según se acerca al relevo: al cambiar de farola no hay salto.
       l.intensity = 26 * Math.min(1, Math.max(0, (tope - d) / 4));
     });
+    mostrar(camara?.position ?? p);
     if (camara) {
       camara.getWorldDirection(mira).setY(0).normalize();
       contra.target.position.copy(p);
