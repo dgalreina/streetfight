@@ -572,6 +572,11 @@ export class Jugador implements Luchador {
     return blanco;
   }
 
+  /** Le están descargando un golpe fuerte de cerca: ahí, atacar es cruzar la espada, no la patada de después de rebotar. */
+  private get vieneFuerte() {
+    return this.enemigos.some((e) => e.vida > 0 && e.tajo?.derriba === true && e.grupo.position.distanceTo(this.grupo.position) < CARA_A_CARA);
+  }
+
   /** Hacia donde se empuja el control o, si no se toca, hacia donde mira la cámara. */
   private rumboPedido() {
     const { x, z } = this.pedida;
@@ -762,7 +767,7 @@ export class Jugador implements Luchador {
     if (tajo) {
       if (pide && this.tiempo >= tajo.encadena) this.empezar(siguiente(tajo));
       else if (!this.enSuelo || this.tiempo >= tajo.fin || (quiereMoverse && this.tiempo >= tajo.encadena + 0.06)) this.soltar();
-    } else if (pide && this.desdeRebote <= REBOTE.patada) this.empezar(APARTA_ESCUDO);
+    } else if (pide && this.desdeRebote <= REBOTE.patada && !this.vieneFuerte) this.empezar(APARTA_ESCUDO);
     else if (pide) {
       const sigue = this.desdeTajo <= MARGEN_COMBO;
       if (this.desdeContra <= MARGEN_CONTRA) this.empezar(this.brinco ? ESTOCADA : GIRATORIO);

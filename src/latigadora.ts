@@ -19,7 +19,7 @@ import { primerTope } from './topes';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
-const VIDA = 330;
+const VIDA = 560;
 /** Su paso y su carrera, en metros por segundo, y desde qué velocidad corre. */
 const ANDA = 1.42;
 const CORRE = 5.2;
@@ -43,9 +43,18 @@ const PEGADA = 0.8;
 /** Vendida recibe de más; y lo que duran sus sacudidas, floja y fuerte. */
 const VENDIDA = 1.5;
 const SACUDE = { golpe: 0.5, tambaleo: 1.35 };
-/** Tras estos golpes seguidos se escapa girando; y con qué probabilidad esquiva un tajo, desde dónde y cada cuánto. */
-const AGUANTA = 3;
-const ESQUIVA = { probable: 0.35, metros: 3, cada: 3.5, segura: 0.62, fin: 1.15 };
+/** Con qué probabilidad esquiva un tajo, desde dónde y cada cuánto. */
+const ESQUIVA = { probable: 0.22, metros: 3, cada: 3.5, segura: 0.62, fin: 1.15 };
+/**
+ * Que pelee, no que encaje (lo pidió el 30-12-2026: pegado a ella se la encerraba): tras dos o tres golpes seguidos cruza la espada
+ * delante. Lo que le des ahí rebota, salvo la patada, que le abre la guardia. Desde la guardia salta atrás, para sacar el látigo, o
+ * contesta con el tajo fuerte. `sube`, lo que aguanta sin que le den; `tras`, lo que tarda en contestar; `cada`, hasta que vuelve a poder.
+ */
+const GUARDIA = { sube: 1.1, tras: 0.16, cada: 2.4, probable: 0.3, salta: 0.55, abierta: 1.1 };
+/** Segundos sin dar el tajo fuerte tras los que es lo siguiente que hace de cerca: que el pulso de espadas salga en todas las peleas. */
+const TOCA_TAJAZO = 14;
+/** El salto atrás: desde cuándo se le puede dar otra vez, cuándo acaba y el hueco que necesita detrás. Y cuánto aguanta pegada antes de darlo. */
+const SALTO = { segura: 0.76, fin: 1.1, hueco: 3.2, pegada: 6 };
 /**
  * El agarre: cuándo te alcanza, entre qué distancias y con cuánto a un lado; cuándo te suelta para la patada; con cuánta fuerza
  * empiezas, lo que suma cada pulsación y lo que aprieta ella por segundo.
@@ -55,6 +64,8 @@ const AGARRE = { llega: 0.64, desde: 0.9, hasta: 4.7, lado: 0.5, suelta: 2.6, em
 const RECOGE = 1.8;
 /** Rematarla por la espalda no la mata: la parte de vida que pierde. */
 const REMATADA = 0.35;
+/** En qué momento del combo tiene las hojas cruzadas al chocar. */
+const CRUZADA = 0.44;
 /** Segundos que tarda en enlazar una postura con otra. */
 const ENLAZA = 0.2;
 /** Vencida: a los cuántos segundos empieza a deshacerse, ya de rodillas, y lo que mide así, en metros. */
@@ -95,7 +106,7 @@ const da = (parte: Suyo['parte'], activo: [number, number], dano: number, empuje
   ...(parte.startsWith('pie') && { pierna: [] }), ...cambios,
 });
 
-type Ataque = 'latigazo' | 'restallido' | 'agarre' | 'doble' | 'estocada' | 'combo';
+type Ataque = 'latigazo' | 'restallido' | 'agarre' | 'doble' | 'estocada' | 'combo' | 'tajazo';
 /** Cada ataque: sus golpes, cuándo se queda vendida y cuándo acaba. */
 const ATAQUES: Record<Ataque, { golpes: Suyo[]; vendida: [number, number]; fin: number }> = {
   latigazo: { golpes: [da('latigo', [0.68, 1.04], 9, 4, { distancia: 2.8 }), da('latigo', [1.18, 1.44], 9, 4, { distancia: 3.3 })], vendida: [1.5, 2.6], fin: 2.6 },
@@ -103,6 +114,8 @@ const ATAQUES: Record<Ataque, { golpes: Suyo[]; vendida: [number, number]; fin: 
   doble: { golpes: [da('hoja', [0.34, 0.6], 8, 3, { distancia: 0.95 }), da('hoja', [0.88, 1.26], 11, 5, { distancia: 0.95 })], vendida: [1.4, 2], fin: 2 },
   estocada: { golpes: [da('hoja', [0.35, 0.56], 13, 5, { distancia: 1.2 })], vendida: [0.7, 1.3], fin: 1.3 },
   combo: { golpes: [da('hoja', [0.34, 0.6], 8, 3, { distancia: 0.95 }), da('hoja', [0.88, 1.26], 10, 4, { distancia: 0.95 }), da('pie_d', [2.08, 2.3], 15, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 1.05 })], vendida: [2.35, 3.2], fin: 3.2 },
+  // El único que hay que ganar a pulso si se cruzan las espadas; y no lo cortan los golpes.
+  tajazo: { golpes: [da('hoja', [0.9, 1.1], 22, 7, { derriba: true, temblor: 0.14, pausa: 0.12, distancia: 1.1 })], vendida: [1.2, 2.1], fin: 2.1 },
   agarre: { golpes: [da('pie_i', [AGARRE.suelta, 2.8], 18, 9, { derriba: true, temblor: 0.14, pausa: 0.12 })], vendida: [2.9, 4.1], fin: 4.1 },
 };
 
@@ -143,6 +156,15 @@ export class Latigadora extends Enemigo {
   private expuesta = 0;
   private seguidas = 0;
   private sinEsquivar = 0;
+  /** Lo que le queda cubriéndose; si ha parado algo y va a contestar; y hasta que pueda volver a cubrirse. */
+  private guarda = 0;
+  private paro = false;
+  private sinCubrirse = 0;
+  private aguanta = 2;
+  /** Lo que lleva pegada a ti, y si aún no ha abierto la pelea con el látigo. */
+  private pegada = 0;
+  private sinTajazo = 0;
+  private abre = true;
   private presentada = false;
   /** Segundos que lleva apuntándote con la espada; nada, si no lo está haciendo. */
   private apuntando?: number;
@@ -222,6 +244,9 @@ export class Latigadora extends Enemigo {
     this.porDecir = this.hablo = this.muereHablando = false;
     this.porDespedir = 0;
     this.expuesta = 0;
+    this.guarda = this.sinCubrirse = this.pegada = this.sinTajazo = 0;
+    this.paro = false;
+    this.abre = true;
     this.deshacer.olvidar();
     this.seguidas = this.sinEsquivar = this.forcejeo = 0;
     this.atrapado = this.anterior = undefined;
@@ -292,7 +317,7 @@ export class Latigadora extends Enemigo {
   }
 
   override get golpeable() {
-    if (this.estado === 'brinca') return this.vida > 0 && this.tiempo > ESQUIVA.segura;
+    if (this.estado === 'brinca') return this.vida > 0 && this.tiempo > (this.actual === 'salto' ? SALTO.segura : ESQUIVA.segura);
     return super.golpeable || (this.estado === 'grita' && this.vida > 0);
   }
 
@@ -367,12 +392,13 @@ export class Latigadora extends Enemigo {
     // Vencida de pie, se derrumba a su manera; en el aire o por los aires, como todos.
     if (this.vida <= dano && !this.enElAire && !golpe.lanza) return this.derrumbarse(golpe, dano);
     // Lanzada, un golpe flojo no la para: hay que esquivar, darle fuerte o esperar a que recoja el látigo.
-    if (this.estado === 'ataca' && !this.vendida && !golpe.derriba && !golpe.aparta) {
+    if (this.estado === 'ataca' && !this.vendida && ((!golpe.derriba && !golpe.aparta) || this.ataque === 'tajazo')) {
       this.vida -= dano;
       this.alDanar?.(dano, golpe.direccion);
       this.temblor = 0.7;
       return undefined;
     }
+    if (this.guarda > 0 && this.estado === 'pie' && !golpe.sorpresa && !golpe.lanza && this.deFrente(golpe)) return this.parar(golpe);
     const antes = this.vida;
     const respuesta = super.golpear({ ...golpe, dano });
     this.boca = -1;
@@ -380,9 +406,41 @@ export class Latigadora extends Enemigo {
     else if (this.estado === 'vuelo') this.poner('caida', 0.12);
     this.espera = Math.min(this.espera, 0.3);
     if (this.vida === antes) return respuesta;
-    this.seguidas = this.estado === 'pie' ? this.seguidas + 1 : 0;
-    if (this.seguidas >= AGUANTA) this.escapar();
+    // Caer no le borra la cuenta: al levantarse se cubre antes.
+    this.seguidas++;
+    if (this.seguidas >= this.aguanta && this.estado === 'pie') this.cubrirse();
     return respuesta;
+  }
+
+  private deFrente({ direccion }: Golpe) {
+    const giro = this.grupo.rotation.y;
+    return direccion.x * Math.sin(giro) + direccion.z * Math.cos(giro) < -0.2;
+  }
+
+  private cubrirse() {
+    if (this.sinCubrirse > 0 || this.expuesta > 0 || this.vida <= 0 || this.estado !== 'pie' || !this.sabe) return false;
+    this.seguidas = this.aturdido = 0;
+    this.sinCubrirse = GUARDIA.cada;
+    this.guarda = GUARDIA.sube;
+    this.paro = false;
+    this.aguanta = Math.random() < 0.5 ? 2 : 3;
+    this.poner('cubre', 0);
+    return true;
+  }
+
+  /** Lo que le llega mientras se cubre. La patada le abre la guardia; lo demás rebota, y enseguida contesta. */
+  private parar({ direccion, aparta }: Golpe): 'parado' | 'abierto' {
+    this.temblor = 0.35;
+    this.velocidad.copy(direccion).multiplyScalar(aparta ? 3 : 1.4);
+    if (aparta) {
+      this.guarda = 0;
+      this.expuesta = GUARDIA.abierta;
+      this.sacudir('tambaleo', GUARDIA.abierta);
+      return 'abierto';
+    }
+    this.paro = true;
+    this.guarda = GUARDIA.tras;
+    return 'parado';
   }
 
   private derrumbarse({ direccion, empuje }: Golpe, dano: number): undefined {
@@ -403,6 +461,7 @@ export class Latigadora extends Enemigo {
   /** Corta lo que estuviera haciendo y se tambalea: ni ataca ni se escapa. */
   override venderse(dura: number) {
     if (this.vida <= 0 || this.enElAire || (this.estado !== 'pie' && this.estado !== 'ataca')) return;
+    this.guarda = 0;
     this.soltar(true);
     this.pasar('pie');
     this.esperar();
@@ -420,6 +479,7 @@ export class Latigadora extends Enemigo {
       return;
     }
     super.morder(dano, direccion, cara);
+    this.guarda = 0;
     if (this.estado === 'pie' && this.vida > 0) this.sacudir('golpe', Math.max(this.aturdido, SACUDE.golpe));
     else if (antes === 'ataca') this.temblor = 0.5;
   }
@@ -431,7 +491,7 @@ export class Latigadora extends Enemigo {
 
   override chocar(rumbo: number) {
     super.chocar(rumbo);
-    this.poner('combo', this.golpe.activo[0] + 0.1);
+    this.poner('combo', CRUZADA);
   }
 
   override trasChoque(direccion: THREE.Vector3, pierde: boolean, largo: boolean) {
@@ -463,13 +523,26 @@ export class Latigadora extends Enemigo {
 
   /** Ve venir un tajo: a veces se quita girando. */
   verVenir(jugador: THREE.Vector3) {
-    if (this.estado !== 'pie' || this.aturdido > 0 || !this.sabe || this.sinEsquivar > 0 || this.grupo.position.distanceTo(jugador) > ESQUIVA.metros || Math.random() > ESQUIVA.probable) return;
-    this.escapar();
+    if (this.estado !== 'pie' || this.aturdido > 0 || this.guarda > 0 || !this.sabe || this.grupo.position.distanceTo(jugador) > ESQUIVA.metros) return;
+    if (Math.random() < GUARDIA.probable && this.cubrirse()) return;
+    if (this.sinEsquivar <= 0 && Math.random() < ESQUIVA.probable) this.escapar();
+  }
+
+  /** Salta atrás para sacar el látigo; con una pared a la espalda, se quita de lado. */
+  private saltarAtras() {
+    if (this.expuesta > 0) return;
+    const { position: p, rotation } = this.grupo;
+    va.copy(p).setY(p.y + 1);
+    vb.set(p.x - Math.sin(rotation.y) * SALTO.hueco, p.y + 1, p.z - Math.cos(rotation.y) * SALTO.hueco);
+    if (primerTope(this.cerca, va, vb, 0.3) !== undefined) return this.escapar();
+    this.seguidas = this.aturdido = this.guarda = this.pegada = 0;
+    this.empezarGesto('salto');
+    this.pasar('brinca');
   }
 
   private escapar() {
     if (this.expuesta > 0) return;
-    this.seguidas = this.aturdido = 0;
+    this.seguidas = this.aturdido = this.guarda = this.pegada = 0;
     this.sinEsquivar = ESQUIVA.cada;
     this.empezarGesto('esquiva');
     this.pasar('brinca');
@@ -482,6 +555,9 @@ export class Latigadora extends Enemigo {
     this.previa.copy(this.velocidad);
     this.sinEsquivar -= dt;
     this.expuesta = Math.max(0, this.expuesta - dt);
+    this.sinCubrirse -= dt;
+    this.sinTajazo += dt;
+    if (this.estado !== 'pie') this.guarda = 0;
     if (this.aturdido > 0 && this.estado === 'pie') this.espera -= dt; // Encajando también va pensando cómo contestar.
     if ((this.miraCerca -= dt) <= 0) {
       this.miraCerca = 0.25;
@@ -502,7 +578,7 @@ export class Latigadora extends Enemigo {
     // Si la esperan encima al levantarse, sale girando en vez de volver a cobrar.
     if (pelea && antes === 'levanta' && this.estado === 'pie') {
       this.espera = 0;
-      if (this.grupo.position.distanceTo(jugador) < 2.6) this.escapar();
+      if (this.grupo.position.distanceTo(jugador) < 2.6) this.saltarAtras();
     }
     this.sinGolpes = this.aturdido <= 0 && this.vida === tenia ? this.sinGolpes + dt : 0;
     const suelta = pelea && this.estado === 'pie' && this.sabe && this.ve && this.sinGolpes > LIBRE.tranquila && this.grupo.position.distanceTo(jugador) > LIBRE.lejos;
@@ -527,6 +603,23 @@ export class Latigadora extends Enemigo {
     if (!seVe || !this.ve) return;
     const { x, y, z } = this.grupo.position;
     const rumbo = Math.atan2(jugador.x - x, jugador.z - z);
+    if (this.guarda > 0) {
+      this.velocidad.copy(this.previa).multiplyScalar(Math.exp(-8 * dt));
+      this.encarar(rumbo, 10, dt);
+      if ((this.guarda -= dt) > 0) return;
+      // Ha parado algo: contesta, saltando atrás o con el tajo fuerte.
+      const fuerte = lejos < CERCA + 0.4 && (this.sinTajazo > TOCA_TAJAZO || Math.random() > GUARDIA.salta);
+      if (this.paro && fuerte) this.atacarCon('tajazo');
+      else if (this.paro) this.saltarAtras();
+      else this.espera = Math.min(this.espera, 0.2);
+      return;
+    }
+    // Pegada mucho rato, o al empezar: se va atrás a por el látigo.
+    this.pegada = lejos < CERCA + 0.5 ? this.pegada + dt : 0;
+    if (this.abre ? lejos < CERCA + 0.5 : this.pegada > SALTO.pegada) {
+      this.abre = false;
+      return this.saltarAtras();
+    }
     // Mientras piensa no corre tras él ni ataca, salvo que se le eche encima.
     const quieta = this.pensando && this.pensado < PENSANDO.aguanta && lejos > ALCANCE - 0.6;
     const plan = this.plan?.que;
@@ -547,11 +640,12 @@ export class Latigadora extends Enemigo {
     const azar = Math.random();
     let ataque: Ataque;
     if (lejos < CERCA) {
-      if (azar < (plan === 'lejos' ? 0.6 : 0.12)) return this.escapar(); // Coge distancia para el látigo.
-      ataque = azar < 0.42 ? 'doble' : azar < 0.7 ? 'estocada' : 'combo';
+      if (this.sinTajazo > TOCA_TAJAZO) return this.atacarCon('tajazo');
+      if (azar < (plan === 'lejos' ? 0.6 : 0.14)) return this.saltarAtras(); // Coge distancia para el látigo.
+      ataque = azar < 0.4 ? 'doble' : azar < 0.56 ? 'estocada' : azar < 0.76 ? 'combo' : 'tajazo';
       if (ataque === this.anterior) ataque = ataque === 'estocada' ? 'doble' : 'estocada';
     } else {
-      ataque = plan === 'atrapar' ? 'agarre' : azar < 0.4 ? 'latigazo' : azar < 0.7 ? 'restallido' : 'agarre';
+      ataque = plan === 'atrapar' ? 'agarre' : this.abre ? 'latigazo' : azar < 0.4 ? 'latigazo' : azar < 0.7 ? 'restallido' : 'agarre';
       if (plan === 'atrapar') this.plan = undefined; // Ya lo ha intentado.
       else if (ataque === this.anterior) ataque = ataque === 'agarre' ? 'latigazo' : 'agarre';
     }
@@ -559,6 +653,9 @@ export class Latigadora extends Enemigo {
   }
 
   atacarCon(ataque: Ataque) {
+    this.abre = false;
+    this.guarda = 0;
+    if (ataque === 'tajazo') this.sinTajazo = 0;
     this.anterior = this.ataque = ataque;
     this.cual = 0;
     this.elegido = ATAQUES[ataque].golpes[0];
@@ -570,7 +667,7 @@ export class Latigadora extends Enemigo {
 
   /** Se planta y te habla con las manos: la voz la pone solista.ts. */
   hablar(aunque = false) {
-    if (this.estado !== 'pie' || this.aturdido > 0 || this.vida <= 0) return false;
+    if (this.estado !== 'pie' || this.aturdido > 0 || this.guarda > 0 || this.vida <= 0) return false;
     this.hablando = { aunque };
     this.empezarGesto(AL_HABLAR[this.queGesto++ % AL_HABLAR.length]);
     this.pasar('grita');
@@ -711,7 +808,7 @@ export class Latigadora extends Enemigo {
     }
     if (this.estado === 'brinca') {
       this.seguirGesto(antes, dt);
-      if (this.tiempo < ESQUIVA.fin) return;
+      if (this.tiempo < (this.actual === 'salto' ? SALTO.fin : ESQUIVA.fin)) return;
       this.pasar('pie');
       this.espera = 0; // Y contesta.
       return;
@@ -792,7 +889,7 @@ export class Latigadora extends Enemigo {
     let rumboPasos = 0;
     this.momento += dt;
     if (estado === 'ataca' || estado === 'brinca' || estado === 'grita' || estado === 'roto') this.momento = this.tiempo;
-    else if (estado === 'choque') this.momento = this.golpe.activo[0] + 0.1 + 0.03 * Math.sin(this.tiempo * 60);
+    else if (estado === 'choque') this.momento = CRUZADA + 0.03 * Math.sin(this.tiempo * 60);
     else if (estado === 'sujeto') this.momento = Math.min(this.momento, 0.22);
     else if (estado === 'salta') this.seguir('correr');
     else if (estado === 'vuelo') this.momento = Math.min(this.momento, this.enElAire ? 0.4 : 0.55);
@@ -802,6 +899,7 @@ export class Latigadora extends Enemigo {
       // Acaba de levantarse antes de seguir.
       this.aturdido = Math.max(this.aturdido, 0.05);
     } else if (this.aturdido > 0) this.seguir(this.reaccion);
+    else if (this.guarda > 0) this.seguir('cubre');
     else if (v > 0.3) {
       // Mira al jugador y pisa hacia donde va: de lado, cruzando los pies; hacia atrás, al revés.
       const a = Math.atan2(this.velocidad.x, this.velocidad.z) - this.grupo.rotation.y;

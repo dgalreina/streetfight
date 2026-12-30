@@ -60,7 +60,7 @@ const GOLPES: Record<string, string> = {
   picado: 'un golpe cayendo desde el aire', estocada: 'una estocada a la carrera', giratorio: 'un tajo girando al salir de una voltereta', contragolpe: 'un contragolpe',
   ráfaga: 'una ráfaga de estocadas', remate: 'un golpe por la espalda, que no has visto venir', patada: 'una patada', 'patada giratoria': 'una patada giratoria', talonazo: 'un talonazo',
 };
-const SUYOS = { latigazo: 'el látigo', restallido: 'un latigazo desde arriba', agarre: 'el agarre del látigo', doble: 'dos tajos', estocada: 'una estocada', combo: 'dos tajos y un taconazo' } as const;
+const SUYOS = { latigazo: 'el látigo', restallido: 'un latigazo desde arriba', agarre: 'el agarre del látigo', doble: 'dos tajos', estocada: 'una estocada', combo: 'dos tajos y un taconazo', tajazo: 'un tajo de arriba abajo con todas tus fuerzas' } as const;
 
 const cuanta = (parte: number) => (parte > 0.85 ? 'casi sin un rasguño' : parte > 0.6 ? 'algo tocado' : parte > 0.35 ? 'herido' : parte > 0.15 ? 'malherido' : 'a punto de caer');
 const lejania = (m: number) => (m < 2.5 ? 'pegado a ti' : m < 5 ? 'cerca, a tiro de látigo' : m < 9 ? 'a unos pasos, fuera del alcance del látigo' : 'lejos');

@@ -19,7 +19,7 @@ const HOLGURA = 1.9;
  * Escaparates, miradores y columnas salen de la pared, y los toldos y balcones, más aún: de las fachadas se queda a `margen`, y por encima de
  * `alto`, a `vuelo`.
  */
-const FACHADA = { margen: 0.75, vuelo: 1.5, alto: 2.7 };
+const FACHADA = { margen: 0.9, vuelo: 1.5, alto: 2.7 };
 /**
  * Si detrás no caben `sitio` metros (de espaldas a una pared), gira hasta donde quepan en vez de pegarse a él: lo menos posible, a `gira`
  * radianes por segundo, y sin llevar la contraria a quien esté moviendo la cámara (`calma`, segundos).
@@ -32,6 +32,12 @@ const RODEO = { sitio: 2.8, calma: 0.8, gira: 2.6, angulos: [0.3, 0.6, 0.9, 1.25
  * van a meter en una, giran al otro lado, y si ya están tapados buscan el ángulo limpio más cercano, a `gira` radianes por segundo.
  */
 const POSTES = { desde: 1, hueco: 0.65, vale: 0.9, gira: 2.5 };
+/**
+ * La cámara de seguir tampoco se queda detrás de una columna, una farola o una jardinera (lo señaló el revisor el 30-12-2026): gira
+ * alrededor, lo menos posible, como en RODEO. `grueso`, lo que se le suma a un poste; `hojas`, la parte del follaje que tapa; `fijado`,
+ * lo más que gira con uno fijado: más, y se pone del lado de ella.
+ */
+const ESTORBO = { grueso: 0.5, hojas: 0.75, cadera: 0.85, angulos: [0.1, 0.2, 0.4, 0.6, 0.85, 1.15, 1.5, 1.9, 2.4, Math.PI], fijado: 1.2 };
 /** Lo que prueba a levantarse si detrás no hay sitio; las últimas, casi desde arriba, solo si está acorralado. */
 const ALZAS = [0, 0.2, 0.4, 0.75, 1.05];
 /** Un plano de lado que no llegue a esta parte de su distancia se cambia por uno desde detrás. */
@@ -160,6 +166,10 @@ export class CamaraOrbital {
   private aparte = 0;
   /** Con uno fijado, lo que se aparta de su sitio para no dar con la pared. */
   private rodeo = 0;
+  /** Dónde está él este fotograma. */
+  private readonly el = new THREE.Vector3();
+  /** Lo que le queda por girar para apartarse de lo que estorba; con uno fijado, desde su sitio. */
+  private desviado = 0;
 
   constructor(private readonly bloques: readonly Bloque[]) {}
 
@@ -277,6 +287,57 @@ export class CamaraOrbital {
     return cual;
   }
 
+  /** Si por ahí hay algo entre él (por la cadera: lo primero que se pierde) y la cámara: un poste, una jardinera o el follaje. */
+  private estorbo(giro: number, inclinacion: number) {
+    const plano = Math.cos(inclinacion);
+    const hasta = this.distanciaPedida + this.aparte;
+    const { x: ox, y: oy, z: oz } = this.el;
+    const de = [ox, oy + ESTORBO.cadera, oz];
+    const va = [
+      this.mirada.x + Math.sin(giro) * plano * hasta - de[0],
+      this.mirada.y + Math.sin(inclinacion) * hasta - de[1],
+      this.mirada.z + Math.cos(giro) * plano * hasta - de[2],
+    ];
+    const a = va[0] * va[0] + va[2] * va[2];
+    return this.bloques.some(({ mueble, bulto, x0, x1, y0, y1, z0, z1 }) => {
+      const poste = mueble && y1 - y0 >= POSTES.desde;
+      if (!poste && !bulto) return false;
+      // La caja: por dónde entra y sale de cada par de caras.
+      const gordo = poste ? ESTORBO.grueso / 2 : 0;
+      let [entra, sale] = [0, 1];
+      for (const [k, min, max] of [[0, x0 - gordo, x1 + gordo], [1, y0, y1], [2, z0 - gordo, z1 + gordo]]) {
+        const [p, q] = [(min - de[k]) / va[k], (max - de[k]) / va[k]];
+        [entra, sale] = [Math.max(entra, Math.min(p, q)), Math.min(sale, Math.max(p, q))];
+      }
+      if (entra > 0 && entra < sale) return true;
+      if (!bulto) return false;
+      const [ex, ez] = [de[0] - (x0 + x1) / 2, de[2] - (z0 + z1) / 2];
+      const [b, c] = [ex * va[0] + ez * va[2], ex * ex + ez * ez - (bulto.r * ESTORBO.hojas) ** 2];
+      if (c <= 0 || b * b <= a * c) return false;
+      const corta = (-b - Math.sqrt(b * b - a * c)) / a;
+      const y = de[1] + va[1] * corta;
+      return corta > 0 && corta < 1 && y > bulto.y0 && y < bulto.y1;
+    });
+  }
+
+  /**
+   * Lo que hay que girar desde `giro` para que quepa y no estorbe nada, o lo que le quedaba por girar (`antes`). Las dos cosas
+   * a la vez: por separado, una deshacía lo de la otra. Si no hay por dónde, al menos que quepa.
+   */
+  private sortear(giro: number, inclinacion: number, antes: number, tope = Math.PI) {
+    const necesita = Math.min(RODEO.sitio, this.distanciaPedida);
+    const vale = (g: number) => this.probar(inclinacion, g, undefined, true) >= necesita && !this.estorbo(g, inclinacion);
+    if (vale(giro)) return 0;
+    // Empezado un lado, sigue por él: cambiando a cada rato no salía nunca.
+    const lado = Math.sign(antes) || 1;
+    // A donde iba, si sigue valiendo.
+    if (Math.abs(antes) > 0.02 && vale(giro + antes)) return antes;
+    const angulos = ESTORBO.angulos.filter((a) => a <= tope);
+    if (Math.abs(antes) > 0.02) for (const angulo of angulos) if (vale(giro + angulo * lado)) return angulo * lado;
+    for (const angulo of angulos) for (const desvio of [angulo * lado, -angulo * lado]) if (vale(giro + desvio)) return desvio;
+    return this.hueco(giro, inclinacion);
+  }
+
   /** Lo que cabe un plano por ahí, sin paredes, hojas ni postes de por medio. */
   private despejado(inclinacion: number, giro: number, distancia: number) {
     let libre = this.probar(inclinacion, giro, distancia, true);
@@ -368,6 +429,7 @@ export class CamaraOrbital {
   /** `rival` es el enemigo más cercano con el que se pelea, si no hay ninguno fijado. */
   actualizar(objetivo: THREE.Vector3, dt: number, fijado?: THREE.Vector3, rival?: THREE.Vector3, marcha: Marcha = 'quieto') {
     const gesto = leerCamara();
+    this.el.copy(objetivo);
     this.sinTocar = gesto.giroX || gesto.giroY || gesto.palancaX ? 0 : this.sinTocar + dt;
     const { clamp, damp } = THREE.MathUtils;
     if (fijado) {
@@ -381,7 +443,8 @@ export class CamaraOrbital {
       if (Math.hypot(dx, dz) > 0.9) {
         const ladeo = this.estrecho ? Math.min(LADEO, FIJADO_ESTRECHO.aparta / Math.hypot(dx, dz)) : LADEO;
         const sitio = Math.atan2(dx, dz) + ladeo;
-        const hueco = this.sinTocar > RODEO.calma ? this.hueco(sitio, this.inclinacion) : 0;
+        const hueco = this.sinTocar > RODEO.calma ? this.sortear(sitio, this.inclinacion, this.desviado, ESTORBO.fijado) : 0;
+        this.desviado = hueco;
         this.rodeo = this.iniciada ? damp(this.rodeo, hueco, 4, dt) : hueco;
         const falta = sitio + this.rodeo - this.giro;
         this.giro += Math.atan2(Math.sin(falta), Math.cos(falta)) * (1 - Math.exp(-(this.estrecho ? FIJADO_ESTRECHO.sigue : 5) * dt));
@@ -391,9 +454,11 @@ export class CamaraOrbital {
       this.arrastre = 0;
       this.rodeo = 0;
       this.giro -= (gesto.giroX + gesto.palancaX) * SENSIBILIDAD;
-      const hueco = this.sinTocar > RODEO.calma && this.iniciada ? this.hueco(this.giro, this.inclinacion) : 0;
-      if (hueco) this.giro += clamp(hueco, -RODEO.gira * dt, RODEO.gira * dt);
+      const desvio = this.sinTocar > RODEO.calma && this.iniciada ? this.sortear(this.giro, this.inclinacion, this.desviado) : 0;
+      const da = clamp(desvio, -RODEO.gira * dt, RODEO.gira * dt);
+      if (desvio) this.giro += da;
       else if (rival) this.seguirPelea(objetivo, rival, dt);
+      this.desviado = desvio - da;
     }
     this.inclinacion = clamp(
       this.inclinacion + gesto.giroY * SENSIBILIDAD,

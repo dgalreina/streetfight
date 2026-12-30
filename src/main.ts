@@ -365,7 +365,7 @@ renderer.setAnimationLoop(() => {
   efectos.actualizar(camara.camara, dt * combate.ritmo, suelo);
   fuego.dibujar(camara.camara, dt, jugador.fuegoEnMano > 0 ? jugador.palma(palma) : undefined, jugador.fuegoEnMano);
   fijado.dibujar(camara.camara);
-  efectoEsquiva.actualizar(camara.camara, dt);
+  efectoEsquiva.actualizar(camara.camara, dt, jugador.grupo.position);
   marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : jugador.estado === 'atado' ? latigadora.forcejeo : undefined);
   marcador.actualizar();
   dibujar();
