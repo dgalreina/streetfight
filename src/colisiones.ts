@@ -11,6 +11,10 @@ export interface Bloque {
   giro?: number;
   /** La cámara lo ignora (columnas: taparían la vista a cada paso). */
   dejaVer?: boolean;
+  /** Mobiliario de la calle (farolas, bancos, árboles): se choca con él, pero ni tapa la vista ni vale de escondite. */
+  mueble?: boolean;
+  /** De planta redonda, inscrito en el bloque: se resbala por él sin quedarse enganchado en las esquinas. */
+  redondo?: boolean;
 }
 
 interface Punto {
@@ -64,6 +68,16 @@ function separar(bloques: readonly Bloque[], p: Punto, radio: number) {
     if (b.y1 <= p.y + ESCALON || b.y0 >= p.y + ALTURA_CUERPO) continue;
     const q = enBloque(b, p);
     const { x, z } = q;
+    if (b.redondo) {
+      const [ex, ez] = [x - (b.x0 + b.x1) / 2, z - (b.z0 + b.z1) / 2];
+      const [d, minima] = [Math.hypot(ex, ez), (b.x1 - b.x0) / 2 + radio];
+      if (d >= minima) continue;
+      const k = d > 1e-6 ? (minima - d) / d : 0;
+      const sale = girar(d > 1e-6 ? ex * k : minima, ez * k, b.giro ?? 0);
+      p.x += sale.x;
+      p.z += sale.z;
+      continue;
+    }
     const dx = x - Math.min(Math.max(x, b.x0), b.x1);
     const dz = z - Math.min(Math.max(z, b.z0), b.z1);
     const d2 = dx * dx + dz * dz;
@@ -168,7 +182,7 @@ export function distanciaLibre(
   // Las paredes cuentan como si no acabaran por arriba: la cámara no se asoma por encima.
   libre = libreHastaPared(o, d.x, d.z, libre, margen);
   for (const b of bloques) {
-    if (b.dejaVer) continue;
+    if (b.dejaVer || b.mueble) continue;
     let corte = corteRayo(b, o, d, margen);
     // El origen ya está dentro del margen: se mide contra el bloque real.
     if (corte !== null && corte < 0) corte = corteRayo(b, o, d, 0);

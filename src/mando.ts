@@ -717,6 +717,6 @@ export class Mando {
   }
 
   private cercanos(jugador: Vector3) {
-    return this.bloques.filter((b) => Math.hypot((b.x0 + b.x1) / 2 - jugador.x, (b.z0 + b.z1) / 2 - jugador.z) < ALCANCE);
+    return this.bloques.filter((b) => !b.mueble && Math.hypot((b.x0 + b.x1) / 2 - jugador.x, (b.z0 + b.z1) / 2 - jugador.z) < ALCANCE);
   }
 }

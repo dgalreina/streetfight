@@ -128,7 +128,7 @@ export class Marcador {
     this.jefe.classList.toggle('roto', patron.roto);
     this.jefe.style.setProperty('--vida', String(patron.vidaMaxima ? patron.vida / patron.vidaMaxima : 0));
     this.jefe.style.setProperty('--guardia', String(patron.guardia / patron.guardiaToda));
-    const cuenta = `${rotulo(this.cuadrilla.oleada)} · ${numero(this.estilo.puntos)}`;
+    const cuenta = this.cuadrilla.paseando ? numero(this.estilo.puntos) : `${rotulo(this.cuadrilla.oleada)} · ${numero(this.estilo.puntos)}`;
     if (cuenta !== this.cuentaVista) this.cuenta.textContent = this.cuentaVista = cuenta;
 
     if (magiaLista !== this.magiaVista) {

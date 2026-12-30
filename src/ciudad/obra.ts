@@ -3,6 +3,7 @@
  * (`u` a lo largo, `y` hacia arriba y `d` hacia la calle) y `marco` las dobla para que sigan la curva.
  */
 import * as THREE from 'three/webgpu';
+import type { Bloque } from '../colisiones';
 
 export type Marco = (u: number, y: number, d: number, sale: THREE.Vector3) => THREE.Vector3;
 
@@ -30,9 +31,11 @@ class Monton {
   acabados: number[] = [];
   /** Cuánto le llega de la luz de fuera, de 0 a 1. */
   abiertos: number[] = [];
+  /** La luz de su propia sala, si la tiene (`dentro`): tres números por punto, o NaN. */
+  propias: number[] = [];
 }
 
-const [O, U, Y, D, p, n, a, b, c] = Array.from({ length: 9 }, () => new THREE.Vector3());
+const [O, U, Y, D, p, n, a, b, c, L] = Array.from({ length: 10 }, () => new THREE.Vector3());
 const PASO = 0.02;
 
 /** Lo que se repite miles de veces: se guarda una sola forma y dónde va cada una. */
@@ -42,9 +45,34 @@ export class Obra {
   readonly montones = new Map<string, Monton>();
   readonly brotes = new Map<Brote, { matriz: THREE.Matrix4; tono: THREE.Color }[]>();
   readonly focos: Foco[] = [];
+  /** Con lo que se choca. */
+  readonly topes: Bloque[] = [];
   /** Lo que se construya desde ahora, cuánto recibe de la luz de fuera: dentro de una sala, poca. */
   abierto = 1;
   marco: Marco = (u, y, d, sale) => sale.set(u, y, d);
+  /** Lo finas que salen las curvas de los tubos, de 0 a 1: las piezas trabajadas (rico.ts) lo bajan en el móvil. */
+  fino = 1;
+  private propios?: Focos;
+
+  /** Lo que se construya aquí lo alumbran solo esos focos ([u, y, d, tono, fuerza]), que no se cuelan en la calle. */
+  dentro(focos: readonly (readonly [number, number, number, number, number])[], hacer: () => void) {
+    this.propios = new Focos(focos.map(([u, y, d, tono, fuerza]) => ({ sitio: this.marco(u, y, d, new THREE.Vector3()), tono: new THREE.Color(tono), fuerza, halo: false })));
+    hacer();
+    this.propios = undefined;
+  }
+
+  /** Aquí se choca: algo redondo de ese radio y ese alto. */
+  tope(u: number, d: number, r: number, alto: number) {
+    this.topeCaja([u - r, u + r], [d - r, d + r], alto);
+    this.topes.at(-1)!.redondo = true;
+  }
+
+  topeCaja([u0, u1]: readonly number[], [d0, d1]: readonly number[], alto: number) {
+    const [u, d, w, f] = [(u0 + u1) / 2, (d0 + d1) / 2, Math.abs(u1 - u0) / 2, Math.abs(d1 - d0) / 2];
+    this.marco(u, 0, d, O);
+    this.marco(u + PASO, 0, d, U).sub(O);
+    this.topes.push({ x0: O.x - w, x1: O.x + w, z0: O.z - f, z1: O.z + f, y0: 0, y1: O.y + alto, giro: Math.atan2(-U.z, U.x), mueble: true });
+  }
 
   /** Añade una forma ya colocada en las medidas de la fachada. */
   poner(material: string, forma: THREE.BufferGeometry, { tono, metal = 0, aspero = 0.6, brillo = 0 }: Acabado, matriz?: THREE.Matrix4) {
@@ -84,6 +112,8 @@ export class Obra {
         m.colores.push(color.r, color.g, color.b);
         m.acabados.push(metal, aspero, brillo);
         m.abiertos.push(this.abierto);
+        if (this.propios) m.propias.push(...this.propios.alumbrar(puntos[j], normales[j], L).toArray());
+        else m.propias.push(NaN, NaN, NaN);
       }
     }
   }
@@ -98,6 +128,10 @@ export class Obra {
 
   /** Un tubo por esos puntos; `grueso` puede cambiar a lo largo (0 a 1). */
   tubo(puntos: readonly THREE.Vector3[], grueso: number | ((t: number) => number), acabado: Acabado, { lados = 6, pasos = puntos.length * 4, cerrado = false, recto = false } = {}) {
+    if (this.fino < 1) {
+      lados = Math.max(3, Math.round(lados * this.fino));
+      pasos = recto ? pasos : Math.max(3, Math.round(pasos * this.fino));
+    }
     let curva: THREE.Curve<THREE.Vector3>;
     if (recto) {
       const camino = new THREE.CurvePath<THREE.Vector3>();
@@ -196,7 +230,10 @@ export class Obra {
     return [...this.montones].map(([nombre, m]) => {
       const forma = new THREE.BufferGeometry();
       const luz = new Float32Array(m.sitios.length);
-      for (let i = 0; i < m.sitios.length; i += 3) focos.alumbrar(p.fromArray(m.sitios, i), n.fromArray(m.normales, i), a).multiplyScalar(m.abiertos[i / 3]).toArray(luz, i);
+      for (let i = 0; i < m.sitios.length; i += 3) {
+        if (Number.isNaN(m.propias[i])) focos.alumbrar(p.fromArray(m.sitios, i), n.fromArray(m.normales, i), a).multiplyScalar(m.abiertos[i / 3]).toArray(luz, i);
+        else a.fromArray(m.propias, i).toArray(luz, i);
+      }
       const poner = (cual: string, datos: ArrayLike<number>, de: number) => forma.setAttribute(cual, new THREE.Float32BufferAttribute(datos, de));
       poner('position', m.sitios, 3);
       poner('normal', m.normales, 3);

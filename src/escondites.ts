@@ -19,7 +19,7 @@ const hechos = new WeakMap<readonly Bloque[], Escondite[]>();
 /** Todos los de la calle. Se calculan una vez, porque los bloques no se mueven. */
 export function escondites(bloques: readonly Bloque[]) {
   let todos = hechos.get(bloques);
-  if (!todos) hechos.set(bloques, (todos = bloques.filter((b) => b.y0 <= 0 && b.y1 >= 1).flatMap((b) => alrededorDe(b, bloques))));
+  if (!todos) hechos.set(bloques, (todos = bloques.filter((b) => !b.mueble && b.y0 <= 0 && b.y1 >= 1).flatMap((b) => alrededorDe(b, bloques))));
   return todos;
 }
 

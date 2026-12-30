@@ -89,8 +89,6 @@ export interface Toma {
 export const TOMAS = {
   golpazo: { entra: 0.05, dura: 0.26, sale: 0.4, distancia: 0.68, abre: 46, ladea: 0.05 },
   perfecta: { entra: 0.1, dura: 0.62, sale: 0.5, distancia: 0.8, abre: 46, ladea: -0.06 },
-  /** Xemini te habla de lejos: se acerca un poco hacia ella, sin quitarte el mando. */
-  habla: { entra: 0.5, dura: 9, sale: 0.45, distancia: 0.85, entre: 0.62, abre: 36 },
   presenta: { entra: 0, dura: 9, sale: 0, distancia: 2.7, lado: 0.5, inclinacion: -0.04, altura: 1.22, entre: 1, abre: 40, orbita: 0.04, vertical: { minimo: 3.4, abre: 20, lado: -0.46 } },
   parada: { entra: 0, dura: 0.42, sale: 0.35, distancia: 3.1, lado: 1.05, inclinacion: 0.02, altura: 1.02, entre: 0.5, abre: 44, ladea: 0.07 },
   remate: { entra: 0.12, dura: 1.3, sale: 0.45, distancia: 2.7, lado: 1.2, inclinacion: 0.05, altura: 1.15, entre: 0.5, abre: 42, ladea: -0.05 },

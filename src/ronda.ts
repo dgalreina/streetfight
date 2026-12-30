@@ -10,8 +10,6 @@ interface Punto {
 
 /** Entre qué distancias salen: en cuanto los tape una curva y, si no hay, a la de siempre. */
 const SALEN = { desde: 24, hasta: 34, siempre: 28 };
-/** La del látigo, que abre la partida sola, sale más cerca: se la ve venir enseguida. */
-const SOLA = 19;
 /** Lo que andan, y lo que aprietan si el jugador se ha ido lejos. */
 const PASEO = 1.35;
 const APRIETAN = { metros: 36, paso: 3 };
@@ -84,7 +82,6 @@ export class Ronda {
 
   private salir(miembros: Enemigo[], jugador: Punto, hacia: number): Grupo {
     const s = recorrido(jugador);
-    if (miembros[0]?.clase === 'latigo') return { miembros, s: s + hacia * SOLA, sentido: -hacia };
     let metros = SALEN.siempre;
     for (let d = SALEN.desde; d <= SALEN.hasta; d += 2) {
       if (seVen(jugador, enCalle(s + hacia * d))) continue;

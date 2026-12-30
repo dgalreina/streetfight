@@ -17,6 +17,11 @@ const CUANTOS = 5;
 const DE_LEJOS = 7;
 /** Segundos entre que cae el último y llega la oleada siguiente. */
 const VUELTA = 1.2;
+/**
+ * Metros de calle que hay que andar, hacia donde sea, antes de que venga nadie (lo pidió el 30-12-2026: que dé tiempo a pasear y a ver la
+ * ciudad): hasta que aparece la primera, si se vuelve a empezar tras caer, después de vencerla a ella, y entre las demás oleadas.
+ */
+const PASEO = { estreno: 40, otraVez: 15, trasElla: 45, entre: 14 };
 /** Respiro entre el ataque de uno y el del siguiente, y lo que se espera a que uno se decida. */
 const RELEVO = [0.35, 0.6];
 /** El que acecha los fallos del jugador: hasta qué distancia, cada cuántos segundos, y lo que se le perdona al que lo pilla de espaldas. */
@@ -87,6 +92,9 @@ export class Cuadrilla {
   private viene?: { tajo: Tajo; falta: number };
   private relevo = 1;
   private vuelta = 0;
+  /** Paseando sin nadie: por dónde iba al empezar y lo que hay que andar. */
+  private paseo?: { desde: number; metros: number };
+  private estrenada = false;
   private vencida = false;
   private acecho = 0;
   /** Hacia dónde recorre la calle el jugador, 1 o -1, por dónde va y lo que ha desandado. */
@@ -118,12 +126,31 @@ export class Cuadrilla {
     this.sentido = 1;
     this.vaPor = recorrido(jugador);
     this.desandado = 0;
-    this.empezar(jugador);
+    // Lo que se pide desde ajustes, sin esperar.
+    if (oleada > 1) return this.empezar(jugador);
+    this.pasear(jugador, this.estrenada ? PASEO.otraVez : PASEO.estreno);
+    this.estrenada = true;
+  }
+
+  /** No hay nadie: toca andar un rato. */
+  get paseando() {
+    return this.paseo !== undefined;
+  }
+
+  private pasear(jugador: Vector3, metros: number) {
+    for (const e of this.enemigos) e.retirar();
+    this.turnos = [];
+    this.viene = this.huida = undefined;
+    this.paseo = { desde: recorrido(jugador), metros };
   }
 
   /** `dt` es el tiempo de los enemigos, que va más lento tras una esquiva perfecta. */
   actualizar(jugador: Vector3, pelea: boolean, dt: number) {
     this.orientar(jugador);
+    if (this.paseo) {
+      if (Math.abs(tramo(this.paseo.desde, this.vaPor)) >= this.paseo.metros) this.empezar(jugador);
+      return;
+    }
     if (this.huida !== undefined) this.huir(jugador, dt);
     else if (this.presa && pelea) this.sigilo.actualizar(jugador, this.presa, this.mando.cabecilla, dt);
     const primeros = this.huida === undefined ? this.mando.actualizar(jugador, pelea, dt) : undefined;
@@ -143,8 +170,8 @@ export class Cuadrilla {
     if (!this.enemigos.every((e) => e.estado === 'fuera')) return;
     this.vuelta += dt;
     if (this.vuelta < VUELTA || this.esperar?.()) return;
+    this.pasear(jugador, this.oleada === 0 ? PASEO.trasElla : PASEO.entre);
     this.oleada++;
-    this.empezar(jugador);
   }
 
   /** El jugador ha dado un tajo al aire: si está cerca el que acecha, va a por él sin esperar turno. */
@@ -340,6 +367,7 @@ export class Cuadrilla {
     // Las suyas no cuentan: así no se pierde el estreno de ningún tipo.
     const sola = this.oleada === 0;
     const clases = jefe || sola ? [] : componer(this.oleada - visitas(this.oleada), cuantos);
+    this.paseo = undefined;
     this.turnos = [];
     this.viene = undefined;
     this.relevo = 0.8;

@@ -135,9 +135,6 @@ export class Latigadora extends Enemigo {
   libre = 0;
   private sinGolpes = 0;
   readonly actuada = true;
-  /** Se planta a hablar, y acaba. */
-  alHablar?: () => void;
-  alAcabar?: () => void;
   /** Vuelve a la pelea con la palabra en la boca. */
   alCallar?: () => void;
   /** Empieza a presentarse, y acaba. */
@@ -451,10 +448,7 @@ export class Latigadora extends Enemigo {
     this.sinGolpes = this.aturdido <= 0 && this.vida === tenia ? this.sinGolpes + dt : 0;
     const suelta = pelea && this.estado === 'pie' && this.sabe && this.ve && this.sinGolpes > LIBRE.tranquila && this.grupo.position.distanceTo(jugador) > LIBRE.lejos;
     this.libre = suelta ? this.libre + dt : 0;
-    if (this.hablando && this.estado !== 'grita') {
-      this.hablando = undefined;
-      this.alAcabar?.();
-    }
+    if (this.estado !== 'grita') this.hablando = undefined;
     if (this.apuntando !== undefined && this.estado !== 'grita') {
       this.apuntando = undefined;
       this.alBajar?.();
@@ -511,7 +505,6 @@ export class Latigadora extends Enemigo {
     this.hablando = { aunque };
     this.empezarGesto(AL_HABLAR[this.queGesto++ % AL_HABLAR.length]);
     this.pasar('grita');
-    this.alHablar?.();
     return true;
   }
 

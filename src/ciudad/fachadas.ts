@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { VISTAS } from './materiales';
 import { dado, v, type Acabado, type Obra } from './obra';
+import { hojaViva, tienda } from './rico';
 
 const X = (px: number) => px * 0.0185;
 const Y = (py: number) => (897 - py) * 0.0145;
@@ -221,10 +222,7 @@ function piso(o: Obra, u: Tramo, y: Tramo, cuantos: number, muebles: readonly Mu
 
 /** Hoja de metal o de cristal de la marquesina. */
 function hoja(o: Obra, sitio: THREE.Vector3, giro: number, largo: number, tono: number) {
-  const s = new THREE.Shape();
-  s.moveTo(0, 0).quadraticCurveTo(largo * 0.42, largo * 0.35, 0, largo).quadraticCurveTo(-largo * 0.42, largo * 0.35, 0, 0);
-  const forma = new THREE.ExtrudeGeometry(s, { depth: 0.015, bevelEnabled: false, curveSegments: 6 });
-  o.poner('macizo', forma, { tono, metal: 0.1, aspero: 0.25, brillo: 0.25 }, new THREE.Matrix4().makeRotationZ(giro).setPosition(sitio));
+  hojaViva(o, sitio, v(-Math.sin(giro), Math.cos(giro), 0.12), v(0, 0, 1), largo * 1.1, largo * 0.46, { tono, metal: 0.05, aspero: 0.16, brillo: 0.12 }, 0.7);
 }
 
 /** La marquesina de cristal con ménsulas como enredaderas (lámina d3). */
@@ -238,7 +236,7 @@ export function marquesina(o: Obra, [u0, u1]: Tramo, y: number, vuelo: number, r
     o.planta('macizo', filo, [h, h + 0.05], h < y ? ORO : METAL, 20);
   }
   const forma = new THREE.ShapeGeometry(redondo([u0 + 0.1, u1 - 0.1], [0, vuelo - 0.1], [0, 0, r, r]), 16).rotateX(Math.PI / 2).translate(0, y + 0.14, 0);
-  o.poner('cristal', forma, { tono: 0xffffff, brillo: 1 });
+  o.poner('cristal', forma, { tono: 0xffffff, brillo: 0.12 });
   const [m, w] = [(u0 + u1) / 2, u1 - u0];
   for (let i = 1; i < 8; i++) {
     const u = u0 + (w * i) / 8;
@@ -256,6 +254,7 @@ export function marquesina(o: Obra, [u0, u1]: Tramo, y: number, vuelo: number, r
       cilindro(o, e, 0, 0.24, 0.24, 0.75, METAL, 16, 0.2);
       cilindro(o, e, 0, 0.24, 0.29, 0.1, ORO, 16);
       o.foco(e, 1.7, 0.9, CALOR, 4);
+      o.tope(e, 0.24, 0.27, y);
     }
     // Hacia la calle y hacia el centro.
     o.tubo([q(0, y - 1.7, 0.28), q(0, y - 1, 0.5), q(0.05, y - 0.45, 1.1), q(0.1, y - 0.08, 2), q(0.15, y - 0.02, vuelo * 0.8)], tallo, ORO, { pasos: 24, lados: 7 });
@@ -295,9 +294,8 @@ export function bloque(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, [d0, d1]: Tram
   o.poner('torre', forma.translate((u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2), { tono, aspero: (semilla % 97) / 97, brillo });
 }
 
-/** El lado izquierdo: la tienda de la marquesina, la vidriera y el edificio de los balcones. */
-export function ladoIzquierdo(o: Obra, conTorres = true) {
-  // La tienda.
+/** La tienda de la marquesina, donde aún no se ha puesto la trabajada (rico.ts). */
+function tiendaSencilla(o: Obra) {
   o.caja('macizo', [0, X(62)], [0, ALTO], [-0.6, 0.12], NEGRO);
   for (const [a, b] of [[240, 160], [470, 392]]) regleta(o, X(27), [Y(a), Y(b)], 0.12, 2);
   puerta(o, [X(62), X(632)], Y(540), [X(182), X(504)], Y(568), Y(690), ['tienda', 'armilar', 'tienda'], 3);
@@ -315,6 +313,16 @@ export function ladoIzquierdo(o: Obra, conTorres = true) {
   baranda(o, [X(62), X(630)], Y(250), 0.72);
   piso(o, [X(70), X(628)], [Y(250), Y(76)], 15, ['salon', 'salon', 'tienda'], 12, { d: 0.3 });
   cornisa(o, [X(48), X(632)], [Y(76), Y(38)], 0.8, 0.6);
+}
+
+/** El lado izquierdo: la tienda de la marquesina, la vidriera y el edificio de los balcones. */
+export function ladoIzquierdo(o: Obra, conTorres = true) {
+  // La tienda.
+  if (tanda === 0) {
+    o.caja('macizo', [0, 1], [0, ALTO], [-0.6, 0.12], NEGRO);
+    regleta(o, 0.62, [7.6, 9.6], 0.12, 2);
+    tienda(o, { u: [1, X(632)], puerta: [3.55, 9.15], cima: Y(568), hombro: Y(690), plantas: [[[Y(540), Y(450)], [Y(280), Y(250)]], [[Y(280), Y(250)], [Y(76), Y(38)]]], remate: [Y(76), Y(38)], vitrinas: [[1.62, 2.95], [9.75, 11.08]] });
+  } else tiendaSencilla(o);
   marquesina(o, [X(22), X(650)], Y(492), 2.3, 1.5);
 
   // La vidriera.
@@ -322,6 +330,7 @@ export function ladoIzquierdo(o: Obra, conTorres = true) {
   for (const [a, b] of [[p0, p1], [p2, p3]]) {
     o.caja('piedra', [a, b], [0, ALTO], [-0.6, 0.35], PIEDRA);
     o.caja('piedra', [a - 0.04, b + 0.04], [0, 0.95], [-0.6, 0.45], PIEDRA);
+    o.topeCaja([a - 0.04, b + 0.04], [-0.3, 0.45], 5);
     o.caja('piedra', [a - 0.05, b + 0.05], [ALTO - 0.45, ALTO], [-0.6, 0.48], PIEDRA);
     for (const [c, d] of [[742, 652], [640, 527], [515, 411], [406, 264], [260, 122]]) regleta(o, (a + b) / 2 - 0.05, [Y(c), Y(d)], 0.35, 2.4);
   }

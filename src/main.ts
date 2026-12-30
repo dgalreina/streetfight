@@ -116,7 +116,7 @@ combate.alAcabarChoque = (gana, largo) => {
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900, true);
 /** Vida que se recupera al superar una oleada. */
 const DESCANSO = 20;
-const portada = new Portada(() => marcador.oleada(cuadrilla.oleada));
+const portada = new Portada(() => !cuadrilla.paseando && marcador.oleada(cuadrilla.oleada));
 cuadrilla.alEmpezar = (oleada) => {
   ella.empezar();
   if (!portada.abierta) marcador.oleada(oleada);
@@ -142,13 +142,6 @@ latigadora.alApuntar = () => camara.enfocar('presenta', jugador.grupo.position, 
 latigadora.alBajar = () => {
   if (camara.enPlano(latigadora.centro)) camara.desenfocar();
 };
-latigadora.alHablar = () => {
-  // Solo si ya la estás mirando: si no, le daría un tirón a la cámara.
-  const { position: p } = latigadora.grupo;
-  const donde = new THREE.Vector3(p.x, p.y + 1, p.z).project(camara.camara);
-  if (Math.abs(donde.x) < 0.8 && Math.abs(donde.y) < 1 && donde.z < 1) camara.enfocar('habla', jugador.grupo.position, latigadora.centro);
-};
-latigadora.alAcabar = () => latigadora.alBajar!();
 latigadora.alCallar = () => cuadrilla.voces.acallar(latigadora);
 latigadora.rival = jugador;
 latigadora.alAtacar = () => {
@@ -360,6 +353,8 @@ renderer.setAnimationLoop(() => {
   for (const e of enemigos) e.marcado = e === jugador.rematable;
   for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);
   cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
+  // Mientras se pasea, se va pensando lo que dirá al verlo.
+  if (cuadrilla.paseando && cuadrilla.oleada === 0) ella.preparar(dt);
   ella.actualizar(dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   efectos.actualizar(camara.camara, dt);

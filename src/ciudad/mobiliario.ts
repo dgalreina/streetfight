@@ -22,31 +22,6 @@ const torno = (o: Obra, perfil: readonly (readonly [number, number])[], acabado:
   // De abajo arriba: si no, sale del revés.
   o.poner('macizo', new THREE.LatheGeometry([...perfil].reverse().map(([r, y]) => new THREE.Vector2(r, y)), lados).translate(sitio.x, sitio.y, sitio.z), acabado);
 
-/** La farola como un tallo: dos ramas que se abren y una campana de cristal. La cabeza va hacia +d. */
-export function farola(o: Obra) {
-  torno(o, [[0, 0.16], [0.36, 0.16], [0.37, 0.13], [0.37, 0]], METAL);
-  torno(o, [[0.215, 1.05], [0.24, 0.6], [0.25, 0.16]], { ...METAL, aspero: 0.2 });
-  torno(o, [[0.255, 0.22], [0.27, 0.2], [0.255, 0.18]], ORO);
-  // La luz del pie, entre tres costillas.
-  o.poner('macizo', new THREE.CylinderGeometry(0.13, 0.15, 1.25, 14, 1, true).translate(0, 1.55, 0), { ...CALIDA, brillo: 4 });
-  for (const g of [0.2, 2.3, 4.4]) o.tubo([v(Math.sin(g) * 0.2, 0.9, Math.cos(g) * 0.2), v(Math.sin(g) * 0.18, 1.6, Math.cos(g) * 0.18), v(Math.sin(g) * 0.13, 2.4, Math.cos(g) * 0.13)], 0.04, g > 4 ? ORO : METAL, { lados: 6, pasos: 6 });
-  // Tronco y ramas.
-  o.tubo([v(0, 2, 0), v(0, 3, 0), v(0, 4, -0.02), v(-0.05, 4.7, 0.06), v(-0.1, 5.25, 0.3), v(-0.05, 5.62, 0.62)], (t) => 0.15 - t * 0.085, METAL, { pasos: 28, lados: 9 });
-  o.tubo([v(0.04, 2.1, -0.02), v(0.04, 3.2, -0.04), v(0.05, 4.2, -0.12), v(0.1, 5, -0.42), v(0.12, 5.75, -0.72), v(0.1, 6.02, -0.6), v(0.04, 6.14, -0.1), v(0, 6.06, 0.55), v(-0.02, 5.82, 1.05)], (t) => 0.1 - t * 0.055, ORO, { pasos: 44, lados: 8 });
-  o.tubo([v(0.06, 4.5, -0.2), v(0.1, 5.2, -0.5), v(0.12, 5.8, -0.76)], 0.02, { ...CALIDA, brillo: 3 }, { pasos: 10, lados: 5 });
-  const cabeza = v(0, 5.45, 0.95);
-  torno(o, [[0, 0.42], [0.1, 0.42], [0.12, 0.36], [0.26, 0.34], [0.28, 0.28], [0.5, 0.2], [0.7, 0.06], [0.74, 0], [0.7, -0.03]], { ...METAL, aspero: 0.2 }, cabeza, 32);
-  torno(o, [[0.745, 0.015], [0.765, 0], [0.745, -0.02]], ORO, cabeza, 32);
-  torno(o, [[0.68, -0.02], [0.56, -0.15], [0.32, -0.27], [0, -0.32]], { tono: 0xffd6a0, brillo: 5 }, cabeza, 24);
-  for (let i = 0; i < 6; i++) {
-    const g = (i / 6) * 2 * Math.PI;
-    const q = (r: number, y: number) => v(Math.cos(g) * r, cabeza.y + y, cabeza.z + Math.sin(g) * r);
-    o.tubo([q(0.69, -0.02), q(0.57, -0.16), q(0.33, -0.285), q(0.02, -0.335)], 0.014, ORO, { lados: 4, pasos: 8 });
-  }
-  o.foco(cabeza.x, cabeza.y - 0.9, cabeza.z, CALOR, 26, true);
-  o.foco(0, 1.6, 0.6, CALOR, 3, true);
-}
-
 export function bolardo(o: Obra) {
   torno(o, [[0, 0.1], [0.2, 0.1], [0.2, 0]], METAL);
   torno(o, [[0.125, 0.42], [0.13, 0.1]], { ...METAL, aspero: 0.2 });
@@ -57,6 +32,7 @@ export function bolardo(o: Obra) {
   }
   torno(o, [[0, 1.13], [0.09, 1.12], [0.13, 1.07], [0.13, 1.02]], METAL);
   o.foco(0, 0.75, 0, CALOR, 3.4, true);
+  o.tope(0, 0, 0.17, 1.13);
 }
 
 export function banco(o: Obra) {
@@ -75,6 +51,9 @@ export function banco(o: Obra) {
     o.caja('macizo', [lado * 1.16 - 0.01, lado * 1.16 + 0.01], [0.1, 0.55], [0.08, 0.11], { ...CALIDA, brillo: 3.5 });
   }
   o.foco(0, 0.25, 0.5, CALOR, 0.8);
+  // Al asiento se sube uno; el respaldo, aparte.
+  o.topeCaja([-1.2, 1.2], [-0.42, 0.42], 0.47);
+  o.topeCaja([-1.2, 1.2], [-0.42, -0.24], 0.95);
 }
 
 /** Una planta recortada, siempre derecha y mirando a `giro`. */
@@ -135,6 +114,7 @@ export function macetero(o: Obra, r: number, alto: number, semilla: number, plan
     o.foco(Math.sin(g) * (r + 0.35), 0.3, Math.cos(g) * (r + 0.35), CALOR, 1);
   }
   plantar(o, r, alto - 0.06, azar, planta);
+  o.tope(0, 0, r, alto);
 }
 
 function en2(o: Obra, x: number, z: number, giro: number, hacer: () => void) {
@@ -196,6 +176,7 @@ export function arbol(o: Obra, rosa: boolean, semilla: number) {
       crecer(fin, hacia.clone().add(v(Math.cos(g) * abre, rosa ? 0.05 : 0.25, Math.sin(g) * abre)).normalize(), largo * (0.62 + azar() * 0.15), grueso * 0.58, nivel + 1);
     }
   };
+  o.tope(0, 0, 0.13, rosa ? 1.8 : 2.4);
   crecer(v(0, 0.6, 0), v(0.05, 1, 0.03).normalize(), rosa ? 1.15 : 1.7, rosa ? 0.1 : 0.075, 0);
   const lados = ligera ? 1 : 2;
   for (const p of puntas) {

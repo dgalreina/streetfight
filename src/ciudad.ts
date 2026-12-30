@@ -9,8 +9,9 @@ import { CALIDAD, EN_REFLEJO, ligera } from './ciudad/calidad';
 import { cambiarTanda, ladoDerecho, ladoIzquierdo, bloque, LARGO_TRAMO } from './ciudad/fachadas';
 import { abrirCielo, crearHalos, crearLluvia, crearTren, crearVapor, materialTren, moverTren, torres, viaducto } from './ciudad/fondo';
 import { crearMateriales } from './ciudad/materiales';
-import { arbol, banco, bolardo, en, farola, formasBrotes, jardinera, macetero } from './ciudad/mobiliario';
+import { arbol, banco, bolardo, en, formasBrotes, jardinera, macetero } from './ciudad/mobiliario';
 import { Focos, Obra } from './ciudad/obra';
+import { farola } from './ciudad/rico';
 import { crearSuelo } from './ciudad/suelo';
 import { bloques } from './obstaculos';
 
@@ -108,6 +109,9 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
     const [w, f] = [b.x1 - b.x0, b.z1 - b.z0];
     en(muebles, (b.x0 + b.x1) / 2, b.y0, (b.z0 + b.z1) / 2, b.giro ?? 0, () => jardinera(muebles, w, b.y1 - b.y0, f, 40 + i, i >= 10));
   });
+
+  // Después de las jardineras, que salen de los de siempre: main.ts monta el juego con todos.
+  bloques.push(...obras.flatMap((o) => o.topes).map((b) => ({ ...b, tono: 0 })));
 
   const lejos = obra();
   derecho(lejos);
