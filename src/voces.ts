@@ -8,6 +8,7 @@ import { altavoz } from './sonido';
 export interface Hablante {
   readonly grupo: THREE.Object3D;
   readonly vida: number;
+  readonly vidaMaxima: number;
   /** Cuál de las voces tiene, y con ella el carácter: por orden, los de voces/personalidades.json. */
   voz: number;
   /** Segundos que le quedan hablando. */
@@ -62,8 +63,13 @@ const CADUCA_YA = 0.6;
 const AL_MOMENTO: readonly Momento[] = ['visto', 'falla', 'fallafuego', 'acierta', 'duele', 'compi', 'magia', 'combo', 'repite', 'esquiva', 'salta', 'socorro', 'mordido'];
 /** Charla: se deja a medias si pasa algo. */
 const CHARLA: readonly Momento[] = ['charla', 'busca', 'pulla', 'consigna', 'pierden', 'animado'];
-/** Se quejan a cada golpe, pero no dos a la vez: milisegundos entre un quejido y otro. */
-const ENTRE_QUEJAS = 200;
+/**
+ * No se quejan a cada golpe, que cansa (lo pidió el 30-12-2026): solo cuando ya les ha dolido de verdad, con esa parte de su vida perdida
+ * desde la última queja, y nunca dos seguidas, sea de quien sea: milisegundos entre una y otra. Al morir gritan siempre.
+ */
+const QUEJA = { duele: 0.12, entre: 3500 };
+/** De cada cuántos ataques se le oye hacer fuerza. */
+const RESOPLA = 0.2;
 /** Más fuerte que hablando, que si no lo tapan los golpes. */
 const FUERZA = 1.5;
 /** El grito al morir: se le va la voz, de aguda a grave, y suena más fuerte. */
@@ -126,6 +132,8 @@ export class Voces {
   private suena?: { quien: Hablante; momento: Momento; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode; labios?: Labios };
   private queda = 0;
   private quejado = -Infinity;
+  /** Con cuánta vida estaba cada uno la última vez que se quejó. */
+  private readonly dolidos = new WeakMap<Hablante, number>();
   /** Los quejidos que están sonando. */
   private ayes: { quien: Hablante; fuente: AudioBufferSourceNode; volumen: GainNode; lado: StereoPannerNode; hasta: number; labios?: Labios }[] = [];
   private readonly bocas = new Set<Hablante>();
@@ -163,6 +171,11 @@ export class Voces {
     this.cola.push({ quien, momento: 'charla', espera: 0, lista });
   }
 
+  /** Dice algo que ya trae su sonido. */
+  soltar(quien: Hablante, audio: ArrayBuffer, espera = 0) {
+    this.cola.push({ quien, momento: 'suya', espera, lista: { quien: quien.voz, audio } });
+  }
+
   /** Se callan de golpe si estaban charlando de camino. */
   dejarCharla() {
     this.cola = this.cola.filter((d) => d.momento !== 'charla');
@@ -181,14 +194,18 @@ export class Voces {
     const salida = altavoz();
     const hora = performance.now();
     const muere = quien.vida === 0;
-    if (!salida || (!muere && hora - this.quejado < ENTRE_QUEJAS)) return;
+    const antes = this.dolidos.get(quien) ?? quien.vidaMaxima;
+    // Con más vida que la última vez es que ha vuelto a empezar.
+    const perdida = (antes < quien.vida ? quien.vidaMaxima : antes) - quien.vida;
+    if (!salida || (!muere && (hora - this.quejado < QUEJA.entre || perdida < QUEJA.duele * quien.vidaMaxima))) return;
     this.quejado = hora;
+    this.dolidos.set(quien, quien.vida);
     this.gritar(quien, muere ? 'm' : '', ahogado);
   }
 
   /** El resoplido de hacer fuerza al atacar, si lo tiene y no está hablando. */
   esforzarse(quien: Hablante) {
-    if (this.suena?.quien !== quien) this.gritar(quien, 'a', false);
+    if (this.suena?.quien !== quien && Math.random() < RESOPLA) this.gritar(quien, 'a', false);
   }
 
   private gritar(quien: Hablante, cual: '' | 'm' | 'a', ahogado: boolean) {
@@ -198,7 +215,7 @@ export class Voces {
     const [muere, hora] = [cual === 'm', performance.now()];
     const { contexto, tope, eco } = salida;
     const { de, dura, fuerza } = recortar(audio);
-    const tono = TONOS[quien.voz] * (0.94 + Math.random() * 0.12);
+    const tono = TONOS[quien.voz] * (0.97 + Math.random() * 0.06);
     const fuente = contexto.createBufferSource();
     fuente.buffer = audio;
     let segundos = dura / tono;

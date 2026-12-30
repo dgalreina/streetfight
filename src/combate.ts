@@ -8,7 +8,7 @@ import type { Enemigo } from './enemigo';
 import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 import { radioOnda } from './fuego';
-import type { Suceso } from './piques';
+import type { Suceso } from './solista';
 import type { Sofi } from './sofi';
 import { vibrarMando } from './entrada';
 import * as sonido from './sonido';

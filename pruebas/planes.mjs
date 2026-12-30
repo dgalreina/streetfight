@@ -1,0 +1,8 @@
+// Que el cuerpo de Xemini haga lo que decide su cabeza: con él quieto a 8 m, cada plan, y qué hace ella en 7 s.
+import {abrir} from './base.mjs';const w=ms=>new Promise(r=>setTimeout(r,ms));
+await abrir(+process.argv[3],700,450,false,async({ev,s})=>{
+await s('Input.dispatchKeyEvent',{type:'keyDown',code:'Enter',key:'Enter'});await s('Input.dispatchKeyEvent',{type:'keyUp',code:'Enter',key:'Enter'});await w(300);
+await ev(`(async()=>{const {enCalle,recorrido}=await import('/src/calle.ts');const p=juego.jugador.grupo.position;let r=recorrido(p);for(let i=0;i<41;i++){r+=1;const q=enCalle(r,0);p.x=q.x;p.z=q.z;await new Promise(f=>setTimeout(f,20))}})()`);
+for(let i=0;i<16;i++){await w(1000);if(await ev(`juego.ella.saludo&&juego.cuadrilla.latigadora.estado==='pie'`))break}
+console.log(await ev(`(async()=>{const L=juego.cuadrilla.latigadora,J=juego.jugador,out=[];J.vidaMaxima=J.vida=1e6;juego.sofi.actualizar=()=>{};juego.ella.actualizar=()=>{};const {enCalle,recorrido}=await import('/src/calle.ts');const A=L.atacarCon;let at=[],t0;L.atacarCon=function(a){at.push(((performance.now()-t0)/1000).toFixed(1)+' '+a);return A.call(this,a)};
+for(const que of ['atacar','esperar','lejos','atrapar','rodear']){while(L.estado!=='pie')await new Promise(f=>setTimeout(f,50));const r=recorrido(J.grupo.position),e=enCalle(r+8,0);L.grupo.position.x=e.x;L.grupo.position.z=e.z;L.plan={que,queda:7};L.pensando=false;at=[];t0=performance.now();const d=[];for(let i=0;i<14;i++){await new Promise(f=>setTimeout(f,500));d.push(L.grupo.position.distanceTo(J.grupo.position).toFixed(1))}out.push(que+': lejos '+d.join(' ')+' | '+at.join(', ')+' | '+L.estado+' sabe '+L.sabe+' ve '+L.ve)}return out.join('\\n')})()`))});

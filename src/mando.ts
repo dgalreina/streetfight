@@ -75,7 +75,7 @@ const JUNTOS = 8;
 const GRITA_CADA = 5000;
 /** Los que no mandan. */
 const TROPA = [...CARACTERES.keys()].filter((voz) => !JEFES.includes(voz));
-const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3, patron: 4, latigo: 5 };
+const MANDAN = { soldado: 0, escudo: 1, rapido: 2, tirador: 3, latigo: 4 };
 
 type Planes = Partial<Record<Tactica, (cebo?: number) => void>>;
 
@@ -223,7 +223,7 @@ export class Mando {
   /** Quiénes quedan y qué hace cada uno. */
   private get lista() {
     const { vivos } = this;
-    const papel = { soldado: '', escudo: ' (lleva el escudo)', rapido: '', tirador: ' (dispara de lejos)', patron: '', latigo: '' };
+    const papel = { soldado: '', escudo: ' (lleva el escudo)', rapido: '', tirador: ' (dispara de lejos)', latigo: '' };
     const caidos = this.vinieron - vivos.length;
     return `En pie: ${vivos.map((e) => `${CARACTERES[e.voz]}${papel[e.clase]}`).join(', ')}.${caidos ? ` Han caído ${caidos}.` : ''} `;
   }

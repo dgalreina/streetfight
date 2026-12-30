@@ -3,13 +3,11 @@ import { contarPor, fotograma, vigilarGrafica } from './caja';
 import { abrir, empezarA, fallar, paso } from './carga';
 import { Ajustes } from './ajustes';
 import { CamaraOrbital } from './camara';
-import { CARACTERES } from './caracteres';
 import { Combate } from './combate';
 import { Disparos } from './disparos';
 import { Efectos } from './efectos';
 import { Cuadrilla } from './cuadrilla';
 import { Estilo } from './estilo';
-import type { Enemigo } from './enemigo';
 import { Fijado } from './fijar';
 import * as sonido from './sonido';
 import { iniciarEntrada, leerFijar, leerPalancas, leerToque } from './entrada';
@@ -22,7 +20,6 @@ import { Marcador } from './marcador';
 import { Medidas } from './medidas';
 import { abrirCon, cerrarModelos } from './modelos';
 import { BOTON } from './palancas';
-import { ESTRENO } from './patron';
 import { Portada } from './portada';
 import { preparar, vigilar } from './preparar';
 import { bloques } from './obstaculos';
@@ -63,9 +60,8 @@ escena.add(sofi.grupo);
 const camara = new CamaraOrbital(solidos);
 const efectos = new Efectos(escena, enemigos);
 const estilo = new Estilo();
-/** Vuelve a empezar, desde el principio o desde una oleada. */
-function empezar(oleada?: number) {
-  marcador.prueba = oleada !== undefined;
+/** Vuelve a empezar. */
+function empezar() {
   jugador.reiniciar();
   sofi.reiniciar();
   estilo.reiniciar();
@@ -76,57 +72,44 @@ function empezar(oleada?: number) {
   efectos.borrarCerco();
   combate.reiniciar();
   camara.cortar();
-  cuadrilla.reiniciar(jugador.grupo.position, oleada);
+  cuadrilla.reiniciar(jugador.grupo.position);
 }
 const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
-/** Todavía no habla. */
-const callan: Enemigo[] = [cuadrilla.patron];
-const ella = new Solista(latigadora, jugador, cuadrilla.voces);
+const ella = new Solista(latigadora, jugador, sofi, cuadrilla.voces);
 combate.alPasar = (suceso, quien) => {
-  if (quien && callan.includes(quien)) return;
   if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien, quien.estado === 'sujeto');
-  // Con ella no hay banda que lo comente.
-  if (cuadrilla.oleada === 0) return ella.ocurre(suceso);
-  // Si no lo ha visto nadie, no hay quien lo comente: ya lo echarán en falta.
-  if (suceso === 'compi' && quien && sigilo.caer(quien)) {
-    cuadrilla.voces.guion.contar(`el ${CARACTERES[quien.voz]} ha desaparecido sin que nadie sepa qué le ha pasado`);
-    return;
-  }
-  cuadrilla.piques.ocurre(suceso, quien);
-  if (suceso === 'falla') cuadrilla.aprovechar(jugador.grupo.position);
+  ella.ocurre(suceso);
 };
 combate.mascota = sofi;
 sofi.alMorder = (quien, dano, direccion, cara, sitio) => combate.morder(quien, dano, direccion, cara, sitio);
 const ladridos = new Ladridos(sofi.grupo);
 sofi.alSonar = (cual) => ladridos.soltar(cual);
-sofi.alSoltar = (quien, cara) => {
-  if (!callan.includes(quien) && quien !== latigadora) cuadrilla.piques.morder(quien, cara);
-};
 combate.alMorder = (quien) => {
-  if (!callan.includes(quien)) cuadrilla.voces.golpear(quien);
+  cuadrilla.voces.golpear(quien);
+  ella.morder();
 };
 combate.alEnfocar = (cual, quien) => camara.enfocar(cual, jugador.grupo.position, quien?.grupo.position, quien?.grupo.scale.y);
 combate.alChocar = (largo) => marcador.anunciar('¡Choque!', '', largo ? 700 : 600, true);
 combate.alAcabarChoque = (gana, largo) => {
   if (largo) camara.desenfocar();
+  ella.chocar(gana);
   if (gana) marcador.anunciar(largo ? '¡Tuyo!' : '¡Parado!', 'Ataca: contragolpe', 900, true);
 };
 combate.alEsquivarPerfecto = () => marcador.anunciar('¡Esquiva perfecta!', '', 900, true);
-/** Vida que se recupera al superar una oleada. */
+/** Vida que se recupera al vencer. */
 const DESCANSO = 20;
-const portada = new Portada(() => !cuadrilla.paseando && marcador.oleada(cuadrilla.oleada));
-cuadrilla.alEmpezar = (oleada) => {
+const portada = new Portada();
+cuadrilla.alEmpezar = () => {
   ella.empezar();
-  if (!portada.abierta) marcador.oleada(oleada);
+  if (!portada.abierta) marcador.presentar();
 };
+// Tras Xemini no celebra: la cámara se queda con ella (lo pidió el 29-12-2026, por ahora).
 cuadrilla.alVencer = () => {
   jugador.curar(DESCANSO);
-  // Tras Xemini no celebra: la cámara se queda con ella (lo pidió el 29-12-2026, por ahora).
-  if (cuadrilla.oleada > 0) jugador.celebrar();
+  marcador.guardar();
 };
-cuadrilla.esperar = () => jugador.celebra;
 jugador.alCelebrar = (rumbo) => {
   const { x, y, z } = jugador.grupo.position;
   camara.enfocar('victoria', jugador.grupo.position, new THREE.Vector3(x - Math.sin(rumbo), y, z - Math.cos(rumbo)));
@@ -145,7 +128,7 @@ latigadora.alBajar = () => {
 latigadora.alCallar = () => cuadrilla.voces.acallar(latigadora);
 latigadora.rival = jugador;
 latigadora.alAtacar = () => {
-  if (Math.random() < 0.8) cuadrilla.voces.esforzarse(latigadora);
+  cuadrilla.voces.esforzarse(latigadora);
 };
 latigadora.alAtrapar = () => {
   ella.atrapar();
@@ -170,9 +153,9 @@ sigilo.alDescubrir = (quien) => {
   efectos.descubrir(quien);
   sonido.descubierto();
   cuadrilla.mando.avistar(quien);
-  if (!quien.tranquilo) cuadrilla.voces.guion.contar('han vuelto a encontrar al guerrero, que se había escondido');
+  if (!quien.tranquilo) ella.ver('lo has vuelto a encontrar, que se había escondido');
 };
-sigilo.alPerder = () => cuadrilla.voces.guion.contar('el guerrero se ha escondido y no saben dónde está');
+sigilo.alPerder = () => ella.ver('se ha escondido y lo has perdido de vista');
 sigilo.alFingir = (quien) => cuadrilla.voces.decir(quien, 'finge', 0, true);
 sigilo.alDisimular = (quien) => cuadrilla.voces.decir(quien, 'disimula', 0.2, true);
 for (const e of enemigos) {
@@ -184,35 +167,12 @@ for (const e of enemigos) {
     sonido.porrazo(cerca);
   };
 }
-const { patron } = cuadrilla;
-patron.alRomper = () => {
-  marcador.anunciar('¡Guardia rota!', 'Ahora: dale con todo', 1300);
-  sonido.quiebra();
-  efectos.temblar(0.12);
-};
-patron.alFase = (fase) => {
-  marcador.anunciar(fase === 2 ? 'Llama a los suyos' : 'Se acabó la paciencia', '', 1500);
-  sonido.trueno();
-  efectos.temblar(0.1);
-  if (fase === 2) cuadrilla.llamar(jugador.grupo.position);
-  else patron.quitarseAbrigo();
-};
-patron.alMarcar = (sitio, radio, tarda) => efectos.marcar(sitio, radio, tarda);
-patron.alEstampar = (sitio, radio) => combate.estampar(patron, sitio, radio);
-patron.alMorir = () => {
-  combate.pausa = 0.45;
-  combate.lento = 2.2;
-  jugador.curar(jugador.vidaMaxima);
-  cuadrilla.desbandar();
-  marcador.anunciar('El Patrón ha caído', '', 3600);
-  sonido.trueno();
-};
 combate.alAtacar = (tajo) => cuadrilla.verVenir(tajo, jugador.grupo.position);
 cuadrilla.mando.alAprender = () => marcador.anunciar('¡Ya se saben ese golpe!', 'Cambia, o acaba con el jefe', 1600);
 combate.alTocar = (quien) => sigilo.sentir(quien, jugador.grupo.position);
 combate.alSorprender = () => {
   marcador.anunciar('¡Por sorpresa!', '', 900);
-  cuadrilla.voces.guion.contar('el guerrero ha salido de su escondite y ha pillado a uno por sorpresa');
+  ella.ver('te ha pillado por sorpresa, sin que lo vieras');
 };
 const magia = new EfectoMagia(escena, () => jugador.viaje);
 /** De dónde sale el teletransporte. */
@@ -228,6 +188,7 @@ jugador.alLlegar = () => {
   sigilo.saltar(partida, jugador.grupo.position, jugador);
   cuadrilla.mando.desconcertar();
   cuadrilla.mando.anotar('teletransporte');
+  ella.ver('se ha teletransportado con magia');
   sonido.magiaLlega();
 };
 const fuego = new Fuego(escena, bloques, enemigos);
@@ -257,22 +218,22 @@ function ajustarTamano() {
 window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
-const medidas = new Medidas(renderer, cuadrilla.voces.guion);
+const medidas = new Medidas(renderer, ella.mente);
 const ajustes = new Ajustes(medidas);
-ajustes.alPatron = () => empezar(ESTRENO);
+ajustes.alEmpezar = empezar;
 
 const suCuerpo = latigadora.cargar(`${import.meta.env.BASE_URL}modelos/chica.glb`);
 suCuerpo.catch(() => {}); // Se mira más abajo.
 await jugador.listo.catch((error) => fallar(error, true));
 // Sin su cuerpo se juega igual: se queda con el esquema.
 await sofi.lista.catch((error) => console.error('Sofi:', error));
-// Sin la chica, se empieza por la primera oleada.
+// Sin la chica, se pasea.
 await suCuerpo.catch((error) => console.error('La chica:', error));
 cuadrilla.reiniciar(jugador.grupo.position);
 cerrarModelos();
 paso('personaje');
 // Lo que tarda la gráfica en prepararse, aquí y no al primer golpe de vista.
-// Lo que aún no sale (la banda, los avisos, la magia) se prepara ya: si no, el tirón sería al salir. Menos los muñecos tapados por su cuerpo.
+// Lo que aún no sale (los avisos, la magia) se prepara ya: si no, el tirón sería al salir. Menos los muñecos tapados por su cuerpo.
 const guardados: THREE.Object3D[] = [];
 /** Y lo que no tiene delante la cámara: si no, se lo salta. */
 const fueraDePlano: THREE.Object3D[] = [];
@@ -318,8 +279,6 @@ renderer.setAnimationLoop(() => {
     else marcador.seguir();
   }
   if (portada.abierta) {
-    cuadrilla.piques.preparar();
-    ella.preparar();
     camara.actualizar(jugador.grupo.position, 0, undefined, undefined, jugador.marcha);
     efectos.actualizar(camara.camara, 0);
     marcador.actualizar();
@@ -352,9 +311,6 @@ renderer.setAnimationLoop(() => {
   camara.actualizar(jugador.grupo.position, dt, fijado.objetivo?.grupo.position, fijado.objetivo ? undefined : fijado.cercano()?.grupo.position, jugador.marcha);
   for (const e of enemigos) e.marcado = e === jugador.rematable;
   for (const e of enemigos) e.despejar(camara.camara.position, camara.enPlano(e.grupo.position) ? 0.7 : undefined);
-  cuadrilla.piques.actualizar(jugador.grupo.position, jugador.vida > 0, dt);
-  // Mientras se pasea, se va pensando lo que dirá al verlo.
-  if (cuadrilla.paseando && cuadrilla.oleada === 0) ella.preparar(dt);
   ella.actualizar(dt);
   cuadrilla.voces.actualizar(camara.camara, dt);
   efectos.actualizar(camara.camara, dt);
@@ -367,10 +323,10 @@ renderer.setAnimationLoop(() => {
 // Con un par de fotogramas ya dibujados, se abre.
 setTimeout(() => {
   portada.lista = true;
-  contarPor(() => `${portada.abierta ? 'portada' : ajustes.abierto ? 'ajustes' : `oleada ${cuadrilla.oleada}`} · él ${jugador.estado} ${Math.round(jugador.vida)} · ${enemigos.filter((e) => e.estado !== 'fuera').map((e) => `${e.clase} ${e.estado}`).join(', ')}`);
+  contarPor(() => `${portada.abierta ? 'portada' : ajustes.abierto ? 'ajustes' : cuadrilla.paseando ? 'paseo' : 'pelea'} · él ${jugador.estado} ${Math.round(jugador.vida)} · ${enemigos.filter((e) => e.estado !== 'fuera').map((e) => `${e.clase} ${e.estado}`).join(', ')}`);
   abrir();
   localStorage.removeItem(A_MEDIAS);
 }, 150);
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, marcador, magia, fuego, disparos, seguir, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, ella, marcador, magia, fuego, disparos, seguir, escena } });

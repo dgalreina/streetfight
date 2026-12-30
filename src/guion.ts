@@ -4,7 +4,7 @@
  */
 import type { Aprendido } from './aprender';
 import { Archivo } from './archivo';
-import { LATIGADORA, BOCAS, OLFATOS, PRIMO, RISAS } from './caracteres';
+import { BOCAS, OLFATOS, PRIMO, RISAS } from './caracteres';
 import { apuntar, type Cuenta } from './gasto';
 
 /** Los momentos para los que se inventan frases, de más a menos urgentes. */
@@ -14,10 +14,8 @@ export const MOMENTOS = [
   'charla', 'pulla', 'busca', 'finge', 'disimula', 'distrae', 'pillado', 'aprende', 'falta', 'miedo', 'cubrir', 'consigna', 'salta', 'socorro', 'mordido',
 ] as const;
 export type DeBanda = (typeof MOMENTOS)[number];
-/** Los de la chica del látigo (solista.ts). */
-export const DE_ELLA = ['llega', 'reta', 'apurada', 'gana'] as const;
-export type DeElla = (typeof DE_ELLA)[number];
-export type Momento = DeBanda | DeElla;
+/** `suya`: lo de Xemini, que piensa por su cuenta (mente.ts) y trae ya su sonido. */
+export type Momento = DeBanda | 'suya';
 /** Los que se encargan sin esperar, y cuántas frases se juntan antes de encargar los demás. */
 const URGENTES: readonly Momento[] = ['falla'];
 const JUNTAS = 5;
@@ -119,8 +117,6 @@ const JUNTAR = 2.5;
 const ESPERA = 30;
 /** Tras un fallo se deja en paz un rato, cada vez más largo, en segundos. */
 const PAUSA = 8;
-/** Lo de quien pelea solo: cuántas se juntan antes de encargarlas, y los segundos entre un encargo y otro, también si falla. */
-const ENSAYA = { juntas: 3, cada: 4, fallo: 15 };
 /** Lo dicho, también en otras partidas: lo que se guarda, lo que se le recuerda a Haiku, y de eso, cuánto de cada momento que se pide. */
 const DICHO = { guarda: 400, cuenta: 60, porMomento: 6 };
 const GUARDADO = 'streetfight-dichas';
@@ -136,9 +132,7 @@ function recordar(): [momento: string, texto: string][] {
 
 /** Quiénes están, en una palabra. */
 const firmar = (estan: readonly number[]) => [...estan].sort().join('');
-/** La voz de la chica del látigo: lo guardado con otra no vuelve a sonar. Se cambia a la vez que `eleven`, en voces/latigadora.json, o que su manera de hablar. */
-const VOZ = 'sira mala';
-const claveDe = (quien: number, momento: Momento, firma: string) => (DE_GRUPO.includes(momento) ? `${quien} ${momento} ${firma}` : `${quien} ${momento}${quien === LATIGADORA ? ` ${VOZ}` : ''}`);
+const claveDe = (quien: number, momento: Momento, firma: string) => (DE_GRUPO.includes(momento) ? `${quien} ${momento} ${firma}` : `${quien} ${momento}`);
 const barajar = <T>(cosas: readonly T[]) => cosas.map((c) => [Math.random(), c] as const).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 
 const binario = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
@@ -164,8 +158,6 @@ export class Guion {
   /** Aún no ha encargado nada. */
   sinEstrenar = true;
   private fallos = 0;
-  private ensaya = false;
-  private sinEnsayar = 0;
   /** Para el letrero de medidas: qué voz ha hablado la última vez y cuánto ha tardado el encargo, en segundos. */
   ultima?: { voz: string; tarda: number };
 
@@ -232,22 +224,6 @@ export class Guion {
       pasado: this.pasado,
       dichas: this.gastadas(pide.map((p) => p.momento)),
     });
-  }
-
-  /** Repone lo de quien pelea solo: con la voz rápida, y todo junto, que son frases sueltas. */
-  ensayar(quien: number, momentos: readonly DeElla[], situacion: () => string, dt: number) {
-    this.sinEnsayar -= dt;
-    if (!this.activo || this.ensaya || this.sinEnsayar > 0) return;
-    const faltan = momentos.filter((momento) => !this.listas.has(claveDe(quien, momento, '')));
-    if (!faltan.length || (faltan.length < ENSAYA.juntas && !faltan.includes('reta'))) return;
-    this.ensaya = true;
-    void this.pedir({ pide: faltan.map((momento) => ({ quien, momento })), presentes: [quien], situacion: situacion(), pasado: this.pasado, dichas: this.gastadas(faltan), rapida: true })
-      .then(() => (this.sinEnsayar = ENSAYA.cada))
-      .catch((error) => {
-        this.sinEnsayar = ENSAYA.fallo;
-        console.warn('Sin frases de ella:', error);
-      })
-      .finally(() => (this.ensaya = false));
   }
 
   /** Lo que no conviene repetir: lo dicho en momentos como esos y, además, lo último. */

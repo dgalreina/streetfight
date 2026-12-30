@@ -107,8 +107,6 @@ export class Sofi {
   private readonly rumbo = new THREE.Vector3();
   /** Muerde: a quién, cuánto, hacia dónde, si es en la cara, y dónde. */
   alMorder?: (quien: Enemigo, dano: number, direccion: THREE.Vector3, cara: boolean, sitio: THREE.Vector3) => void;
-  /** Deja a uno al que ha mordido. */
-  alSoltar?: (quien: Enemigo, cara: boolean) => void;
   /** Ladra, gruñe, chilla o gime. */
   alSonar?: (cual: Ladrido) => void;
 
@@ -242,7 +240,6 @@ export class Sofi {
 
   /** Si ha llegado a morderlo, que se sepa. */
   private dejar() {
-    if (this.presa && this.mordiscos > 0) this.alSoltar?.(this.presa, this.lance === 'cuelga' || this.lance === 'salta');
   }
 
   /** Lo que se le oye, aparte de los mordiscos. Si no hay pelea, o nadie sabe de ellos, no hace ruido. */

@@ -8,6 +8,8 @@
 
 /** Cada archivo es `personaje-cual.wav`, con el número de caracteres.ts, `personaje-mcual.wav` los de morir y `personaje-acual.wav` los de hacer fuerza al atacar. */
 const archivos = import.meta.glob<string>('../voces/quejidos/*.wav', { eager: true, query: '?url', import: 'default' });
+/** Mucho más agudo que los demás (500 Hz, y ellos 330): parecía de otra persona (lo notó el 30-12-2026). */
+const DESENTONA = '6-6.wav';
 const todos = new Map<string, AudioBuffer[]>();
 const ultimos = new Map<string, AudioBuffer>();
 let pedidos = false;
@@ -17,6 +19,7 @@ export function cargarQuejidos(contexto: BaseAudioContext) {
   if (pedidos) return;
   pedidos = true;
   for (const [ruta, url] of Object.entries(archivos)) {
+    if (ruta.endsWith(DESENTONA)) continue;
     const cual = /(\d+-[ma]?)\d+[^/]*$/.exec(ruta)![1];
     void fetch(url)
       .then((r) => r.arrayBuffer())

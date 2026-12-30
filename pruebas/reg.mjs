@@ -1,0 +1,4 @@
+import fs from 'node:fs';const e=JSON.parse(fs.readFileSync(process.argv[2])).events;const V={};
+for(const {timestamp,message} of e){const i=message.indexOf('{');if(i<0)continue;let r;try{r=JSON.parse(message.slice(i))}catch{continue}r=r.juego??r.registro??r;if(!r.visita)continue;(V[r.visita]??=[]).push([timestamp,r])}
+for(const [v,l] of Object.entries(V)){l.sort((a,b)=>a[1].n-b[1].n);const a=l.find(x=>x[1].aparato)?.[1];console.log('\n###',v,new Date(l[0][0]).toTimeString().slice(0,8),l.length,a?.aparato?.slice(0,120),a?.pantalla,l[0][1].version);
+for(const [,r] of l)console.log(r.n,r.s+'s',r.motivo,'|',r.donde?.slice(0,90),'| fps',r.fps,'par',r.parada,'tex',r.texturas,'mal',r.mallas,'pico',r.pico,'prog',r.programas,r.grafica?.slice(0,60),r.renglones?.length?'\n     '+r.renglones.join('\n     ').slice(0,1500):'')}

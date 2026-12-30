@@ -1,33 +1,99 @@
 /**
- * Lo que dice la chica del látigo, siempre a él. Peleando no habla, solo grita (voces.ts): habla al verlo, cuando él se aparta y la deja
- * libre, y al ganar, siempre con gestos, para que se note que es ella (lo pidió el 29-12-2026). Se lo inventa todo (servidor/solista.ts).
+ * Xemini, por dentro: va apuntando lo que pasa en la pelea y, cuando hay un respiro, se lo cuenta a su cabeza (mente.ts), que decide qué
+ * hacer y si dice algo. Peleando no habla, solo grita (lo pidió el 29-12-2026): habla al verlo, cuando él la deja libre y al ganar.
  */
-import type { Suceso } from './piques';
-import { DE_ELLA, type DeElla } from './guion';
-import { TOMA_AIRE, type Latigadora } from './latigadora';
+import type { Vector3 } from 'three/webgpu';
 import type { Jugador } from './jugador';
-import { altavoz } from './sonido';
+import { TOMA_AIRE, type Latigadora } from './latigadora';
+import { Mente } from './mente';
+import type { Sofi } from './sofi';
 import type { Voces } from './voces';
 
-/** Segundos que tiene que llevar libre para hablar (pocos: si no, echa a correr tras él y ya no habla), y los que calla entre una frase y otra (lo mínimo y lo que se suma al azar). */
-const LIBRE = 0.12;
-const CALLA = [5, 4];
-/** Al encararlo, lo que tarda en hablar; y al ganar, en empezar el gesto. */
-const TARDA = { llega: 0.75, gana: 1.1 };
-/** Vida, de 0 a 1, por debajo de la que habla en serio. */
-const APURADA = 0.35;
+/** Lo que va pasando en la pelea. */
+export type Suceso = 'falla' | 'fallafuego' | 'acierta' | 'repite' | 'combo' | 'esquiva' | 'compi' | 'duele';
+
+/** Segundos que lleva libre antes de pararse a pensar; los que pasan, como poco, desde que habló y desde que pensó; y los que aguanta sin que pase nada. */
+const PIENSA = { libre: 0.15, trasHablar: 9, trasPensar: 6, aburrida: 12 };
+/** Los que vale una frase que no ha podido decir. */
+const VALE = 4;
+/** Segundos que se atiene a lo que ha decidido. */
+const PLAN = 7;
+/** Lo que se espera a que esté pensada la primera frase, ya delante de él; y al ganar, a empezar el gesto. */
+const TARDA = { llega: 6, gana: 0.9 };
+/** Cuánto tiene que haber girado a su alrededor en el último segundo (radianes) para que cuente como entrar por un lado. */
+const DE_LADO = 0.35;
+/** A cuántos metros cuenta como que se le echa encima, y como que se aparta. */
+const CERCA = { entra: 2.6, sale: 5 };
+/**
+ * Lo que recuerda de otras veces, también de otros días (lo decidió el usuario el 30-12-2026): es una sola mente que comparten varios cuerpos.
+ * Cae uno, y el siguiente sabe lo que vivió. Valdrá para todas las Xemini que salgan.
+ */
+const GUARDADO = 'streetfight-peleas';
+const PELEAS = 4;
+
+interface Pelea {
+  gano: boolean;
+  resumen: string;
+  /** Cómo lo recibió, para no repetirse, y lo último que le dijo. */
+  saludo: string;
+  dijo: string;
+}
+
+function recordar(): Pelea[] {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(GUARDADO) ?? '[]');
+    return Array.isArray(guardado) ? guardado.filter((p) => typeof p?.resumen === 'string').slice(-PELEAS) : [];
+  } catch {
+    return []; // Navegación privada o dato estropeado.
+  }
+}
+
+/** Los golpes de él, como los ve ella (los nombres, de tajos.ts). */
+const GOLPES: Record<string, string> = {
+  pincho: 'un pinchazo', empujón: 'una patada', molinete: 'un giro con la espada', mandoble: 'un mandoble a dos manos', lanzar: 'un golpe que te ha lanzado al aire',
+  picado: 'un golpe cayendo desde el aire', estocada: 'una estocada a la carrera', giratorio: 'un tajo girando al salir de una voltereta', contragolpe: 'un contragolpe',
+  ráfaga: 'una ráfaga de estocadas', remate: 'un golpe por la espalda, que no has visto venir', patada: 'una patada', 'patada giratoria': 'una patada giratoria', talonazo: 'un talonazo',
+};
+const SUYOS = { latigazo: 'el látigo', restallido: 'un latigazo desde arriba', agarre: 'el agarre del látigo', doble: 'dos tajos', estocada: 'una estocada', combo: 'dos tajos y un taconazo' } as const;
+
+const cuanta = (parte: number) => (parte > 0.85 ? 'casi sin un rasguño' : parte > 0.6 ? 'algo tocado' : parte > 0.35 ? 'herido' : parte > 0.15 ? 'malherido' : 'a punto de caer');
+const lejania = (m: number) => (m < 2.5 ? 'pegado a ti' : m < 5 ? 'cerca, a tiro de látigo' : m < 9 ? 'a unos pasos, fuera del alcance del látigo' : 'lejos');
+const veces = (n: number) => (n === 1 ? 'una vez' : n === 2 ? 'dos veces' : n === 3 ? 'tres veces' : n < 7 ? 'varias veces' : 'muchas veces');
 
 export class Solista {
+  readonly mente = new Mente();
+  /** Lo que ha pasado desde la última vez que pensó, por orden, y cuántas veces seguidas. */
+  private notas: { que: string; veces: number }[] = [];
+  /** Cómo pelea él, en toda la pelea. */
+  private costumbres = new Map<string, number>();
   private silencio = 0;
-  private calla = 0;
+  private sinPensar = 0;
   private saludo = false;
-  private apuro = false;
   private gano = false;
+  private acabada = false;
   private caido = 0;
+  private lista?: { audio: ArrayBuffer; dice: string; edad: number };
+  /** Con qué lo ha recibido, lo último que ha dicho, y lo que acaba de pensar decir. */
+  private primera = '';
+  private dijo = '';
+  private dicho = '';
+  /** Por dónde anda él, a su alrededor: el ángulo de cada momento del último segundo. */
+  private rastro: { hora: number; angulo: number }[] = [];
+  private hora = 0;
+  private lejos = 0;
+  private encima = false;
+  /** Lo deprisa que va él, y dónde estaba. */
+  private paso = 0;
+  private estaba?: { x: number; z: number };
+  private sinAcercarse = 0;
+  /** El ataque de ella que está en marcha: si acaba sin dar, ha fallado. */
+  private suyo?: { cual: keyof typeof SUYOS; dio: boolean; esquivo: boolean };
+  private peleas = recordar();
 
   constructor(
     private readonly ella: Latigadora,
     private readonly jugador: Jugador,
+    private readonly sofi: Sofi,
     private readonly voces: Voces,
   ) {}
 
@@ -35,72 +101,249 @@ export class Solista {
     return this.ella.vida > 0 && this.ella.estado !== 'fuera';
   }
 
-  /** Vuelve a empezar la pelea con ella. */
+  /** Aparece: lo ve venir de lejos, y ya va pensando qué decirle. */
   empezar() {
-    this.saludo = this.apuro = this.gano = false;
-    this.silencio = this.calla = this.caido = 0;
+    this.mente.olvidar();
+    this.notas = [];
+    this.costumbres.clear();
+    this.rastro = [];
+    this.encima = false;
+    this.saludo = this.gano = this.acabada = false;
+    this.silencio = this.sinPensar = this.caido = this.sinAcercarse = 0;
+    this.lista = this.suyo = undefined;
+    this.primera = this.dijo = '';
+    this.ella.pensando = false;
+    this.ella.plan = undefined;
+    const { peleas } = this;
+    const antes = peleas.length
+      ? `Ya te has enfrentado a él, con otros cuerpos, y lo recuerdas todo. ${peleas.map((p, i) => `${i === peleas.length - 1 ? 'La última vez' : 'Una vez anterior'} ${p.gano ? 'lo derrotaste, y ha vuelto' : 'él acabó con tu cuerpo, y ahora estás en este'}.${p.resumen ? ` ${p.resumen}` : ''}${p.dijo ? ` Lo último que le dijiste: «${p.dijo}»` : ''}`).join(' ')} No lo recibas con nada parecido a esto, que ya se lo has dicho: ${peleas.map((p) => `«${p.saludo}»`).join(' ')}.`
+      : 'Es la primera vez que lo ves.';
+    this.pensar(`${antes} Es de noche y llueve. Viene andando por la calle, solo, con el perro, y la espada a la espalda. Te vas a plantar delante de él apuntándolo con la espada, y le hablas antes de empezar: esta vez no te calles.`);
   }
 
-  /** Lo que podría decir, pensado antes de que haga falta. */
-  preparar(dt = 0) {
-    this.voces.guion.ensayar(this.ella.voz, DE_ELLA, () => this.situacion, dt);
+  // --- Lo que ve.
+
+  private nota(que: string) {
+    const igual = this.notas.slice(-5).find((n) => n.que === que);
+    if (igual) igual.veces++;
+    else this.notas.push({ que, veces: 1 });
+    if (this.notas.length > 12) this.notas.shift();
   }
 
-  actualizar(dt: number) {
-    if (!this.pelea) return;
-    if (altavoz()) this.preparar(dt);
-    this.silencio = this.voces.libre ? this.silencio + dt : 0;
-    if (this.jugador.vida <= 0) {
-      this.caido += dt;
-      if (!this.gano && this.caido > TARDA.gana) this.gano = this.hablar('gana', true);
-      return;
-    }
-    if (!this.ella.sabe || this.ella.tranquilo) return;
-    if (!this.saludo) {
-      this.saludo = this.decir('llega', TARDA.llega) || this.silencio > 6;
-      return;
-    }
-    if (this.ella.libre < LIBRE || this.silencio < this.calla) return;
-    const malherida = !this.apuro && this.ella.vida / this.ella.vidaMaxima < APURADA;
-    if (malherida && this.hablar('apurada')) this.apuro = true;
-    else if (!this.hablar('reta')) return;
-    this.calla = CALLA[0] + Math.random() * CALLA[1];
+  private costumbre(que: string) {
+    this.costumbres.set(que, (this.costumbres.get(que) ?? 0) + 1);
   }
 
-  /** Ha pasado algo en la pelea (combate.ts): no lo comenta, pero lo tiene en cuenta para lo que diga luego. */
+  /** Algo que cuentan otros (main.ts): se ha escondido, ha usado magia… */
+  ver(que: string) {
+    if (this.pelea) this.nota(que);
+  }
+
+  /** Por qué lado de ella le entra, si viene dando la vuelta. */
+  private get lado() {
+    const [primero, ultimo] = [this.rastro[0], this.rastro.at(-1)];
+    if (!primero || !ultimo) return ' de frente';
+    const giro = Math.atan2(Math.sin(ultimo.angulo - primero.angulo), Math.cos(ultimo.angulo - primero.angulo));
+    // Su izquierda es +X cuando mira a +Z.
+    return Math.abs(giro) < DE_LADO ? ' de frente' : giro > 0 ? ' por tu izquierda' : ' por tu derecha';
+  }
+
+  /** Lo cuenta combate.ts. */
   ocurre(suceso: Suceso) {
     if (!this.pelea) return;
-    const { guion } = this.voces;
-    if (suceso === 'falla') guion.contar('el guerrero ha dado un espadazo al aire');
-    else if (suceso === 'acierta') guion.contar('ella le ha dado un golpe al guerrero');
-    else if (suceso === 'duele') guion.contar('el guerrero le ha dado un golpe a ella');
-    else if (suceso === 'esquiva') guion.contar('el guerrero no para de dar volteretas');
-    else if (suceso === 'repite') guion.contar('el guerrero no hace más que repetir el mismo golpe');
+    if (suceso === 'duele') {
+      const golpe = this.jugador.tajo ? GOLPES[this.jugador.tajo.nombre] ?? (this.jugador.tajo.nombre.startsWith('aéreo') ? 'un tajo en el aire' : 'un tajo') : 'una bola de fuego';
+      this.nota(`te ha dado con ${golpe}`);
+      if (golpe === 'una bola de fuego') this.costumbre('te ha dado con fuego desde lejos');
+    } else if (suceso === 'falla') this.nota('ha dado un espadazo al aire');
+    else if (suceso === 'fallafuego') this.nota('te ha tirado una bola de fuego y ha fallado');
+    else if (suceso === 'repite') this.nota('está repitiendo siempre el mismo golpe');
+    else if (suceso === 'acierta') {
+      if (this.suyo) this.suyo.dio = true;
+      this.nota(`le has dado con ${this.suyo ? SUYOS[this.suyo.cual] : 'la espada'}${this.jugador.estado === 'vuelo' ? ' y lo has tirado al suelo' : ''}`);
+      this.costumbre('se ha comido un golpe tuyo');
+    }
+  }
+
+  morder() {
+    this.ver('el perro te ha mordido');
+  }
+
+  esquivar() {
+    if (this.suyo) this.suyo.esquivo = true;
+  }
+
+  chocar(ganaEl: boolean) {
+    this.ver(ganaEl ? 'habéis cruzado las espadas y ha ganado él' : 'habéis cruzado las espadas y has ganado tú');
   }
 
   atrapar() {
-    this.voces.guion.contar('ella lo ha atrapado con el látigo');
+    if (this.suyo) this.suyo.dio = true;
+    this.ver('lo has enganchado con el látigo');
   }
 
   soltarse() {
-    this.voces.guion.contar('el guerrero se ha soltado del látigo a la fuerza');
+    this.ver('se ha soltado del látigo a la fuerza');
+    this.costumbre('se ha soltado del látigo');
   }
 
-  /** Lo dice con gestos: primero la mano, y con ella la voz. */
-  private hablar(momento: DeElla, aunque = false) {
-    if (!this.voces.tiene(this.ella, momento) || !this.ella.hablar(aunque)) return false;
-    return this.decir(momento, TOMA_AIRE);
+  /** Sigue con la vista lo que hacen los dos. */
+  private mirar(dt: number) {
+    const { ella, jugador } = this;
+    this.hora += dt;
+    const [e, p] = [ella.grupo.position, jugador.grupo.position];
+    this.lejos = Math.hypot(p.x - e.x, p.z - e.z);
+    if (this.estaba && dt > 0) this.paso += (Math.hypot(p.x - this.estaba.x, p.z - this.estaba.z) / dt - this.paso) * Math.min(1, 5 * dt);
+    this.estaba = { x: p.x, z: p.z };
+    this.sinAcercarse = this.lejos > 5 ? this.sinAcercarse + dt : 0;
+    this.rastro.push({ hora: this.hora, angulo: Math.atan2(p.x - e.x, p.z - e.z) });
+    while (this.rastro[0].hora < this.hora - 1) this.rastro.shift();
+    if (!this.encima && this.lejos < CERCA.entra) {
+      this.encima = true;
+      // Si ha sido ella la que ha ido a por él, no cuenta.
+      if (this.paso > 1.5) {
+        this.nota(`se te ha echado encima${this.lado}`);
+        this.costumbre(`se te ha echado encima${this.lado}`);
+      }
+    } else if (this.encima && this.lejos > CERCA.sale) {
+      this.encima = false;
+      this.nota('se ha apartado de ti');
+    }
+    const cual = ella.estado === 'ataca' ? ella.conQue : undefined;
+    if (cual && !this.suyo) this.suyo = { cual, dio: false, esquivo: false };
+    else if (this.suyo && !cual) {
+      if (!this.suyo.dio && ella.estado === 'pie') {
+        this.nota(this.suyo.esquivo ? `le has lanzado ${SUYOS[this.suyo.cual]} y lo ha esquivado rodando` : `le has lanzado ${SUYOS[this.suyo.cual]} y no le has llegado`);
+        if (this.suyo.esquivo) this.costumbre('ha esquivado rodando');
+      }
+      this.suyo = undefined;
+    }
+    if (this.suyo && jugador.estado === 'esquiva') this.suyo.esquivo = true;
   }
 
-  private decir(momento: DeElla, espera: number) {
-    if (!this.voces.tiene(this.ella, momento)) return false;
+  private get ahora() {
+    const { ella, jugador, sofi } = this;
+    const el = jugador.vida / jugador.vidaMaxima;
+    const hace = jugador.estado === 'suelo' ? 'en el suelo' : jugador.agachado ? 'agachado' : jugador.fuegoEnMano > 0 ? 'cargando una bola de fuego en la mano' : this.paso > 3.2 ? 'corriendo' : this.paso > 0.5 ? 'moviéndose' : 'quieto, mirándote';
+    const perro = sofi.grupo.position.distanceTo(ella.grupo.position as Vector3) < 2.5 ? ' El perro anda a tus pies.' : '';
+    const costumbres = [...this.costumbres].filter(([, n]) => n > 1).map(([que, n]) => `${que} ${veces(n)}`);
+    return `Ahora está ${lejania(this.lejos)}, ${hace}.${this.sinAcercarse > 5 ? ' Lleva un rato sin acercarse.' : ''}${perro} Él: ${cuanta(el)}. Tú: ${cuanta(ella.vida / ella.vidaMaxima).replace(/tocado|herido/, (t) => t.replace(/o$/, 'a'))}.${costumbres.length ? ` En toda la pelea: ${costumbres.join('; ')}.` : ''}`;
+  }
+
+  private get novedades() {
+    return this.notas.map((n) => (n.veces > 1 ? `${n.que} (${veces(n.veces)})` : n.que)).join('; ');
+  }
+
+  // --- Lo que piensa y lo que hace con ello.
+
+  private pensar(ve: string, aunque = false) {
+    if (this.mente.pensando) return;
+    this.notas = [];
+    this.sinPensar = 0;
+    void this.mente.pensar(
+      ve,
+      ({ dice, hace }) => {
+        this.sinPensar = 0;
+        if (dice && !this.saludo) this.primera = dice;
+        this.dijo = dice || this.dijo;
+        // Ya apuntada la pelea: lo último que dijo es esto.
+        if (dice && this.acabada) {
+          this.peleas.at(-1)!.dijo = dice;
+          this.guardar();
+        }
+        this.dicho = dice;
+        // Al llegar y al ganar no hay nada que hacer aún: solo hablar.
+        if (!aunque && this.saludo) this.ella.plan = { que: hace, queda: PLAN };
+        if (!dice) this.ella.pensando = false;
+      },
+      (audio) => (this.lista = { audio, dice: this.dicho, edad: 0 }),
+      () => {
+        if (!this.lista) this.ella.pensando = false;
+      },
+    );
+  }
+
+  actualizar(dt: number) {
+    if (this.ella.vida <= 0 && this.saludo && !this.acabada && this.ella.estado !== 'fuera') {
+      this.mente.cortar();
+      this.apuntar(false);
+    }
+    if (!this.pelea) return;
+    this.mirar(dt);
+    this.silencio = this.voces.libre ? this.silencio + dt : 0;
+    this.sinPensar += dt;
+    if (this.jugador.vida <= 0) return this.vencer(dt);
+    if (!this.ella.sabe || this.ella.tranquilo) return;
+    if (!this.saludo) {
+      // Lo está apuntando: se lo dice en cuanto lo tenga.
+      this.caido += dt;
+      if (this.lista) {
+        this.voces.soltar(this.ella, this.lista.audio, Math.max(0, 0.75 - this.caido));
+        this.lista = undefined;
+        this.saludo = true;
+      } else if (!this.mente.pensando || this.caido > TARDA.llega) this.saludo = true;
+      if (this.saludo) this.caido = this.silencio = 0;
+      return;
+    }
+    if (this.lista) {
+      if (this.ella.libre > 0 && this.ella.hablar()) return this.soltar();
+      // Ha vuelto a la carga: si tarda, ya no viene a cuento.
+      if ((this.lista.edad += dt) > VALE) {
+        this.nota(`le ibas a decir «${this.lista.dice}», pero no te ha dejado`);
+        this.lista = undefined;
+        this.ella.pensando = false;
+      }
+      return;
+    }
+    if (this.mente.pensando || this.ella.libre < PIENSA.libre || this.silencio < PIENSA.trasHablar || this.sinPensar < PIENSA.trasPensar) return;
+    const { novedades } = this;
+    if (!novedades && this.sinPensar < PIENSA.aburrida) return;
+    // Se planta y lo mira mientras piensa.
+    this.ella.pensando = true;
+    this.pensar(`${novedades ? `Desde la última vez, por orden: ${novedades}.` : 'No ha pasado nada desde la última vez.'} ${this.ahora} Tienes un respiro.`);
+  }
+
+  private soltar() {
+    this.voces.soltar(this.ella, this.lista!.audio, TOMA_AIRE);
+    this.lista = undefined;
     this.silencio = 0;
-    this.voces.decir(this.ella, momento, espera);
-    return true;
+    this.ella.pensando = false;
   }
 
-  private get situacion() {
-    const cuanta = (parte: number) => (parte > 0.7 ? 'casi entero' : parte > 0.35 ? 'tocado' : 'muy malherido');
-    return `Pelean los dos solos. Ella: ${cuanta(this.ella.vida / this.ella.vidaMaxima)}. El guerrero: ${cuanta(this.jugador.vida / 100)}.`;
+  /** Lo ha derrotado: lo piensa mientras cae, y se lo dice. */
+  private vencer(dt: number) {
+    if (!this.acabada) {
+      const ultimas = this.novedades;
+      this.apuntar(true);
+      // Lo que estuviera pensando ya no viene a cuento.
+      this.mente.cortar();
+      this.lista = undefined;
+      this.ella.pensando = false;
+      this.caido = 0;
+      this.pensar(`${ultimas ? `Lo último, por orden: ${ultimas}. ` : ''}Lo has derrotado: está en el suelo y no se va a levantar. Has ganado. Dile lo último.`, true);
+    }
+    this.caido += dt;
+    if (this.gano || !this.lista || this.caido < TARDA.gana) return;
+    if (this.ella.hablar(true)) {
+      this.gano = true;
+      this.soltar();
+    }
+  }
+
+  /** Cómo ha ido, para la próxima. */
+  private apuntar(gano: boolean) {
+    this.acabada = true;
+    const costumbres = [...this.costumbres].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const resumen = costumbres.length ? `Entonces él ${costumbres.map(([que, n]) => `${que} ${veces(n)}`).join('; ')}.` : '';
+    this.peleas = [...this.peleas, { gano, resumen, saludo: this.primera, dijo: this.dijo }].slice(-PELEAS);
+    this.guardar();
+  }
+
+  private guardar() {
+    try {
+      localStorage.setItem(GUARDADO, JSON.stringify(this.peleas));
+    } catch {
+      // Sin sitio: se acuerda mientras dure la página.
+    }
   }
 }

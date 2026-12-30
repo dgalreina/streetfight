@@ -17,7 +17,7 @@ const DE_GOLPE = 0.85;
 /** Parada: lo que se quedan las espadas juntas. */
 const PARADA = 0.2;
 /** Empujando: con cuánto empieza el jugador (gana en 1 y pierde en 0), lo que suma cada pulsación, lo que aprieta el otro por segundo, y lo que dura como mucho. */
-const PULSO = { empieza: 0.45, suma: 0.13, aprieta: 0.24, patron: 0.4, tope: 2.4 };
+const PULSO = { empieza: 0.45, suma: 0.13, aprieta: 0.24, tope: 2.4 };
 /** El pulso: lo deprisa que lo sigue el cuerpo, lo que tiembla (cuánto y veces por segundo) y los metros por segundo que cede el que pierde. */
 const FORCEJEO = { sigue: 14, tiembla: 0.02, veces: 11, cede: 0.6 };
 /** Altura a la que se cruzan las hojas. */
@@ -84,7 +84,7 @@ export class Choque {
     if (quieto) return;
     this.tiempo += dt;
     if (this.largo) {
-      this.fuerza += (jugador.pulsos - this.pulsos) * PULSO.suma - (rival.clase === 'patron' ? PULSO.patron : PULSO.aprieta) * dt;
+      this.fuerza += (jugador.pulsos - this.pulsos) * PULSO.suma - PULSO.aprieta * dt;
       this.pulsos = jugador.pulsos;
     }
     this.fuerza = THREE.MathUtils.clamp(this.fuerza, 0, 1);

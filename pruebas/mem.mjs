@@ -1,0 +1,12 @@
+// node mem.mjs S puerto url : memoria del proceso de la página cada 250 ms mientras carga
+import {spawn,execFileSync} from 'node:child_process';const [,,S,PU,URL_]=process.argv;const w=ms=>new Promise(r=>setTimeout(r,ms));
+const c=spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--remote-debugging-port='+PU,'--user-data-dir='+S+'/m'+PU,'--no-first-run','--enable-unsafe-webgpu','--js-flags=--expose-gc','about:blank'],{stdio:'ignore'});
+try{let t;for(let i=0;i<60&&!t;i++){await w(200);try{t=(await(await fetch(`http://127.0.0.1:${PU}/json`)).json()).find(x=>x.type==='page')}catch{}}
+const b=new WebSocket((await(await fetch(`http://127.0.0.1:${PU}/json/version`)).json()).webSocketDebuggerUrl);await new Promise(r=>b.onopen=r);
+const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);const cliente=s=>{let n=0;const p=new Map();s.onmessage=e=>{const m=JSON.parse(e.data);if(m.id)p.get(m.id)?.(m.result??m.error)};return(method,params={})=>new Promise(r=>{p.set(++n,r);s.send(JSON.stringify({id:n,method,params}))})};
+const B=cliente(b),P=cliente(ws);await P('Page.enable');await P('Runtime.enable');await P('Emulation.setDeviceMetricsOverride',{width:393,height:793,deviceScaleFactor:3,mobile:true});await P('Page.navigate',{url:URL_});
+await w(300);const info=(await B('SystemInfo.getProcessInfo')).processInfo;const ids=info.filter(x=>x.type==='renderer'||x.type==='GPU');
+const ps=spawn('powershell',['-NoProfile','-Command',`$ids=@(${ids.map(x=>x.id).join(',')}); for($i=0;$i -lt 150;$i++){ $l=@([DateTimeOffset]::Now.ToUnixTimeMilliseconds()); foreach($d in $ids){ $l+=[int]((Get-Process -Id $d -ErrorAction SilentlyContinue).PrivateMemorySize64/1MB) }; $l -join ' '; Start-Sleep -Milliseconds 180 }`]);
+let sal='';ps.stdout.on('data',d=>sal+=d);const t0=Date.now();let listo=0,ciudad='';while(Date.now()-t0<34000){await w(400);const r=await P('Runtime.evaluate',{expression:'!document.getElementById("carga")',returnByValue:true});if(r.result?.value){listo||=Date.now();if(Date.now()-listo>4000)break}}
+ps.kill();const f=sal.trim().split(/\r?\n/).map(l=>l.trim().split(' ').map(Number)).filter(l=>l.length>1);const cual=ids.map(x=>x.type);
+console.log(URL_,'listo',((listo-t0)/1000).toFixed(1));cual.forEach((k,i)=>{const v=f.map(l=>l[i+1]);console.log(k,'pico',Math.max(...v),'final',v.at(-1),'|',v.filter((_,j)=>j%6===0).join(' '))});B('Browser.close');await w(300)}finally{c.kill()}

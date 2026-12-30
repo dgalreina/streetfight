@@ -13,6 +13,7 @@ import type { Golpe } from './combate';
 import { Enemigo } from './enemigo';
 import { APUNTA, type Claves, GESTOS_CHICA, type GestoChica, muestra, type Postura } from './gestos-chica';
 import type { Jugador } from './jugador';
+import type { Hace } from './mente';
 import type { Tajo } from './tajos';
 import { primerTope } from './topes';
 
@@ -66,6 +67,19 @@ const PRESENTA = { aguanta: 7, respira: 1.5, cerca: 2.8 };
 
 /** Peleando solo grita; habla cuando la dejan libre (lo pidió el 29-12-2026): tan lejos, y tanto rato sin golpes. Si te acercas a `calla`, se calla y pelea. */
 const LIBRE = { lejos: 5, calla: 3, tranquila: 0.8 };
+/**
+ * Lo que decide su cabeza (mente.ts), mientras dure: a qué distancia se pone y lo que se lo piensa entre un ataque y otro (multiplica).
+ * Las distancias de cada arma no cambian: de cerca, espada, y de lejos, látigo.
+ */
+const PLANES: Record<Hace, { mide: number; espera: number }> = {
+  atacar: { mide: 1.5, espera: 0.4 },
+  esperar: { mide: 4.2, espera: 1.6 },
+  lejos: { mide: 4.2, espera: 0.8 },
+  atrapar: { mide: 3.4, espera: 0.4 },
+  rodear: { mide: 3.6, espera: 1.5 },
+};
+/** Pensando qué decir, se queda a esta distancia sin quitarle ojo, como mucho estos segundos. */
+const PENSANDO = { mide: 5.6, aguanta: 6 };
 /** Los gestos con los que habla, por turno, y lo que tarda la voz en salir tras empezar el gesto. */
 const AL_HABLAR = ['cala', 'niega', 'llama'] as const;
 export const TOMA_AIRE = 0.3;
@@ -131,6 +145,10 @@ export class Latigadora extends Enemigo {
   /** Hablándote con gestos; `aunque`, estés donde estés. */
   private hablando?: { aunque: boolean };
   private queGesto = Math.floor(Math.random() * AL_HABLAR.length);
+  /** Lo que ha decidido, y los segundos que le queda; y si se ha parado a pensar. */
+  plan?: { que: Hace; queda: number };
+  pensando = false;
+  private pensado = 0;
   /** Segundos que lleva libre: tú lejos, y sin golpes de por medio. */
   libre = 0;
   private sinGolpes = 0;
@@ -195,6 +213,8 @@ export class Latigadora extends Enemigo {
     this.atrapado = this.anterior = undefined;
     this.hablando = undefined;
     this.libre = this.sinGolpes = 0;
+    this.plan = undefined;
+    this.pensando = false;
     this.poner('espera', 0);
     this.desde = undefined;
     this.enlace = 1;
@@ -233,6 +253,11 @@ export class Latigadora extends Enemigo {
   }
 
   // --- Lo que ven los demás.
+
+  /** Con qué está atacando. */
+  get conQue() {
+    return this.ataque;
+  }
 
   private get golpe() {
     return this.elegido as Suyo;
@@ -449,6 +474,8 @@ export class Latigadora extends Enemigo {
     const suelta = pelea && this.estado === 'pie' && this.sabe && this.ve && this.sinGolpes > LIBRE.tranquila && this.grupo.position.distanceTo(jugador) > LIBRE.lejos;
     this.libre = suelta ? this.libre + dt : 0;
     if (this.estado !== 'grita') this.hablando = undefined;
+    if (this.plan && this.estado !== 'grita' && (this.plan.queda -= dt) < 0) this.plan = undefined;
+    this.pensado = this.pensando ? this.pensado + dt : 0;
     if (this.apuntando !== undefined && this.estado !== 'grita') {
       this.apuntando = undefined;
       this.alBajar?.();
@@ -466,25 +493,33 @@ export class Latigadora extends Enemigo {
     if (!seVe || !this.ve) return;
     const { x, y, z } = this.grupo.position;
     const rumbo = Math.atan2(jugador.x - x, jugador.z - z);
-    // Da vueltas a su alrededor, sin prisa y sin dejar de mirarlo.
-    const quiere = lejos > LEJOS ? CORRE : clamp((lejos - this.mide) * 2.2, -ANDA * 0.8, ANDA);
-    const vuelta = lejos < LEJOS ? this.gira * ANDA * (1 - 0.7 * Math.abs(quiere / ANDA)) : 0;
+    // Mientras piensa no corre tras él ni ataca, salvo que se le eche encima.
+    const quieta = this.pensando && this.pensado < PENSANDO.aguanta && lejos > ALCANCE - 0.6;
+    const plan = this.plan?.que;
+    const mide = quieta ? PENSANDO.mide : plan ? PLANES[plan].mide : this.mide;
+    // Da vueltas a su alrededor, sin prisa y sin dejar de mirarlo; si va a por él, derecha y corriendo.
+    const decidida = plan === 'atacar' && !quieta;
+    const espera = plan === 'esperar' && lejos < LEJOS * 2;
+    const quiere = espera || (quieta && lejos > PENSANDO.mide) ? 0 : lejos > (decidida ? CERCA + 0.6 : LEJOS) ? CORRE : clamp((lejos - mide) * 2.2, -ANDA * 0.8, ANDA);
+    const vuelta = lejos < LEJOS && !espera && !decidida ? this.gira * ANDA * (plan === 'rodear' ? 1.3 : quieta ? 0.45 : 1) * (1 - 0.7 * Math.min(1, Math.abs(quiere / ANDA))) : 0;
     va.set(Math.sin(rumbo) * quiere + Math.cos(rumbo) * vuelta, 0, Math.cos(rumbo) * quiere - Math.sin(rumbo) * vuelta);
-    if (lejos <= LEJOS) va.clampLength(0, ANDA);
+    if (lejos <= LEJOS && !decidida) va.clampLength(0, ANDA);
     this.velocidad.copy(this.previa).lerp(va, 1 - Math.exp(-6 * dt)).setY(0);
     if (Math.random() < dt * 0.25) this.gira *= -1;
 
-    if (lejos < LEJOS) this.espera -= dt;
-    if (this.espera > 0 || lejos > ALCANCE || Math.abs(jugador.y - y) > 0.9) return;
+    if (lejos < LEJOS) this.espera -= dt / (plan ? PLANES[plan].espera : 1);
+    // Si va a por él, no se para a medio camino a dar latigazos.
+    if (quieta || (decidida && lejos > CERCA) || this.espera > 0 || lejos > ALCANCE || Math.abs(jugador.y - y) > 0.9) return;
     const azar = Math.random();
     let ataque: Ataque;
     if (lejos < CERCA) {
-      if (azar < 0.12) return this.escapar(); // Coge distancia para el látigo.
+      if (azar < (plan === 'lejos' ? 0.6 : 0.12)) return this.escapar(); // Coge distancia para el látigo.
       ataque = azar < 0.42 ? 'doble' : azar < 0.7 ? 'estocada' : 'combo';
       if (ataque === this.anterior) ataque = ataque === 'estocada' ? 'doble' : 'estocada';
     } else {
-      ataque = azar < 0.4 ? 'latigazo' : azar < 0.7 ? 'restallido' : 'agarre';
-      if (ataque === this.anterior) ataque = ataque === 'agarre' ? 'latigazo' : 'agarre';
+      ataque = plan === 'atrapar' ? 'agarre' : azar < 0.4 ? 'latigazo' : azar < 0.7 ? 'restallido' : 'agarre';
+      if (plan === 'atrapar') this.plan = undefined; // Ya lo ha intentado.
+      else if (ataque === this.anterior) ataque = ataque === 'agarre' ? 'latigazo' : 'agarre';
     }
     this.atacarCon(ataque);
   }
@@ -648,6 +683,11 @@ export class Latigadora extends Enemigo {
     if (this.hablando) {
       const encima = !this.hablando.aunque && cerca < LIBRE.calla;
       if (encima) this.alCallar?.();
+      // Si la frase es más larga que el gesto, sigue con otro.
+      if (!encima && this.tiempo > GESTOS_CHICA.cala.dura - 0.5 && this.habla > 0.6) {
+        this.empezarGesto(AL_HABLAR[this.queGesto++ % AL_HABLAR.length]);
+        this.tiempo = TOMA_AIRE;
+      }
       if (encima || this.tiempo > GESTOS_CHICA.cala.dura - 0.1 || (this.tiempo > TOMA_AIRE + 0.5 && this.habla <= 0)) {
         this.pasar('pie');
         this.espera = Math.min(this.espera, 0.2);

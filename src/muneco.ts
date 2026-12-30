@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abrigo, adornar } from './adornos';
-import { MECHA, PATRON } from './caracteres';
+import { MECHA } from './caracteres';
 import { cargarCuerpo, cargarEspada, Cuerpo } from './cuerpo';
 import { Mano, PUNO, type Gesto } from './manos';
 import { posturaEn, type Tajo } from './tajos';
@@ -253,8 +252,6 @@ export class Muneco {
   private enfado = 0;
   private carne?: Cuerpo;
   private correa?: THREE.Mesh;
-  private abrigo: THREE.Group[] = [];
-  private readonly adornos = new Map<number, THREE.Group | undefined>();
   private fase = 0;
   private tiempo = Math.random() * 6;
   private aire = 0;
@@ -427,26 +424,9 @@ export class Muneco {
     this.encender(this.enfado);
   }
 
-  /** Le pone lo que lleva ese personaje (caracteres.ts). */
+  /** Según quién sea (caracteres.ts). */
   vestir(quien: number) {
-    if (!this.adornos.has(quien)) {
-      const adorno = adornar(quien);
-      this.adornos.set(quien, adorno);
-      if (adorno) this.cuello.add(adorno);
-    }
-    for (const [de, adorno] of this.adornos) if (adorno) adorno.visible = de === quien;
-    if (quien === PATRON && !this.abrigo.length) {
-      const { faldon, hombros } = abrigo();
-      this.pelvis.add(faldon);
-      this.pecho.add(hombros);
-      this.abrigo = [faldon, hombros];
-    }
     this.encender(quien === MECHA ? COLORADO : 0);
-  }
-
-  /** El abrigo del Patrón, puesto o quitado. */
-  set abrigado(si: boolean) {
-    for (const parte of this.abrigo) parte.visible = si;
   }
 
   /** Lo colorada que tiene la cabeza, de 0 a 1. */

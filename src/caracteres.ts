@@ -1,11 +1,9 @@
 /**
  * Los cinco de la banda: cómo se llaman, cómo pelean y quién puede mandar. Su número es el orden, el mismo que en
- * voces/personalidades.json, donde está cómo hablan. Lo que llevan puesto está en adornos.ts.
+ * voces/personalidades.json, donde está cómo hablan.
  */
 export const CARACTERES = ['Risas', 'Bocas', 'Mudo', 'Mecha', 'Primo'] as const;
 export const [RISAS, BOCAS, MUDO, MECHA, PRIMO] = [0, 1, 2, 3, 4];
-/** El que les paga (patron.ts): no es de la banda. */
-export const PATRON = 5;
 /** Xemini, la chica del látigo (latigadora.ts), que tampoco lo es. Cómo habla: voces/latigadora.json. */
 export const LATIGADORA = 6;
 /** Solo estos dos mandan o llevan el escudo. */

@@ -3,7 +3,6 @@ import personalidades from '../voces/personalidades.json' with { type: 'json' };
 import { GOLPES, type Aprendido } from '../src/aprender.ts';
 import { CON_REPLICA, DE_GRUPO, MOMENTOS, type DeBanda, type Encargo, type Momento, type Ocurrencia } from '../src/guion.ts';
 import { PeticionMala } from './mando.ts';
-import { esSuyo, improvisar } from './solista.ts';
 import { alAzar, entero, gastada, linea, palabras, reir } from './textos.ts';
 import { hablar, sitio, type Claves, type Papel } from './voz.ts';
 
@@ -256,7 +255,6 @@ export interface Gasto {
 const seNombra = (quien: number, texto: string) => palabras(texto).has(personalidades[quien].nombre.toLowerCase());
 /** Va soltando las frases según tienen voz; la última entrega es lo que ha costado todo. */
 export async function* inventar(datos: unknown, claves: Claves, corte: AbortSignal): AsyncGenerator<Ocurrencia | { gasto: Gasto; fallo?: string; espera?: number }> {
-  if (esSuyo(datos)) return yield* improvisar(datos, claves, corte);
   const encargo = leer(datos);
   // Con la voz de reserva siempre cabe.
   const { caben, espera } = claves.chirp ? { caben: Infinity, espera: 0 } : sitio();

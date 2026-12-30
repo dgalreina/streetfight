@@ -1,7 +1,7 @@
 /** Letrero con lo que rinde el juego, como el de palacio-zhou: se enciende con «Medir», en los ajustes, o abriendo la página con ?medir. */
 import type * as THREE from 'three/webgpu';
 import { tardanza } from './carga';
-import type { Guion } from './guion';
+import type { Mente } from './mente';
 
 const GUARDADO = 'streetfight-medir';
 /** Cada cuánto cambian los números, en segundos: más deprisa no se leen. */
@@ -36,7 +36,7 @@ export class Medidas {
 
   constructor(
     private readonly renderer: THREE.WebGPURenderer,
-    private readonly guion: Guion,
+    private readonly mente: Mente,
   ) {
     this.letrero.className = 'medidas';
     document.body.append(this.letrero);
@@ -72,15 +72,14 @@ export class Medidas {
     if (this.tiempo < CADA) return;
     const { triangles, drawCalls } = this.renderer.info.render;
     const { width, height } = this.renderer.domElement;
-    const { ultima, preparadas } = this.guion;
+    const { ultima } = this.mente;
     this.letrero.textContent = [
       `${Math.round(this.imagenes / this.tiempo)} fps · peor ${Math.round(this.peor * 1000)} ms`,
       carga(),
       `Imagen: ${width}×${height}`,
       `Gráfica: ${grafica(this.renderer)}`,
       `Escena: ${Math.round(triangles / 1000)} mil triángulos · ${drawCalls} piezas`,
-      `Voz: ${ultima ? `${ultima.voz} · tardó ${segundos(ultima.tarda)}` : 'aún ninguna'}`,
-      `Frases preparadas: ${preparadas}`,
+      `Xemini: ${ultima ? `lo pensó en ${segundos(ultima.decide)}${ultima.voz ? `, y con voz en ${segundos(ultima.voz)}` : ' y se calló'}` : 'aún no ha pensado'}`,
     ].join('\n');
     this.tiempo = this.imagenes = this.peor = 0;
   }

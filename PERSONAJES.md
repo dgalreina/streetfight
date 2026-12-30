@@ -37,6 +37,43 @@ hechas con OpenAI (frente, espalda, perfil y tres cuartos), que no se suben.
 - Pelo blanco con bordes recortados: hay que conservar la opacidad del fondo (`vestir`, en `src/pelaje.ts`) o salen motas grises.
 - Comparar con las láminas referencias/diseno/sofi_cuerpo.png y sofi_cara.png, de frente y de lado, y fotografiar todas las posturas.
 
+## Xemini, y la receta para los demás enemigos
+La primera enemiga con cuerpo de verdad. Para los otros cuatro se repite este camino, en este orden:
+
+1. **Láminas**, antes de tocar Blender. El usuario da el concepto y sus imágenes; se le enseñan varias propuestas hechas con OpenAI y elige.
+   Hacen falta el cuerpo entero de frente, de lado y de espaldas, a la misma altura, y la cabeza aparte, de frente y de perfil; luego, el arma y
+   una de pelea. Las de Xemini: `referencias/enemigos/chica1_*.png`. Son privadas: no se suben, y solo están en este ordenador.
+2. **Medir la lámina**: cuántos metros mide cada punto, por dónde pasa el suelo y el centro de cada vista (en `traje.py`, `casco.py` y
+   `pintar_chica.py`: `PUNTO`, `SUELA`, `CENTRO`, `DE_LADO`). Todas las piezas se modelan en puntos de la lámina, no a ojo.
+3. **Montarla** con los programas de abajo, comparando con la lámina tras cada cambio (`--fotos`).
+4. **Gestos sueltos** en `taller.html`, y que el usuario los vea en vídeo antes de meterla en el juego.
+5. **En el juego**: su clase encima de `Enemigo` (como `latigadora.ts`), sus gestos, su arma, su voz, sus quejidos y su muerte.
+
+Los programas, cada uno con lo que deja el anterior (CARPETA, una fuera del repositorio; los de Xemini están guardados en `referencias/enemigos/obra`):
+```
+blender -b --python blender/chica.py -- --blend CARPETA/chica.blend
+blender -b CARPETA/chica.blend --python blender/desplegar_chica.py -- CARPETA/plano.npz CARPETA/plana.blend
+python blender/pintar_chica.py CARPETA/plano.npz CARPETA/chica_color.png CARPETA/chica_relieve.png CARPETA/chica_brillo.png
+blender -b CARPETA/plana.blend --python blender/texturar_chica.py -- CARPETA --fotos CARPETA/fotos
+blender -b CARPETA/plana.blend --python blender/texturar_chica.py -- CARPETA --glb public/modelos/chica.glb
+```
+- `chica.py`: el cuerpo de MPFB con sus medidas (`FENOTIPO`, `RASGOS`, `TALLA`), sobre el esqueleto de `luchador.py`. **Siempre vestida**: es un solo
+  bloque con la ropa, sin cuerpo debajo, y `comprobar` no deja hacer fotos ni exportar si falta ropa (lo pidió el usuario).
+- `casco.py` y `traje.py`: la cabeza y la ropa, pieza a pieza.
+- `desplegar_chica.py`: reparte la textura, con más sitio para la cara y la piel (`GRANDE`). `pintar_chica.py`: calca el color de la vista que mejor ve cada punto.
+- `texturar_chica.py`: pone las texturas, hace las fotos con la cámara de la lámina (en perspectiva, a 6 m) y exporta. Al exportar llama a otros dos:
+  - `pesar_brazos.py`: engancha la ropa a los huesos de en medio y engorda los brazos. Sin eso, hombro y codo se estrangulan.
+  - `boca_chica.py`: cuatro huesos y los dientes, para hablar y quejarse.
+
+Lo que hubo que corregir, para no repetirlo:
+- **Brazos** retorcidos, delgados o con el codo hacia atrás: mirar de cerca hombro, codo y muñeca en todos los gestos antes de enseñar nada.
+- **En guardia**, el arma por delante y el codo abajo, nunca con la mano detrás.
+- **De perfil** es donde más se nota: las curvas, redondas y no picudas; punteras y hombreras, como en la lámina.
+- **Manos** más pequeñas que las del protagonista: necesitan su propio puño para el mango. El `empuna` de `manos.ts` se le mete en los dedos.
+- **Efectos** (la muerte, el arma): halo, estelas y movimiento orgánico, nada de cajitas ni rayas fijas.
+- **Quejidos**: de la misma voz con la que habla, de tono parecido y pocos.
+- **Memoria del iPhone**: texturas de 2048 (en el móvil van a la mitad) y los materiales, compartidos entre enemigos siempre que se pueda.
+
 ## Resumen
 Todo sale de scripts de Python que ejecuta Blender sin ventana: no se retoca nada a
 mano, así que cualquier cambio se repite con una orden. El orden es: cuerpo → ropa →

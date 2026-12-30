@@ -1,4 +1,4 @@
-/** Lo que se va gastando en Haiku y en voces, contado en este aparato. */
+/** Lo que se va gastando en pensar y en voces, contado en este aparato. */
 
 /** Dólares por millón de letras la voz de reserva (`chirp`), sin descontar el primer millón del mes, que es gratis; y por millón de tokens lo demás: los que se le mandan a Haiku, los que contesta y los de sonido de la voz de Google, que dobla el precio en 2027. */
 const PRECIO = { entra: 0.1, sale: 0.5, voz: Date.now() < Date.UTC(2027, 0, 1) ? 6 : 12, buena: Date.now() < Date.UTC(2027, 0, 1) ? 9 : 18, chirp: 30 };
@@ -8,6 +8,9 @@ const GUARDADO = 'streetfight-gasto';
 
 export interface Cuenta {
   ordenes: number;
+  /** Veces que ha pensado Xemini, y lo que ha costado, en dólares: lo dice el servidor. */
+  pensadas: number;
+  mente: number;
   entra: number;
   sale: number;
   /** Frases que se han oído. */
@@ -21,7 +24,7 @@ export interface Cuenta {
   eleven: number;
 }
 
-const CERO: Cuenta = { ordenes: 0, entra: 0, sale: 0, frases: 0, voz: 0, buena: 0, chirp: 0, eleven: 0 };
+const CERO: Cuenta = { ordenes: 0, pensadas: 0, mente: 0, entra: 0, sale: 0, frases: 0, voz: 0, buena: 0, chirp: 0, eleven: 0 };
 
 function leer(): Cuenta {
   const cuenta = { ...CERO };
@@ -50,5 +53,5 @@ export function apuntar(mas: Partial<Cuenta>) {
 }
 
 export const eurosVoz = ({ voz, buena, chirp }: Cuenta) => ((voz * PRECIO.voz + buena * PRECIO.buena + chirp * PRECIO.chirp) / 1e6) * A_EUROS;
-export const euros = ({ entra, sale }: Cuenta) => ((entra * PRECIO.entra + sale * PRECIO.sale) / 1e6) * A_EUROS;
+export const euros = ({ entra, sale, mente }: Cuenta) => (mente + (entra * PRECIO.entra + sale * PRECIO.sale) / 1e6) * A_EUROS;
 

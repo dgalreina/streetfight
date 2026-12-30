@@ -17,8 +17,8 @@ export class Ajustes {
   private readonly boton = document.createElement('button');
   private readonly fondo = document.createElement('div');
   private reloj = 0;
-  /** Quiere pelear ya con el Patrón. */
-  alPatron?: () => void;
+  /** Quiere volver a empezar. */
+  alEmpezar?: () => void;
 
   constructor(private readonly medidas: Medidas) {
     this.boton.className = 'engranaje';
@@ -27,14 +27,14 @@ export class Ajustes {
     this.boton.setAttribute('aria-label', 'Ajustes');
     this.boton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
     this.fondo.className = 'ajustes';
-    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir patron" tabindex="-1">Pelear con el Patrón<span>›</span></button><section></section></div>';
+    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir otra" tabindex="-1">Volver a empezar<span>›</span></button><section></section></div>';
     document.body.append(this.boton, this.fondo);
     // Se usa el puntero y no el clic, que en el móvil está anulado para que no se amplíe la página.
     this.boton.addEventListener('pointerup', () => this.abrir());
     this.fondo.addEventListener('pointerup', ({ target }) => {
-      if ((target as Element).closest('.patron')) {
+      if ((target as Element).closest('.otra')) {
         this.cerrar();
-        this.alPatron?.();
+        this.alEmpezar?.();
       } else if ((target as Element).closest('.medir')) {
         this.medidas.alternar();
         this.pintar();
@@ -74,10 +74,8 @@ export class Ajustes {
       <table>
         <thead><tr><th></th><td>Ahora</td><td>En total</td></tr></thead>
         <tbody>
-          <tr class="titulo"><th colspan="3">Haiku, que manda e inventa frases</th></tr>
-          ${fila('Órdenes', numero(ahora.ordenes), numero(total.ordenes))}
-          ${fila('Tokens enviados', numero(ahora.entra), numero(total.entra))}
-          ${fila('Tokens recibidos', numero(ahora.sale), numero(total.sale))}
+          <tr class="titulo"><th colspan="3">La cabeza de Xemini</th></tr>
+          ${fila('Veces que ha pensado', numero(ahora.pensadas), numero(total.pensadas))}
           ${fila('Dinero', dinero(euros(ahora)), dinero(euros(total)))}
           <tr class="titulo"><th colspan="3">Voces</th></tr>
           ${fila('Frases oídas', numero(ahora.frases), numero(total.frases))}

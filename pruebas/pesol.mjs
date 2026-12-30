@@ -1,0 +1,6 @@
+import {abrir} from './base.mjs';const S=process.argv[2];process.env.URLJ=process.env.URLJ;
+await abrir(+process.argv[3],393,793,true,async({ev})=>{
+console.log(await ev(`(async()=>{const J=juego,E=J.escena,R=J.renderer;const t={};let tot=0;E.traverse(o=>{if(!o.isMesh||!/^ciudad/.test(o.name))return;const g=o.geometry;const n=(g.index?.count??g.attributes.position.count)/3*(o.count??1);t[o.name]=(t[o.name]??0)+Math.round(n);tot+=n});
+const m=await import('/src/carga.ts');const f=[];let u=performance.now();await new Promise(r=>{let n=0;const k=()=>{const a=performance.now();f.push(a-u);u=a;++n<180?requestAnimationFrame(k):r()};requestAnimationFrame(k)});f.sort((a,b)=>a-b);
+const c=J.camara.camara,q=R.backend.device.queue;R.setAnimationLoop(null);const mide=async()=>{const a=[];for(let k=0;k<7;k++){const s=performance.now();for(let i=0;i<10;i++)R.render(E,c);await q.onSubmittedWorkDone();a.push((performance.now()-s)/10)}return a.sort((x,y)=>x-y)[3].toFixed(2)};await mide();
+return JSON.stringify({tot:Math.round(tot),t,pasos:m.tardanza.pasos.map(([n,s])=>n+' '+s.toFixed(1)),fps:(1000/f[90]).toFixed(0),p95:f[171].toFixed(1),ms:await mide(),toma:Object.keys((await import('/src/camara.ts')).TOMAS).includes('habla')},null,1)})()`))});
