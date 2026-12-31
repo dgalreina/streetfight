@@ -1,9 +1,9 @@
 /** Lo de lejos: el cielo, la bruma, las torres, el viaducto con su tren y la lluvia. */
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, color, exp, float, fog, fract, mix, mx_noise_float, normalWorldGeometry, positionLocal, positionWorld, smoothstep, time, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, color, exp, float, fog, fract, mix, mx_noise_float, normalWorldGeometry, positionLocal, positionWorld, smoothstep, step, time, vec2, vec3 } from 'three/tsl';
 import { enCalle, LARGO } from '../calle';
 import { CALIDAD } from './calidad';
-import { bloque, CELESTE, METAL } from './fachadas';
+import { METAL, pasarela, rascacielos, type Corona } from './torres';
 import { dado, v, type Acabado, type Foco, type Obra } from './obra';
 import { BASTO, trozos } from './rico';
 import { gotasQuietas, relampago, relojLluvia } from './tormenta';
@@ -34,17 +34,15 @@ const HELADA: Acabado = { tono: 0x8cc4ea, brillo: 1.5 };
 const DORADA: Acabado = { tono: 0xffc684, brillo: 1.1 };
 /** Si la torre que se está haciendo está cerca: de lejos no se ven ni costillas ni árboles. */
 let deCerca = true;
-/** Una caja de una pieza: aquí nada se dobla con la calle, y `Obra.caja` la partiría cada 2,5 m. */
-const pieza = (o: Obra, [u0, u1]: readonly number[], [y0, y1]: readonly number[], [d0, d1]: readonly number[], acabado: Acabado) => o.poner('macizo', new THREE.BoxGeometry(u1 - u0, y1 - y0, d1 - d0).translate((u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2), acabado);
 const vuelta = (n: number, minimo: number) => (deCerca ? trozos(n, minimo) : minimo);
 
 /** Cuerpo redondo con ventanas: la imagen se mide en metros, igual que en los rectos. */
-function fuste(o: Obra, x: number, z: number, [abajo, arriba]: readonly [number, number], [y0, y1]: readonly [number, number], semilla: number, brillo: number) {
+function fuste(o: Obra, x: number, z: number, [abajo, arriba]: readonly [number, number], [y0, y1]: readonly [number, number], semilla: number, brillo: number, bano = 0) {
   const forma = new THREE.CylinderGeometry(arriba, abajo, y1 - y0, vuelta(40, 24), 1, true);
   const { uv } = forma.attributes;
   const contorno = Math.round((2 * Math.PI * abajo) / 1.65) * 1.65;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * contorno, uv.getY(i) * (y1 - y0));
-  o.poner('torre', forma.translate(x, (y0 + y1) / 2, z), { tono: 0x252b34, aspero: (semilla % 97) / 97, brillo });
+  o.poner('torre', forma.translate(x, (y0 + y1) / 2, z), { tono: 0x252b34, aspero: (semilla % 97) / 97, brillo, metal: bano });
 }
 const anillo = (o: Obra, x: number, y: number, z: number, r: number, grueso: number, acabado: Acabado) => o.poner('macizo', new THREE.TorusGeometry(r, grueso, 4, vuelta(72, 40)).rotateX(Math.PI / 2).translate(x, y, z), acabado);
 const disco = (o: Obra, x: number, y: number, z: number, perfil: readonly (readonly [number, number])[], acabado: Acabado = METAL) => o.poner('macizo', new THREE.LatheGeometry([...perfil].reverse().map(([r, h]) => new THREE.Vector2(r, h)), vuelta(48, 28)).translate(x, y, z), acabado);
@@ -56,102 +54,39 @@ function antena(o: Obra, x: number, y: number, z: number, alto: number) {
   o.poner('macizo', new THREE.OctahedronGeometry(0.22).translate(x, y + alto, z), { tono: 0xff4030, brillo: 4 });
 }
 
-/** Terraza en un retranqueo: pretil y copas de árboles. */
-function terraza(o: Obra, x: number, y: number, z: number, w: number, f: number) {
-  // Con su propia suerte: si no, las torres saldrían distintas en el PC y en el móvil.
-  const azar = dado(Math.round(Math.abs(x * 7 + z * 13 + y)));
-  for (const [a, b, c, d] of [[-w / 2, w / 2, f / 2 - 0.3, f / 2], [-w / 2, w / 2, -f / 2, -f / 2 + 0.3], [-w / 2, -w / 2 + 0.3, -f / 2, f / 2], [w / 2 - 0.3, w / 2, -f / 2, f / 2]]) {
-    pieza(o, [x + a, x + b], [y, y + 1.1], [z + c, z + d], METAL);
-  }
-  for (let i = 0; i < (!deCerca ? 0 : BASTO ? 5 : 14); i++) {
-    const g = azar() * 2 * Math.PI;
-    const k = Math.max(Math.abs(Math.cos(g)), Math.abs(Math.sin(g)));
-    const r = 0.9 + azar() * 0.9;
-    o.poner('macizo', new THREE.IcosahedronGeometry(r, BASTO ? 0 : 1).scale(1, 0.85, 1).translate(x + (Math.cos(g) / k) * (w / 2 - 1.3), y + 1 + r * 0.6, z + (Math.sin(g) / k) * (f / 2 - 1.3)), { tono: [0x24452a, 0x35582e, 0x1c3a28][i % 3], aspero: 0.9, brillo: 0.12 });
-  }
-}
-
-/** Escalonada, Art Déco: cada cuerpo más estrecho, costillas, terrazas y una corona de lamas con la luz por dentro. */
-function escalonada(o: Obra, x: number, z: number, w: number, f: number, alto: number, semilla: number, azar: () => number) {
-  let [y, a, b] = [0, w, f];
-  const cuerpos = [0.5, 0.26, 0.16, 0.08];
-  cuerpos.forEach((parte, i) => {
-    const sube = y + alto * parte;
-    bloque(o, [x - a / 2, x + a / 2], [y, sube], [z - b / 2, z + b / 2], semilla + i * 5, 1.5);
-    for (const s of [-1, 1]) for (const k of deCerca ? [-1, 0, 1] : [-1, 1]) {
-      const g = k ? 0.3 : 0.5;
-      pieza(o, [x + k * (a / 2 - 0.3) - g, x + k * (a / 2 - 0.3) + g], [y, sube + 1.6], [z + (s * b) / 2 - 0.35, z + (s * b) / 2 + 0.35], METAL);
-      pieza(o, [x + (s * a) / 2 - 0.35, x + (s * a) / 2 + 0.35], [y, sube + 1.6], [z + k * (b / 2 - 0.3) - g, z + k * (b / 2 - 0.3) + g], METAL);
-    }
-    if (i < 2) terraza(o, x, sube, z, a, b);
-    else pieza(o, [x - a / 2 - 0.45, x + a / 2 + 0.45], [sube - 0.5, sube - 0.1], [z - b / 2 - 0.45, z + b / 2 + 0.45], METAL);
-    y = sube;
-    a *= 0.72;
-    b *= 0.72;
-  });
-  // La corona: abanicos de lamas, cada una más alta hacia el centro.
-  pieza(o, [x - a * 0.3, x + a * 0.3], [y, y + 5], [z - b * 0.3, z + b * 0.3], { ...DORADA, brillo: 1.5 });
-  for (let i = -2; i <= 2; i += deCerca ? 1 : 2) for (const s of [-1, 1]) {
-    const h = 6.4 - Math.abs(i) * 1.3;
-    pieza(o, [x + i * a * 0.17 - 0.16, x + i * a * 0.17 + 0.16], [y, y + h], [z + s * b * 0.36 - 0.2, z + s * b * 0.36 + 0.2], METAL);
-    pieza(o, [x + s * a * 0.36 - 0.2, x + s * a * 0.36 + 0.2], [y, y + h], [z + i * b * 0.17 - 0.16, z + i * b * 0.17 + 0.16], METAL);
-  }
-  antena(o, x, y + 5, z, 10 + azar() * 9);
-}
-
-/** Redonda, con aros de luz, a veces un platillo con mirador y, arriba, una cúpula o un capullo. */
-function redonda(o: Obra, x: number, z: number, r: number, alto: number, semilla: number, azar: () => number) {
-  const corte = alto * (0.55 + azar() * 0.2);
+/** Redonda, con aros de luz y, arriba, el platillo con mirador de la lámina: cuello, ventanas y borde de luz. */
+function platillo(o: Obra, x: number, z: number, r: number, alto: number, corte: number, aguja: number, semilla: number) {
   fuste(o, x, z, [r, r], [0, corte], semilla, 1.5);
-  fuste(o, x, z, [r * 0.78, r * 0.7], [corte, alto], semilla + 7, 1.4);
+  fuste(o, x, z, [r * 0.78, r * 0.7], [corte, alto], semilla + 7, 1.4, 0.45);
   disco(o, x, corte, z, [[r * 0.7, 1.6], [r * 1.04, 1.2], [r * 1.1, 0.7], [r * 1.1, 0.1], [r, -0.6]]);
   anillo(o, x, corte - 0.75, z, r * 1.04, 0.14, HELADA);
-  const costillas = deCerca ? 8 : 4;
+  const costillas = deCerca ? 12 : 8;
   for (let i = 0; i < costillas; i++) {
     const g = (i / costillas) * 2 * Math.PI;
-    o.tubo([v(x + Math.cos(g) * r * 1.02, 0, z + Math.sin(g) * r * 1.02), v(x + Math.cos(g) * r * 1.02, corte, z + Math.sin(g) * r * 1.02)], 0.24, METAL, { lados: 3, pasos: 1, recto: true });
+    const en = (k: number, y: number) => v(x + Math.cos(g) * r * k, y, z + Math.sin(g) * r * k);
+    o.tubo([en(1.02, 0), en(1.02, corte)], 0.24, METAL, { lados: 3, pasos: 1, recto: true });
+    o.tubo([en(0.8, corte), en(0.72, alto)], 0.2, METAL, { lados: 3, pasos: 1, recto: true });
   }
   const k = r * 0.7;
-  if (azar() < 0.5) {
-    // El platillo de la lámina: cuello, mirador con ventanas y borde de luz.
-    disco(o, x, alto, z, [[k * 0.4, 9.6], [k * 1.3, 8.9], [k * 2.05, 7.7], [k * 2.2, 7], [k * 2.12, 6.5], [k * 1.2, 5.2], [k * 0.7, 3.4], [k * 0.62, 1.4], [k, 0]]);
-    anillo(o, x, alto + 7, z, k * 2.2, 0.2, HELADA);
-    anillo(o, x, alto + 5.7, z, k * 1.55, 0.13, DORADA);
-    fuste(o, x, z, [k * 1.32, k * 1.24], [alto + 8.8, alto + 10.6], semilla + 3, 2);
-    disco(o, x, alto + 10.6, z, [[0, 2.2], [k * 0.5, 1.8], [k, 1], [k * 1.36, 0.1], [k * 1.3, 0]]);
-    antena(o, x, alto + 12.6, z, 9 + azar() * 8);
-    return;
+  disco(o, x, alto, z, [[k * 0.4, 9.6], [k * 1.3, 8.9], [k * 2.05, 7.7], [k * 2.2, 7], [k * 2.12, 6.5], [k * 1.2, 5.2], [k * 0.7, 3.4], [k * 0.62, 1.4], [k, 0]]);
+  // Nervios por debajo, que lo sujetan como un cáliz.
+  for (let i = 0; i < costillas; i++) {
+    const g = (i / costillas) * 2 * Math.PI;
+    o.tubo([[1.04, -3], [0.78, 1.4], [0.9, 3.4], [1.35, 5], [2.16, 6.5]].map(([a, h]) => v(x + Math.cos(g) * k * a, alto + h, z + Math.sin(g) * k * a)), 0.17, METAL, { lados: 3, pasos: vuelta(10, 6) });
   }
-  // El capullo: pétalos de metal que se cierran sobre una luz.
-  disco(o, x, alto, z, [[0, 8.6], [k * 0.3, 6.6], [k * 0.62, 3.4], [k * 0.7, 1.2], [k * 0.6, 0]], { tono: 0xffcf98, brillo: 1.3 });
-  for (let i = 0; i < 6; i++) {
-    const g = (i / 6) * 2 * Math.PI;
-    o.tubo([[1, -0.5], [1.12, 2], [0.86, 5.6], [0.36, 8.6], [0.05, 11.4]].map(([a, h]) => v(x + Math.cos(g) * k * a, alto + h, z + Math.sin(g) * k * a)), (t) => 0.75 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.2)) + 0.12, METAL, { lados: vuelta(6, 4), pasos: vuelta(12, 6) });
-  }
-  anillo(o, x, alto, z, k * 1.06, 0.18, HELADA);
-  antena(o, x, alto + 10.6, z, 7 + azar() * 6);
-}
-
-/** Recta con el arco azul de la lámina: un tubo de luz que sube por la esquina, se curva arriba y cruza la fachada. */
-function conArco(o: Obra, x: number, z: number, w: number, f: number, alto: number, semilla: number, azar: () => number) {
-  bloque(o, [x - w / 2, x + w / 2], [0, alto], [z - f / 2, z + f / 2], semilla, 1.6);
-  const h = alto + 8 + azar() * 10;
-  bloque(o, [x - w * 0.34, x + w * 0.34], [alto, h], [z - f * 0.34, z + f * 0.34], semilla + 3, 1.2);
-  terraza(o, x, alto, z, w, f);
-  const s = azar() < 0.5 ? -1 : 1;
-  for (const c of [-1, 1]) {
-    const d = z + c * (f / 2 + 0.2);
-    const [a, r] = [x + s * (w / 2 - 0.8), Math.min(4, w * 0.35)];
-    o.tubo([v(a, alto * 0.3, d), v(a, alto * 0.7, d), v(a, alto - r - 1.5, d), v(a - s * r * 0.3, alto - r * 0.3 - 1.5, d), v(a - s * r, alto - 1.5, d), v(x - s * (w / 2 - 0.4), alto - 1.5, d)], 0.14, CELESTE, { lados: vuelta(5, 3), pasos: vuelta(24, 10) });
-  }
-  for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) pieza(o, [x + (a * w) / 2 - 0.4, x + (a * w) / 2 + 0.4], [0, alto + 1.4], [z + (b * f) / 2 - 0.4, z + (b * f) / 2 + 0.4], METAL);
-  antena(o, x, h, z, 8 + azar() * 8);
+  anillo(o, x, alto + 7, z, k * 2.2, 0.2, HELADA);
+  anillo(o, x, alto + 5.7, z, k * 1.55, 0.13, DORADA);
+  fuste(o, x, z, [k * 1.32, k * 1.24], [alto + 8.8, alto + 10.6], semilla + 3, 2, 0.9);
+  disco(o, x, alto + 10.6, z, [[0, 2.2], [k * 0.5, 1.8], [k, 1], [k * 1.36, 0.1], [k * 1.3, 0]]);
+  antena(o, x, alto + 12.6, z, 9 + aguja * 8);
 }
 
 /** Las torres, por fuera del circuito y también en medio. */
 export function torres(o: Obra) {
   const azar = dado(77);
   const calle = Array.from({ length: 140 }, (_, i) => enCalle((i * LARGO) / 140));
+  const altas: { c: readonly [number, number]; alto: number; cual: number }[] = [];
+  let turno = 0;
   for (let x = -90; x <= 200; x += 21) {
     for (let z = -165; z <= 150; z += 21) {
       const [cx, cz] = [x + (azar() - 0.5) * 12, z + (azar() - 0.5) * 12];
@@ -161,12 +96,22 @@ export function torres(o: Obra) {
       const [w, f] = [8 + azar() * 7, 8 + azar() * 7];
       const alto = 45 + azar() ** 2 * 95 + Math.min(70, cerca) * 0.8;
       const [cual, suerte] = [Math.floor(azar() * 97), azar()];
-      if (suerte < 0.36) escalonada(o, cx, cz, w * 1.1, f * 1.1, alto, cual, azar);
-      else if (suerte < 0.7) redonda(o, cx, cz, (w + f) / 4, alto * 0.9, cual, azar);
-      else conArco(o, cx, cz, w, f, alto, cual, azar);
+      // Tres tiradas o una, según la torre: así las demás se quedan donde estaban.
+      const [a, b, c] = suerte < 0.36 ? [azar(), 0, 0] : [azar(), azar(), azar()];
+      if (suerte >= 0.36 && suerte < 0.7 && b < 0.4) platillo(o, cx, cz, (w + f) / 4, alto * 0.9, alto * 0.9 * (0.55 + a * 0.2), c, cual);
+      else {
+        // Por turno, que dos vecinas no lleven la misma corona. Miden lo de antes, con corona y todo.
+        const corona = (['abanico', 'lirio', 'aguja', 'cupula', 'hombro', 'aguja', 'lirio'] as Corona[])[turno++ % 7];
+        rascacielos(o, { c: [cx, cz], r: [w * 0.55, f * 0.55], y: [0, alto * 0.9], corona, semilla: cual, cerca: deCerca, azul: cual % 4 === 0 });
+      }
+      altas.push({ c: [cx, cz], alto: alto * 0.9, cual });
     }
   }
+  // Pasarelas entre vecinas: primero, las de las torres más altas, que asoman por encima de los tejados.
+  const parejas = altas.flatMap((p, i) => altas.slice(i + 1).map((q) => ({ p, q, alto: Math.min(p.alto, q.alto), l: Math.hypot(p.c[0] - q.c[0], p.c[1] - q.c[1]) }))).filter(({ l }) => l < 26);
+  for (const { p, q, alto } of parejas.sort((a, b) => b.alto - a.alto).slice(0, PASARELAS)) pasarela(o, p.c, q.c, alto * (0.36 + (p.cual % 5) * 0.05), p.cual);
 }
+const PASARELAS = 12;
 
 /** El viaducto de arcos, al fondo de la primera recta, y su tren. */
 export function viaducto(o: Obra) {
@@ -269,14 +214,13 @@ export function crearVapor(sitios: readonly THREE.Vector3[]) {
   return malla;
 }
 
-/** El halo de las luces en la lluvia: una mancha suave que siempre mira a la cámara. */
-export function crearHalos(focos: readonly Foco[]) {
+/** El halo de las luces en la lluvia: una mancha suave que siempre mira a la cámara. Las `brumas` son lo mismo, enormes y lejos. */
+export function crearHalos(focos: readonly Foco[], brumas: readonly { sitio: THREE.Vector3; tam: number; tono: THREE.Color }[] = []) {
   const [pos, dat, tonos] = [[] as number[], [] as number[], [] as number[]];
-  for (const { sitio, tono, fuerza, halo } of focos) {
-    if (!halo) continue;
-    const tam = 0.35 + Math.sqrt(fuerza) * 0.42;
+  const luces = focos.filter((f) => f.halo).map(({ sitio, tono, fuerza }) => ({ sitio, tono, tam: 0.35 + Math.sqrt(fuerza) * 0.42, sube: fuerza > 20 ? 0.7 : 0 }));
+  for (const { sitio, tono, tam, sube } of [...luces, ...brumas.map((b) => ({ ...b, sube: 0 }))]) {
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
-      pos.push(sitio.x, sitio.y + (fuerza > 20 ? 0.7 : 0), sitio.z);
+      pos.push(sitio.x, sitio.y + sube, sitio.z);
       dat.push(x, y, tam);
       tonos.push(tono.r, tono.g, tono.b);
     }
@@ -295,7 +239,7 @@ export function crearHalos(focos: readonly Foco[]) {
   // Un poco hacia la cámara, para que no lo corte la pared.
   m.positionNode = base.add(frente.mul(0.35)).add(derecha.mul(h.x.mul(h.z))).add(subida.mul(h.y.mul(h.z)));
   const r = h.xy.length();
-  m.colorNode = attribute<'vec3'>('tono', 'vec3').mul(smoothstep(1, 0, r).pow(2.6)).mul(0.2).mul(smoothstep(1, 5, hacia.length())).mul(smoothstep(70, 25, hacia.length()));
+  m.colorNode = attribute<'vec3'>('tono', 'vec3').mul(smoothstep(1, 0, r).pow(2.6)).mul(0.2).mul(smoothstep(1, 5, hacia.length())).mul(smoothstep(70, 25, hacia.length()).max(step(10, h.z)));
   m.fog = false;
   const malla = new THREE.Mesh(forma, m);
   malla.frustumCulled = false;

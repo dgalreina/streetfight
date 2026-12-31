@@ -7,6 +7,7 @@ Como mucho, dos a la vez, y los que miden tiempos, de uno en uno. Nunca mientras
 | Para qué | Cómo |
 |---|---|
 | Fotos de la calle | `URLJ='http://localhost:5287/?alta' node pruebas/gal.mjs CARPETA PUERTO nombre 12:-1,40:1:a` (metro de la calle:lado:modo; `f` de frente, `a` a lo largo, `c` de cerca) |
+| Fotos de la entrada, siempre los mismos fotogramas | `node pruebas/entrada.mjs CARPETA PUERTO nombre ligera 1.7,5.7` (o `alta`; segundos de la entrada; al final, `ancha` para verla apaisada) |
 | Jugar un poco y ver los fotogramas | `node pruebas/ciuj.mjs CARPETA PUERTO nombre "&alta"` (o `"&ligera"`) |
 | Que nada se atraviese ni estorbe | `node pruebas/choca2.mjs CARPETA PUERTO "?ligera"` |
 | Triángulos y tiempo de dibujo | `node pruebas/peso.mjs CARPETA PUERTO` (PC), `URLJ=… node pruebas/pesol.mjs CARPETA PUERTO` (móvil), `zon.mjs` (por zonas) |

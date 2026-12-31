@@ -17,6 +17,7 @@ import {
 } from './rico';
 import { toldo } from './vida';
 import { VIDEOJUEGOS } from './videojuegos';
+import { BRONCE_OSCURO, libelulaDePuerta, lunaDelTaller, rotuloDelTaller, TALLER } from './vidrieras';
 
 const CALOR = 0xffcd98;
 type Contorno = Par[];
@@ -370,7 +371,7 @@ function planta(o: Obra, cual: Piso, [u0, u1]: Tramo, [y0, y1]: Tramo, c: Colore
 
 // --- Los bajos ---
 
-type Bajo = 'persiana' | 'lunas' | 'mirador' | 'portada' | 'arcos' | 'rincon';
+type Bajo = 'taller' | 'persiana' | 'lunas' | 'mirador' | 'portada' | 'arcos' | 'rincon';
 /** La planta de la tienda. Devuelve por dónde se entra, para no poner nada delante. */
 function tienda(o: Obra, cual: Bajo, [u0, u1]: Tramo, alto: number, c: Colores, g: Gusto, oficio: Oficio, semilla: number, luz: number, perfilado = true) {
   const [w, m] = [u1 - u0, (u0 + u1) / 2];
@@ -428,6 +429,16 @@ function tienda(o: Obra, cual: Bajo, [u0, u1]: Tramo, alto: number, c: Colores, 
     moldura(o, camino, [[-0.5, alto - 0.12], [0.03, alto - 0.12], [0.08, alto - 0.04], [0.08, alto], [-0.5, alto]], c.marco);
     o.topeCaja([luna[0] + 0.1, luna[1] - 0.1], [0, 0.6], alto);
     puertaCristal(o, [puerta[0] + 0.16, puerta[1] - 0.16], alto - 0.05, c, g);
+    for (const x of [u0 + 0.08, u1 - 0.08]) poste(o, x, alto, c);
+    return;
+  }
+  if (cual === 'taller') {
+    const [luna, puerta]: Tramo[] = [[u0, u1 - 1.75], [u1 - 1.75, u1]];
+    lunaDelTaller(o, [luna[0] + 0.1, luna[1] - 0.1], alto, c.marco);
+    rotuloDelTaller(o, u0 + 1.42, alto - 0.56, 0.72);
+    o.topeCaja([luna[0] + 0.1, luna[1] - 0.1], [0, 0.6], alto);
+    puertaCristal(o, [puerta[0] + 0.16, puerta[1] - 0.16], alto - 0.05, c, g);
+    libelulaDePuerta(o, [puerta[0] + 0.5, puerta[1] - 0.5], [1.15, 2.35], -0.085);
     for (const x of [u0 + 0.08, u1 - 0.08]) poste(o, x, alto, c);
     return;
   }
@@ -625,6 +636,8 @@ export interface Fachada {
   trazo: Trazo;
   tono?: number;
   perfilado?: boolean;
+  colores?: Colores;
+  gusto?: Partial<Gusto>;
 }
 /**
  * Las del primer tramo, en orden, a la izquierda y a la derecha (30-12-2026: menos arcos y letreros que no se repitan). Solo tres llevan línea de
@@ -642,8 +655,10 @@ export const PRIMERAS: Record<'-1' | '1', readonly Fachada[]> = {
     f('telescopios', 'banderola', 'nada', { apagada: true }), f(CERRADA, 'nada', 'esquina', { tono: FRIO }), f('botica', 'escudo'), f('lámparas', 'nada', 'cornisa'), f('caramelos', 'placa'),
   ],
 };
+/** La última de la derecha: la que se ve detrás de Sofi en la entrada (31-12-2026). */
+export const TRAS_SOFI = f('vidrieras', 'escudo', 'cornisa', { bajo: 'taller', colores: { muro: esmaltado(0x1c2c38), marco: BRONCE_OSCURO, filo: ORO, neon: CALIDO }, gusto: { vano: 'arco', barras: 'tallos' } });
 const TODOS = [...OFICIOS, ...MAS_OFICIOS, VIDEOJUEGOS];
-const A_MANO = new Map([...PRIMERAS[-1], ...PRIMERAS[1]].filter((q) => q.vende).map((q) => [q.vende, { ...TODOS.find((t) => t.nombre === q.vende)!, ...(INTERIORES[q.vende] && { interior: INTERIORES[q.vende] }) }]));
+const A_MANO = new Map([...PRIMERAS[-1], ...PRIMERAS[1], TRAS_SOFI].filter((q) => q.vende).map((q) => [q.vende, { ...[...TODOS, TALLER].find((t) => t.nombre === q.vende)!, ...(INTERIORES[q.vende] && { interior: INTERIORES[q.vende] }) }]));
 
 /** Reparte por orden los edificios de la calle. Pide uno del ancho que haga falta. */
 export function urbanista() {
@@ -659,14 +674,15 @@ export function urbanista() {
   let cuenta = 0;
   return (ancho: number, aqui?: Fachada): Edificio => {
     const n = cuenta++;
-    const c = color();
+    const suColor = color();
+    const c = aqui?.colores ?? suColor;
     // Una de cada diez ya echó la persiana. Las demás, cada una con su oficio, que no se repite en toda la vuelta.
     const cerrada = n % 10 === 6;
     const puesta = aqui && A_MANO.get(aqui.vende);
     // A las puestas a mano se les gasta igual su suerte, para que las casas no cambien de forma.
     if (puesta && !cerrada) azar();
     const suOficio = puesta ?? (cerrada ? OFICIOS[0] : oficio());
-    const g: Gusto = { vano: vano(), barras: barras(), baranda: baranda() };
+    const g: Gusto = { vano: vano(), barras: barras(), baranda: baranda(), ...aqui?.gusto };
     const conPortal = ancho > 8.2 && n % 3 !== 1;
     const deBajo = cerrada ? 'persiana' : bajo((b) => b !== 'portada' || ancho < 11);
     const suBajo = aqui?.bajo ?? deBajo;
@@ -680,11 +696,11 @@ export function urbanista() {
     const alto = altoBajo + 0.5 + pisos.reduce((s, p) => s + p.alto + 0.4, 0);
     const portal: Tramo = n % 2 ? [ancho - 2.1, ancho - 0.25] : [0.25, 2.1];
     const suya: Tramo = conPortal ? (n % 2 ? [0.25, ancho - 2.1] : [2.1, ancho - 0.25]) : [0.25, ancho - 0.25];
-    const toldos = !cerrada && suBajo !== 'mirador' && n % 3 === 0;
+    const toldos = !cerrada && suBajo !== 'mirador' && suBajo !== 'taller' && n % 3 === 0;
     return {
       ancho,
       alto,
-      sale: suBajo === 'mirador',
+      sale: suBajo === 'mirador' || suBajo === 'taller',
       terraza: !cerrada && suOficio.terraza && luz && suBajo !== 'mirador' ? (suya[0] + suya[1]) / 2 : undefined,
       hacer: (o) => conFinura(o, () => {
         // Los pilares de los lados, de arriba abajo.

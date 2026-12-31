@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { ACERA, enCalle, LARGO, libreHastaPared, mitad, tramo } from './calle';
 import { CALIDAD, EN_REFLEJO, ligera } from './ciudad/calidad';
-import { PRIMER_TRAMO, PRIMERAS, urbanista } from './ciudad/edificios';
+import { PRIMER_TRAMO, PRIMERAS, TRAS_SOFI, urbanista } from './ciudad/edificios';
 import { encima, ladoDerecho, ladoIzquierdo } from './ciudad/fachadas';
 import { LARGO_TRAMO } from './ciudad/medidas';
 import { abrirCielo, crearHalos, crearLluvia, crearTren, crearVapor, materialTren, moverTren, torres, viaducto } from './ciudad/fondo';
@@ -28,6 +28,9 @@ const CON_ROMPIBLES = new URLSearchParams(location.search).has('rompibles');
 /** Dónde empieza el trozo acabado, en metros del recorrido. */
 const EMPIEZA = 1;
 const PASO_SOL = 4;
+/** La casa de la izquierda que lleva encima la torre del lirio: la que queda en medio del primer plano de la entrada. */
+const PRINCIPAL = 2;
+const BRUMA = new THREE.Color(0.3, 0.36, 0.44);
 
 /** La curva, apuntada cada cuarto de metro: preguntarla de nuevo para cada punto tardaba segundos. */
 const TRECHO = 0.25;
@@ -122,6 +125,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   const azar = dado(515);
   const salientes: { s0: number; s1: number; lado: 1 | -1 }[] = [];
   const terrazas: { s: number; lado: 1 | -1 }[] = [];
+  const brumas: { sitio: THREE.Vector3; tam: number; tono: THREE.Color }[] = [];
   const altas = [obra(), obra(), obra(), obra()];
   for (const lado of [-1, 1] as const) {
     const [desde, hasta] = [EMPIEZA + LARGO_TRAMO, EMPIEZA + LARGO];
@@ -133,7 +137,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
       const ancho = ((hasta - desde) * peso) / suma;
       const siguiente = ((hasta - desde) * (pesos[i + 1] ?? 0)) / suma;
       if (i % 2 === 0) o = trozo(s, s + ancho + siguiente, [lado]);
-      const casa = pide(ancho, s + ancho / 2 < PRIMER_TRAMO ? PRIMERAS[lado][i % PRIMERAS[lado].length] : undefined);
+      const casa = pide(ancho, s + ancho / 2 < PRIMER_TRAMO ? PRIMERAS[lado][i % PRIMERAS[lado].length] : lado > 0 && i === pesos.length - 1 ? TRAS_SOFI : undefined);
       porLaCalle(o!, s, lado, ancho);
       casa.hacer(o!);
       await respira();
@@ -141,7 +145,11 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
       if (casa.terraza !== undefined) terrazas.push({ s: lado < 0 ? s + casa.terraza : s + ancho - casa.terraza, lado });
       const alta = altas[Math.floor((s / LARGO) * 4) % 4];
       porLaCalle(alta, s, lado, ancho);
-      if (azar() < 0.62) encima(alta, [0.2, ancho - 0.2], casa.alto, 22 + azar() ** 2 * 55, 1.6 + azar() * 1.6, 100 + i * 7 + lado, azar() < 0.5 ? [0.08 + azar() * 0.84] : []);
+      const principal = lado < 0 && i === PRINCIPAL;
+      const mide = azar() < 0.62 ? (22 + azar() ** 2 * 55) * (principal ? 1.55 : 1) : 0;
+      // Detrás de su corona, una bruma clara: es lo primero que se mira en la entrada.
+      if (mide && principal) brumas.push({ sitio: alta.marco(ancho / 2, casa.alto + mide + 5, -12.5, new THREE.Vector3()), tam: 34, tono: BRUMA });
+      if (mide) encima(alta, [0.2, ancho - 0.2], casa.alto, mide, 1.6 + azar() * 1.6, 100 + i * 7 + lado, azar() < 0.5 && azar() < 2, principal ? 'lirio' : undefined, principal);
       s += ancho;
     }
   }
@@ -278,7 +286,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
   escena.add(...suelo.mallas, suelo.espejo);
   if (ligera) {
     // La vidriera y las pantallas ya son sencillas: valen las mismas.
-    escena.traverse((m) => m.name === 'ciudad-vista' && m.layers.enable(EN_REFLEJO));
+    escena.traverse((m) => (m.name === 'ciudad-vista' || m.name === 'ciudad-vitral') && m.layers.enable(EN_REFLEJO));
   }
   const tren = crearTren(materialTren());
   escena.add(tren);
@@ -296,7 +304,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
     const { x, z } = enCalle(s, lado);
     return new THREE.Vector3(x, 0.05, z);
   });
-  escena.add(crearVapor(rejillas), crearLluvia(), crearHalos(focos.todos));
+  escena.add(crearVapor(rejillas), crearLluvia(), crearHalos(focos.todos, brumas));
 
   // Las luces de los personajes: una con sombra, un contraluz que sigue a la cámara y las farolas que tengan más cerca.
   const contra = new THREE.DirectionalLight(0x9fc4ff, 2.2);

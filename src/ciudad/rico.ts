@@ -714,7 +714,7 @@ export function cresteria(o: Obra, [u0, u1]: Tramo, y: number, d: number) {
 }
 
 /** Jardinera de balcón: caja de hierro con hojas y flores que cuelgan. */
-export function colgante(o: Obra, u: number, w: number, y: number, d: number, semilla: number) {
+export function colgante(o: Obra, u: number, w: number, y: number, d: number, semilla: number, finas = false) {
   const azar = dado(semilla);
   moldura(o, [[u - w / 2, d - 0.1], [u - w / 2, d + 0.12], [u + w / 2, d + 0.12], [u + w / 2, d - 0.1]], [[-0.03, y], [0, y + 0.02], [0.02, y + 0.17], [0.035, y + 0.18], [0.035, y + 0.2], [-0.1, y + 0.2]], BRONCE);
   const verdes = [0x2f6a2c, 0x46803a, 0x24502a, 0x679444];
@@ -722,30 +722,110 @@ export function colgante(o: Obra, u: number, w: number, y: number, d: number, se
     const [x, g] = [u + (azar() - 0.5) * w * 0.95, azar() * 2.6 - 1.3];
     const cuelga = azar() < 0.4;
     const base = v(x, y + 0.2 - (cuelga ? azar() * 0.42 : 0), d + 0.02 + (cuelga ? 0.14 : (azar() - 0.5) * 0.16));
-    hojita(o, base, v(Math.sin(g), cuelga ? -0.7 : 0.9 + azar(), Math.cos(g) * 0.8 + 0.2), 0.15 + azar() * 0.1, 0.07, verdes[i % 4]);
+    hojita(o, base, v(Math.sin(g), cuelga ? -0.7 : 0.9 + azar(), Math.cos(g) * 0.8 + 0.2), 0.15 + azar() * 0.1, 0.07, verdes[i % 4], finas);
+  }
+  // De cerca, ramilletes de flores con sus pétalos; las demás, lirios menudos.
+  if (finas) {
+    const rosas = [0xf2a3c0, 0xf8c9da, 0xe587aa, 0xf9e6ee];
+    for (let i = 0, n = Math.round(w * 6); i < n; i++) {
+      const [x, alto] = [u + ((i + 0.2 + azar() * 0.6) / n - 0.5) * w * 0.9, y + 0.27 - azar() * 0.34];
+      for (let k = 0; k < 3 + (i % 2); k++) {
+        const g = k * 2.3 + azar();
+        flor(o, v(x + Math.cos(g) * 0.05 * Math.min(1, k), alto + Math.sin(g) * 0.045 * Math.min(1, k), d + 0.22 - k * 0.008), v((azar() - 0.5) * 1.1, 0.25 + (azar() - 0.5) * 0.8, 1), 0.036 + azar() * 0.016, rosas[(i + (k > 2 ? 1 : 0)) % 4], azar() * 6);
+      }
+    }
+    return;
   }
   for (let i = 0; i < w * 7; i++) lirio(o, v(u + (azar() - 0.5) * w * 0.9, y + 0.24 - azar() * 0.34, d + 0.2), v(azar() - 0.5, 0.4, 1), 0.05 + azar() * 0.025, { tono: azar() < 0.6 ? 0xf6eefc : 0xd9b6f0, aspero: 0.5, brillo: 0.04 });
 }
 
-/** Hoja sencilla de planta: doblada por el nervio, vista por las dos caras. */
-export function hojita(o: Obra, p: THREE.Vector3, hacia: THREE.Vector3, largo: number, ancho: number, tono: number) {
+/** Una flor de cinco pétalos redondeados, en copa: más oscura en el centro, con su botón amarillo. */
+function flor(o: Obra, c: THREE.Vector3, hacia: THREE.Vector3, r: number, tono: number, giro: number) {
+  const eje = hacia.normalize();
+  const x = new THREE.Vector3().crossVectors(eje, v(0, 1, 0)).normalize();
+  const y = new THREE.Vector3().crossVectors(eje, x);
+  const n = BASTO ? 3 : 4;
+  for (let p = 0; p < 5; p++) {
+    const g = giro + (p / 5) * 2 * Math.PI;
+    const sale = x.clone().multiplyScalar(Math.cos(g)).addScaledVector(y, Math.sin(g));
+    const lado = new THREE.Vector3().crossVectors(eje, sale);
+    const [s, color, orden]: number[][] = [[], [], []];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const w = r * (i === n ? 0.24 : 0.12 + 0.52 * Math.sin((Math.PI / 2) * Math.min(1, t * 1.35)));
+      for (const k of [-1, 0, 1]) {
+        // La punta, redonda: los bordes se quedan algo más cortos que el medio.
+        const q = c.clone().addScaledVector(sale, r * (t - (i === n && k ? 0.1 : 0))).addScaledVector(lado, k * w).addScaledVector(eje, r * 0.4 * t * t + Math.abs(k) * w * 0.3);
+        s.push(q.x, q.y, q.z);
+        const luz = 0.5 + 0.6 * t;
+        color.push(luz, luz * (0.75 + 0.25 * t), luz * (0.85 + 0.15 * t));
+      }
+      if (i < n) for (const k of [0, 1]) {
+        const a = i * 3 + k;
+        orden.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+      }
+    }
+    const forma = new THREE.BufferGeometry();
+    forma.setAttribute('position', new THREE.Float32BufferAttribute(s, 3));
+    forma.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    forma.setIndex(orden);
+    forma.computeVertexNormals();
+    const reves = forma.clone();
+    const { normal } = reves.attributes;
+    for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i));
+    // Hacia dentro del abanico el revés es el que se ve según por dónde se mire: van los dos.
+    for (const lados of [forma, reves]) o.poner('macizo', lados, { tono, aspero: 0.55, brillo: 0.07 });
+  }
+  for (let k = 0; k < 3; k++) {
+    const g = giro + k * 2.1;
+    bola(o, c.clone().addScaledVector(x, Math.cos(g) * r * 0.12).addScaledVector(y, Math.sin(g) * r * 0.12).addScaledVector(eje, r * 0.16), r * 0.11, { tono: 0xf0c04a, brillo: 0.35 }, 'macizo', 5);
+  }
+}
+
+/**
+ * Hoja de planta, vista por las dos caras: ancha por abajo, en punta, vencida por su peso, con el nervio claro. `fina`, las que se ven de cerca.
+ * La luz le resbala seguida (31-12-2026: con cada triángulo a su aire, parecían de papel doblado).
+ */
+export function hojita(o: Obra, p: THREE.Vector3, hacia: THREE.Vector3, largo: number, ancho: number, tono: number, fina = false) {
   const f = hacia.normalize();
-  const lado = new THREE.Vector3().crossVectors(f, v(0, 0.3, 1)).normalize().multiplyScalar(ancho / 2);
+  const lado = new THREE.Vector3().crossVectors(f, v(0, 0.3, 1)).normalize();
   const alza = new THREE.Vector3().crossVectors(lado, f).normalize();
-  const c = [0, 0.4, 0.75, 1].map((t) => p.clone().addScaledVector(f, t * largo).addScaledVector(alza, -t * t * largo * 0.25));
-  const s: number[] = [];
-  const tri = (...q: THREE.Vector3[]) => q.forEach((x) => s.push(x.x, x.y, x.z));
-  for (const k of [-1, 1]) {
-    const [b1, b2] = [c[1].clone().addScaledVector(lado, k).addScaledVector(alza, ancho * 0.18), c[2].clone().addScaledVector(lado, k * 0.7).addScaledVector(alza, ancho * 0.1)];
-    for (const q of [[c[0], b1, c[1]], [c[1], b1, b2], [c[1], b2, c[2]], [c[2], b2, c[3]]]) {
-      tri(...q);
-      tri(q[0], q[2], q[1]);
+  const n = fina ? 10 : BASTO ? 3 : 4;
+  const cruz = fina ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1];
+  const [s, color, orden]: number[][] = [[], [], []];
+  const q = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    // La fina, como de hiedra: más ancha y con sus picos.
+    const w = i === n ? 0 : Math.sin(Math.PI * Math.min(1, 0.1 + 0.9 * t) ** 0.72) * (ancho / 2) * (fina ? 1.25 + 0.3 * Math.cos(t * Math.PI * 5) : 1);
+    for (const k of cruz) {
+      // En los picos, los bordes tiran hacia la punta.
+      q.copy(p).addScaledVector(f, t * largo + (fina ? Math.abs(k) * w * (0.35 - 0.6 * (1 - t) ** 3) : 0)).addScaledVector(lado, k * w).addScaledVector(alza, -t * t * largo * 0.28 + Math.abs(k) * w * 0.38);
+      s.push(q.x, q.y, q.z);
+      // En la base se tapan unas a otras: más oscura.
+      const luz = (0.62 + 0.5 * t) * (k ? 0.92 : 1.3);
+      color.push(luz, luz, luz * (k ? 1 : 0.8));
+    }
+    const m = cruz.length;
+    if (i < n) for (let k = 0; k < m - 1; k++) {
+      const a = i * m + k;
+      orden.push(a, a + 1, a + m);
+      orden.push(a + 1, a + m + 1, a + m);
     }
   }
   const forma = new THREE.BufferGeometry();
   forma.setAttribute('position', new THREE.Float32BufferAttribute(s, 3));
+  forma.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  forma.setIndex(orden);
   forma.computeVertexNormals();
+  const reves = forma.clone();
+  const { normal } = reves.attributes;
+  for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i));
   o.poner('macizo', forma, { tono, aspero: 0.35 });
+  o.poner('macizo', reves, { tono, aspero: 0.45 });
+  if (!fina) return;
+  const nervio = [0.02, 0.35, 0.65, 0.9].map((t) => p.clone().addScaledVector(f, t * largo).addScaledVector(alza, -t * t * largo * 0.28 + 0.003));
+  o.tubo(nervio, (t) => 0.0028 * (1.2 - t), { tono: 0x6f9448, aspero: 0.5 }, { lados: 3, pasos: 4 });
 }
 
 interface Tienda {

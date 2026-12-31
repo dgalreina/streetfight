@@ -12,19 +12,19 @@ import { BASTO, bola, BRONCE, butaca, HIERRO, LATON, LUZ, mostrador, NOGAL, ORO,
 import { reloj } from './casas';
 
 type Azar = () => number;
-interface Local { o: Obra; u0: number; u1: number; m: number; w: number; alto: number; f: number; azar: Azar }
-const FONDO = 2.75;
+export interface Local { o: Obra; u0: number; u1: number; m: number; w: number; alto: number; f: number; azar: Azar }
+export const FONDO = 2.75;
 const ESPEJO: Acabado = { tono: 0xa8b4c0, metal: 0.9, aspero: 0.08, brillo: 0.22 };
 const MARMOL = laca(0xe4dccd, 0.12);
 
 // --- Lo que comparten ---
 
-interface Aire { pared: number; zocalo?: Acabado; suelo?: Acabado; techo?: number; damero?: number; luz?: number; fuerza?: number }
+interface Aire { pared: number; zocalo?: Acabado; suelo?: Acabado; techo?: number; damero?: number; luz?: number; fuerza?: number; /** Sin la tira de luz de la cornisa. */ sinTira?: boolean; /** Más luces suyas: [u, y, d, tono, fuerza]. */ mas?: readonly (readonly [number, number, number, number, number])[] }
 /** El local vacío, pero acabado: paredes con zócalo de paneles y pilastras, cornisa, vigas en el techo y su luz. */
-function sala(o: Obra, [u0, u1]: Tramo, alto: number, semilla: number, luz: number, { pared, zocalo = NOGAL, suelo = laca(0x6a5644, 0.15), techo = 0x3c342c, damero, luz: tono = 0xffd2a0, fuerza = 1 }: Aire, hacer: (l: Local) => void) {
+export function sala(o: Obra, [u0, u1]: Tramo, alto: number, semilla: number, luz: number, { pared, zocalo = NOGAL, suelo = laca(0x6a5644, 0.15), techo = 0x3c342c, damero, luz: tono = 0xffd2a0, fuerza = 1, mas: otras = [], sinTira = false }: Aire, hacer: (l: Local) => void) {
   const [m, w, f] = [(u0 + u1) / 2, u1 - u0, Math.max(0.12, luz)];
   const k = f * fuerza;
-  o.dentro([[m, alto - 0.6, -1.1, tono, 8 * k], [u0 + w * 0.2, 2.3, -0.9, tono, 5 * k], [u1 - w * 0.2, 2.3, -0.9, tono, 5 * k], [m, 1.3, -1.9, tono, 2.5 * k]], () => {
+  o.dentro([[m, alto - 0.6, -1.1, tono, 8 * k], [u0 + w * 0.2, 2.3, -0.9, tono, 5 * k], [u1 - w * 0.2, 2.3, -0.9, tono, 5 * k], [m, 1.3, -1.9, tono, 2.5 * k], ...otras.map(([u, y, d, c, q]) => [u, y, d, c, q * f] as const)], () => {
     const lisa = laca(pared, 0.75);
     o.caja('macizo', [u0, u1], [0, 0.04], [-FONDO, -0.1], suelo);
     if (damero !== undefined) for (let i = 0; i < Math.floor(w / 0.46); i++) for (let j = 0; j < 5; j++) if ((i + j) % 2) o.caja('macizo', [u0 + i * 0.46, u0 + (i + 1) * 0.46], [0.04, 0.043], [-FONDO + j * 0.52, -FONDO + (j + 1) * 0.52], laca(damero, 0.15));
@@ -34,7 +34,7 @@ function sala(o: Obra, [u0, u1]: Tramo, alto: number, semilla: number, luz: numb
     o.caja('macizo', [u0, u1], [0.04, 0.95], [-FONDO, -FONDO + 0.03], zocalo);
     o.caja('macizo', [u0, u1], [0.95, 1], [-FONDO, -FONDO + 0.06], LATON);
     o.caja('macizo', [u0, u1], [alto - 0.22, alto - 0.04], [-FONDO, -FONDO + 0.14], zocalo);
-    o.caja('macizo', [u0, u1], [alto - 0.25, alto - 0.22], [-FONDO, -FONDO + 0.09], { ...LUZ, tono, brillo: 1.8 * f });
+    if (!sinTira) o.caja('macizo', [u0, u1], [alto - 0.25, alto - 0.22], [-FONDO, -FONDO + 0.09], { ...LUZ, tono, brillo: 1.8 * f });
     const vigas = Math.round(w / 1.7);
     for (let i = 1; i < vigas; i++) o.caja('macizo', [u0 + (i * w) / vigas - 0.05, u0 + (i * w) / vigas + 0.05], [alto - 0.16, alto - 0.04], [-FONDO, -0.15], zocalo);
     hacer({ o, u0, u1, m, w, alto, f, azar: dado(semilla) });

@@ -1,10 +1,11 @@
 /** Farolas, bancos, bolardos, maceteros y árboles (láminas d3 y d6). Se construyen alrededor del origen y se colocan con `en`. */
 import * as THREE from 'three/webgpu';
 import { ligera } from './calidad';
-import { CALIDA, METAL, ORO, redondo } from './fachadas';
+import { CALIDA, ORO, redondo } from './fachadas';
 import { PLANTAS } from './materiales';
 import { dado, recortar, v, type Acabado, type Obra } from './obra';
 import { BASTO, bola, BRONCE, conFinura, curvo, hojaViva, HIERRO, latigo, lirio, NACAR, PAVON, rizo, torno, trozos } from './rico';
+import { METAL } from './torres';
 
 const CALOR = 0xffd09e;
 const HORMIGON: Acabado = { tono: 0x54565c, metal: 0.25, aspero: 0.3 };

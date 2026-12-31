@@ -9,16 +9,14 @@ import { VISTAS } from './materiales';
 import { ALTO, X, Y } from './medidas';
 import { dado, v, type Acabado, type Obra } from './obra';
 import { hojaViva, tienda } from './rico';
+import { METAL, rascacielos, type Corona } from './torres';
 
-export const METAL: Acabado = { tono: 0x6a7079, metal: 0.9, aspero: 0.27 };
 export const NEGRO: Acabado = { tono: 0x33373e, metal: 0.75, aspero: 0.32 };
 export const ORO: Acabado = { tono: 0xd2ab74, metal: 1, aspero: 0.22 };
 const BARRA: Acabado = { tono: 0x3a3733, metal: 0.9, aspero: 0.3 };
 const PIEDRA: Acabado = { tono: 0xffffff };
 export const CALIDA: Acabado = { tono: 0xffc684, brillo: 5 };
 export const CIAN: Acabado = { tono: 0x4fd8ff, brillo: 4.5 };
-/** El de las torres, más suave que el neón de la calle. */
-export const CELESTE: Acabado = { tono: 0x5cb4e6, brillo: 1.5 };
 const CALOR = 0xffcd98;
 
 type Tramo = readonly [number, number];
@@ -275,39 +273,13 @@ export function marquesina(o: Obra, [u0, u1]: Tramo, y: number, vuelo: number, r
   for (const f of [0.2, 0.5, 0.8]) o.foco(u0 + w * f, y - 0.5, vuelo * 0.6, CALOR, 3);
 }
 
-/** La torre que sigue hacia arriba, retranqueada. */
-export function encima(o: Obra, u: Tramo, desde: number, alto: number, atras: number, semilla: number, lineas: readonly number[] = []) {
-  // Dos cuerpos, con costillas y una terraza donde se retranquea.
-  const corte = desde + alto * 0.42;
-  bloque(o, u, [desde, corte], [-14, -atras], semilla, 0.55);
-  bloque(o, [u[0] + 0.7, u[1] - 0.7], [corte, desde + alto], [-14, -atras - 1.8], semilla + 11, 0.55);
-  const costillas = Math.max(2, Math.round((u[1] - u[0]) / 2.4));
-  for (let i = 0; i <= costillas; i++) {
-    const x = u[0] + 0.12 + ((u[1] - u[0] - 0.24) * i) / costillas;
-    o.caja('macizo', [x - 0.12, x + 0.12], [desde, corte + 0.9], [-atras - 0.1, -atras + 0.22], METAL);
-    const x2 = u[0] + 0.8 + ((u[1] - u[0] - 1.6) * i) / costillas;
-    o.caja('macizo', [x2 - 0.1, x2 + 0.1], [corte, desde + alto + 1.5], [-atras - 1.9, -atras - 1.62], METAL);
-  }
-  o.caja('macizo', [u[0], u[1]], [corte - 0.1, corte + 0.75], [-atras - 0.1, -atras + 0.12], METAL);
-  const jardin = dado(semilla + 3);
-  for (let x = u[0] + 0.5; x < u[1] - 0.3; x += 0.7 + jardin() * 0.8) {
-    const r = 0.35 + jardin() * 0.4;
-    o.poner('macizo', new THREE.IcosahedronGeometry(r, 1).translate(x, corte + 0.7 + r * 0.5, -atras - 0.6), { tono: [0x24452a, 0x35582e, 0x1c3a28][Math.floor(jardin() * 3)], aspero: 0.9, brillo: 0.05 });
-  }
-  for (const l of lineas) {
-    const x = u[0] + (u[1] - u[0]) * l;
-    o.caja('macizo', [x - 0.04, x + 0.04], [desde + 1, corte - 0.4], [-atras + 0.18, -atras + 0.26], CELESTE);
-    o.caja('macizo', [x - 0.04, x + 0.04], [corte + 1, desde + alto * 0.9], [-atras - 1.66, -atras - 1.58], CELESTE);
-  }
-}
-
-/** Un volumen con ventanas: la imagen va en metros, para que todas midan igual. */
-export function bloque(o: Obra, [u0, u1]: Tramo, [y0, y1]: Tramo, [d0, d1]: Tramo, semilla: number, brillo = 1, tono = 0x252b34) {
-  const [w, h, f] = [u1 - u0, y1 - y0, d1 - d0];
-  const forma = new THREE.BoxGeometry(w, h, f, Math.max(1, Math.ceil(w / 6)), 1, 1);
-  const { uv, normal } = forma.attributes;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (Math.abs(normal.getX(i)) > 0.5 ? f : w), Math.abs(normal.getY(i)) > 0.5 ? 0 : uv.getY(i) * h);
-  o.poner('torre', forma.translate((u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2), { tono, aspero: (semilla % 97) / 97, brillo });
+/** La torre que sigue hacia arriba. Con `lineas`, alguna de luz azul; `corona`, si se quiere una en concreto. */
+export function encima(o: Obra, u: Tramo, desde: number, alto: number, atras: number, semilla: number, lineas = false, corona?: Corona, principal = false) {
+  // Va retirada de la fachada lo que diga `atras`, y su fondo no pasa de lo que da de sí la manzana.
+  const [w, f] = [u[1] - u[0], 13 - atras];
+  const cual = corona ?? (['abanico', 'cupula', 'aguja', 'lirio', 'hombro'] as const)[semilla % 5];
+  const c = [(u[0] + u[1]) / 2, -atras - f / 2] as const;
+  rascacielos(o, { c, r: [w / 2 - 0.3, f / 2 - 0.3], y: [desde, desde + alto], corona: cual, semilla, luz: 0.75, azul: lineas, principal, relieve: principal ? 1 : 0.45 });
 }
 
 /** La tienda de la marquesina, donde aún no se ha puesto la trabajada (rico.ts). */
@@ -426,9 +398,9 @@ export function ladoIzquierdo(o: Obra, conTorres = true) {
 
   // Sin torres encima se ve el cielo, con las de lejos y el tren.
   if (!conTorres) return;
-  encima(o, [0, X(632)], ALTO, 46, 1.2, 5, [0.96]);
-  encima(o, [X(634), X(1016)], ALTO, 30, 0.4, 29);
-  encima(o, [X(1018), X(1536)], ALTO, 62, 2.2, 53, [0.08, 0.5]);
+  encima(o, [0, X(632)], ALTO, 46, 1.2, 5, true, 'cupula');
+  encima(o, [X(634), X(1016)], ALTO, 30, 0.4, 29, false, 'aguja');
+  encima(o, [X(1018), X(1536)], ALTO, 62, 2.2, 53, true, 'abanico');
 }
 
 /** El lado derecho: más oscuro y tranquilo, con la pantalla de la flor. */
@@ -505,7 +477,7 @@ export function ladoDerecho(o: Obra, conTorres = true) {
   if (tanda === 0) enfrente(o);
   else derechoSencillo(o);
   if (!conTorres) return;
-  encima(o, [0, X(268)], ALTO, 38, 0.8, 67, [0.95]);
-  encima(o, [X(270), X(732)], ALTO, 70, 1.6, 13, [0.5]);
-  encima(o, [X(734), X(1536)], ALTO, 42, 0.9, 83, [0.3]);
+  encima(o, [0, X(268)], ALTO, 38, 0.8, 67, false, 'aguja');
+  encima(o, [X(270), X(732)], ALTO, 70, 1.6, 13, true, 'lirio');
+  encima(o, [X(734), X(1536)], ALTO, 42, 0.9, 83, true, 'cupula');
 }

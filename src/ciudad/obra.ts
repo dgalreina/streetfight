@@ -115,10 +115,10 @@ export class Obra {
   /** Añade una forma ya colocada en las medidas de la fachada. */
   poner(material: string, forma: THREE.BufferGeometry, { tono, metal = 0, aspero = 0.6, brillo = 0 }: Acabado, matriz?: THREE.Matrix4) {
     if (matriz) forma.applyMatrix4(matriz);
-    const { position, normal, uv } = forma.attributes;
+    const { position, normal, uv, color: matiz } = forma.attributes;
     // A lo macizo no se le pega ningún dibujo: se ahorra decir dónde va.
     let donde = this.montones;
-    if (material !== 'vista' && material !== 'torre' && brillo < 2) {
+    if (material !== 'vista' && material !== 'vitral' && material !== 'torre' && brillo < 2) {
       forma.computeBoundingBox();
       forma.boundingBox!.getSize(L);
       if (!this.junto && (this.delgado || Math.max(L.x, L.y, L.z) < MENUDO)) donde = this.menudos;
@@ -150,7 +150,8 @@ export class Obra {
       c.toArray(NORMALES, i * 3);
       for (let k = 0; k < 4; k++) {
         m.normales.datos[iN + i * 4 + k] = k < 3 ? Math.round(NORMALES[i * 3 + k] * 127) : 0;
-        m.colores.datos[iC + i * 4 + k] = tinte[k];
+        // Si la forma trae `color`, aclara u oscurece el suyo punto a punto.
+        m.colores.datos[iC + i * 4 + k] = matiz && k < 3 ? Math.min(255, Math.round(tinte[k] * Math.sqrt(matiz.getComponent(i, k)))) : tinte[k];
         m.acabados.datos[iA + i * 4 + k] = pulido[k];
       }
       if (m.conDibujo && uv) {
@@ -247,6 +248,8 @@ export class Obra {
       for (let i = 0; i < m.orden.largo; i += 3) {
         const brillo = (acabados[orden[i] * 4 + 2] / 255) ** 2 * BRILLO;
         [a, b, c].forEach((q, k) => q.fromArray(m.sitios.datos, orden[i + k] * 3));
+        // De las torres, solo lo que tiene ventanas.
+        if (nombre === 'torre' && brillo < 0.1) continue;
         const area = O.subVectors(b, a).cross(U.subVectors(c, a)).length() / 2;
         if (nombre === 'macizo' && (soloLuces ? brillo < 1.6 || area < 0.4 : brillo < 1.95 && area < 0.12)) continue;
         const [iS, iC] = [sitios.mas(9), colores.mas(12)];

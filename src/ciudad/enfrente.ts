@@ -47,7 +47,7 @@ function doble(o: Obra, forma: THREE.BufferGeometry, fuera: Acabado, dentro: Aca
 }
 
 /** Puntos a la misma distancia por una pared que se curva, con hacia dónde mira cada uno. */
-function repartir(entero: readonly Par[], paso: number) {
+export function repartir(entero: readonly Par[], paso: number) {
   const camino = entero.filter(([a, b], i) => !i || Math.hypot(a - entero[i - 1][0], b - entero[i - 1][1]) > 1e-4);
   const largos = [0];
   for (let i = 1; i < camino.length; i++) largos.push(largos[i - 1] + Math.hypot(camino[i][0] - camino[i - 1][0], camino[i][1] - camino[i - 1][1]));
@@ -157,15 +157,15 @@ function salita(o: Obra, camino: readonly Par[], y: Tramo, semilla: number, luz:
 }
 
 /** Una planta que trepa: tronco fino y hojas a los dos lados. */
-export function enredadera(o: Obra, tallo: readonly THREE.Vector3[], hojas: number, semilla: number) {
+export function enredadera(o: Obra, tallo: readonly THREE.Vector3[], hojas: number, semilla: number, finas = false) {
   const azar = dado(semilla);
   o.tubo(tallo, (t) => 0.03 - t * 0.02, { tono: 0x4a3626, aspero: 0.9 }, { lados: 5, pasos: tallo.length * 4 });
   const curva = new THREE.CatmullRomCurve3([...tallo], false, 'centripetal');
-  const cuantas = Math.round(hojas * (BASTO ? 0.4 : 1));
+  const cuantas = Math.round(hojas * (BASTO ? (finas ? 0.65 : 0.4) : 1));
   for (let i = 0; i < cuantas; i++) {
     const p = curva.getPoint(0.03 + (0.97 * (i + azar())) / cuantas).add(v((azar() - 0.5) * 0.42, (azar() - 0.5) * 0.3, 0.03 + azar() * 0.1));
     const g = azar() * 5 - 2.5;
-    hojita(o, p, v(Math.sin(g), 0.2 - azar(), 0.5), (0.15 + azar() * 0.11) * (BASTO ? 1.4 : 1), BASTO ? 0.15 : 0.1, [0x1f4a22, 0x2e5c2a, 0x18381e, 0x3f6a30][i % 4]);
+    hojita(o, p, v(Math.sin(g), 0.2 - azar(), azar() * 1.1 - 0.2), (0.1 + azar() * 0.14) * (BASTO ? (finas ? 1.15 : 1.4) : 1), BASTO && !finas ? 0.15 : 0.11, [0x173819, 0x224520, 0x122a16, 0x2f5024][i % 4], finas);
   }
 }
 
@@ -625,14 +625,14 @@ function mirador(o: Obra) {
   for (let i = 0; i < lamas; i++) o.poner('macizo', new THREE.CylinderGeometry(0.036, 0.036, Y(104) - 0.95, trozos(8, 4), 1, true).scale(1, 1, 2.6).translate(l0 + 0.17 + (i * (l1 - l0 - 0.3)) / (lamas - 1), (Y(104) + 0.95) / 2, 0.02), { ...BRONCE, tono: 0x5e4a36 });
   for (const [y, z] of [[808, 720], [552, 460], [298, 210]]) {
     faja(o, [[l0 + 0.02, 0.02], [l1 - 0.02, 0.02]], [Y(y) - 0.16, Y(y) + 0.02], 0.12);
-    o.caja('macizo', [l0 + 0.1, l1 - 0.1], [Y(y), Y(y) + 0.09], [-0.1, 0.02], LUZ);
-    o.caja('macizo', [l0 + 0.1, l1 - 0.1], [Y(y), Y(z)], [-0.12, -0.1], { tono: 0xffa860, brillo: 0.55 });
-    o.foco(X(1482), Y(y) + 0.5, 0.6, CALOR, 1.6);
+    o.caja('macizo', [l0 + 0.1, l1 - 0.1], [Y(y), Y(y) + 0.09], [-0.1, 0.02], { ...LUZ, brillo: 2.2 });
+    o.caja('macizo', [l0 + 0.1, l1 - 0.1], [Y(y), Y(z)], [-0.12, -0.1], { tono: 0x967250, brillo: 0.22 });
+    o.foco(X(1482), Y(y) + 0.5, 0.6, CALOR, 0.8);
   }
   moldura(o, [[l0, 0], [l0, 0.16], [l1, 0.16], [l1, 0]], [[0.06, 0], [0.06, 0.24], ...curvo([0.05, 0.26], [0, 0.36], -0.02, 3), [0, 0.8], ...curvo([0.02, 0.82], [0.02, 0.94], 0.03, 4), [-0.2, 0.96]], LISO);
-  colgante(o, (l0 + l1) / 2, l1 - l0 - 0.3, 0.96, 0.08, 190);
-  enredadera(o, Array.from({ length: 12 }, (_, i) => v(l0 + 0.5 + Math.sin(i * 0.8) * 0.45 + i * 0.04, 1.1 + i * 0.72, 0.16)), 260, 41);
-  enredadera(o, Array.from({ length: 8 }, (_, i) => v(l1 - 0.4 - Math.sin(i * 0.9) * 0.3, 1.1 + i * 0.6, 0.16)), 130, 42);
+  colgante(o, (l0 + l1) / 2, l1 - l0 - 0.3, 0.96, 0.08, 190, true);
+  enredadera(o, Array.from({ length: 12 }, (_, i) => v(l0 + 0.5 + Math.sin(i * 0.8) * 0.45 + i * 0.04, 1.1 + i * 0.72, 0.16)), 260, 41, true);
+  enredadera(o, Array.from({ length: 8 }, (_, i) => v(l1 - 0.4 - Math.sin(i * 0.9) * 0.3, 1.1 + i * 0.6, 0.16)), 130, 42, true);
 }
 
 // --- La esquina redonda ---

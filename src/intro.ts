@@ -143,7 +143,7 @@ export class Intro {
     const negro = Math.max(1 - t / 1.4, 0);
     if (this.telon) this.telon.style.opacity = String(negro);
     // El título se va conforme la cámara baja hacia Sofi.
-    if (this.titulo) this.titulo.style.opacity = String(smoothstep(t, 0.6, 1.6) * (1 - smoothstep(t, 2.6, 4.2)));
+    if (this.titulo) this.titulo.style.opacity = String(smoothstep(t, 0.6, 1.6) * (1 - smoothstep(t, 2.2, 3)));
     const { jugador, sofi } = this;
     const p = jugador.grupo.position;
     jugador.grupo.visible = t > ANDA - 0.1;

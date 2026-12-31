@@ -25,6 +25,8 @@ Lo aprendido con la ciudad de noche (`src/ciudad.ts` y `src/ciudad/`). Para otro
 - **Curvas**: un tubo con pocos puntos sale a picos; una onda necesita al menos doce por vuelta, y en el móvil `fino` aún quita trozos.
 - **Tiendas del primer tramo**: a mano, por su `nombre` (`vende`, en `PRIMERAS`); las demás salen de la baraja. Una tienda con interior propio lo da en `interior` (ver `videojuegos.ts`), o en `INTERIORES`, de `interiores.ts`, por su nombre: `sala` hace las paredes y `armario` llena una pared.
 - **Portadas de juegos y discos**: `node blender/caratulas.mjs` las junta en `public/ciudad/caratulas.webp` y `discos.webp`, que se suben con lo demás.
+- **El taller de vidrieras** (31-12-2026, por aprobar): la última casa de la derecha, la que se ve detrás de Sofi en la entrada (`TRAS_SOFI`, en edificios.ts). Lo hace `vidrieras.ts`; las vidrieras las dibuja `node blender/vitrales.mjs` en `public/ciudad/vitrales.webp` (se trazan los plomos y cada hueco cerrado es un vidrio). Abajo, oscuro: ahí está ella.
+- **Torres** (31-12-2026, por aprobar): `torres.ts` tiene las piezas (`cuerpo`, retranqueos, coronas, `pasarela`); `rascacielos` las junta, y lo usan `encima` (fachadas.ts) y `torres` (fondo.ts). La del lirio, en medio del primer plano de la entrada, es `PRINCIPAL`, en ciudad.ts. En el material `torre`, el metal dice cuánta luz le sube del pie: hasta 0,5 azul; más, cálida.
 - **Lo demás**: `mobiliario.ts` (farolas, bancos, árboles), `vida.ts` (terrazas, toldos, guirnaldas), `plazas.ts`, `suelo.ts` (losas mojadas y
   reflejo de verdad), `fondo.ts` (cielo con nubes, bruma que se traga la punta de las torres, torres, tren, lluvia) y `materiales.ts` (muy pocos, para todo). `ciudad.ts` lo junta y lo coloca.
 
