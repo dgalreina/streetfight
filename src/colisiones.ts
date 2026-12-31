@@ -17,6 +17,8 @@ export interface Bloque {
   bulto?: { r: number; y0: number; y1: number };
   /** De planta redonda, inscrito en el bloque: se resbala por él sin quedarse enganchado en las esquinas. */
   redondo?: boolean;
+  /** Se rompe de un golpe (ciudad/rompibles.ts): se choca con él, pero la espada no se aparta. */
+  rompible?: boolean;
 }
 
 interface Punto {
@@ -38,10 +40,16 @@ function girar(x: number, z: number, giro: number) {
   return { x: x * cos + z * sen, z: z * cos - x * sen };
 }
 
+/** Ni girado llega a ese punto: se descarta sin más cuentas. Sofi pregunta por miles de sitios al buscar camino, y paraba el juego un segundo. */
+function lejos(b: Bloque, x: number, z: number, margen: number) {
+  const r = (b.x1 - b.x0 + b.z1 - b.z0) / 2 + margen;
+  return Math.abs(x - (b.x0 + b.x1) / 2) > r || Math.abs(z - (b.z0 + b.z1) / 2) > r;
+}
+
 /** El punto está dentro de algún bloque (los cuerpos no cuentan), o a menos de `margen` de sus lados. */
 export function dentroDeBloque(bloques: readonly Bloque[], p: Punto, margen = 0) {
   return bloques.some((b) => {
-    if (b.dejaVer || p.y < b.y0 || p.y > b.y1) return false;
+    if (b.dejaVer || p.y < b.y0 || p.y > b.y1 || lejos(b, p.x, p.z, margen)) return false;
     const { x, z } = enBloque(b, p);
     return x > b.x0 - margen && x < b.x1 + margen && z > b.z0 - margen && z < b.z1 + margen;
   });
@@ -56,7 +64,7 @@ const TRAMO_MAXIMO = 0.1;
 export function alturaSuelo(bloques: readonly Bloque[], p: Punto) {
   let altura = alturaCalle(p);
   for (const b of bloques) {
-    if (b.y1 > p.y + ESCALON || b.y1 <= altura) continue;
+    if (b.y1 > p.y + ESCALON || b.y1 <= altura || lejos(b, p.x, p.z, 0)) continue;
     const { x, z } = enBloque(b, p);
     if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) altura = b.y1;
   }
@@ -67,7 +75,7 @@ function separar(bloques: readonly Bloque[], p: Punto, radio: number) {
   apartarDeParedes(p, radio);
   for (const b of bloques) {
     // Lo que se puede pisar y lo que queda por encima de la cabeza no estorba.
-    if (b.y1 <= p.y + ESCALON || b.y0 >= p.y + ALTURA_CUERPO) continue;
+    if (b.y1 <= p.y + ESCALON || b.y0 >= p.y + ALTURA_CUERPO || lejos(b, p.x, p.z, radio)) continue;
     const q = enBloque(b, p);
     const { x, z } = q;
     if (b.redondo) {
@@ -126,6 +134,7 @@ export function desplazar(
 export function caraEntre(bloques: readonly Bloque[], de: Punto, a: Punto, margen: number) {
   let elegida: { t: number; nx: number; ny: number; nz: number; d: number } | undefined;
   for (const b of bloques) {
+    if (b.rompible) continue;
     const [o, f] = [enBloque(b, de), enBloque(b, a)];
     let entra = -Infinity;
     let sale = Infinity;

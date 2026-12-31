@@ -333,6 +333,27 @@ export function muro() {
   soplo('bandpass', 3100, 1500, 2.2, 0.3, 0.002, 0.13);
 }
 
+/** Algo de la calle se hace pedazos: madera, barro esmaltado o hierro y cristal. */
+export function romper(cual: 'cajas' | 'jarron' | 'farol') {
+  const v = 0.92 + Math.random() * 0.16;
+  const luego = (n: number, cada: number, hacer: () => void) => { for (let i = 1; i <= n; i++) setTimeout(hacer, i * cada * (0.6 + Math.random() * 0.8)); };
+  if (cual === 'cajas') {
+    soplo('bandpass', 1500 * v, 420, 0.9, 0.9, 0.001, 0.1);
+    nota('triangle', 240 * v, 95, 0.55, 0.09);
+    luego(6, 65, () => soplo('bandpass', 700 + Math.random() * 1100, 380, 2.5, 0.28, 0.001, 0.05));
+    return;
+  }
+  const agudo = cual === 'farol';
+  soplo('highpass', agudo ? 4200 : 2300, agudo ? 2600 : 1200, 0.7, 0.7, 0.001, agudo ? 0.16 : 0.12);
+  nota('sine', 190 * v, 70, 0.4, 0.09);
+  luego(agudo ? 9 : 7, 48, () => {
+    const f = (agudo ? 3400 : 1500) + Math.random() * (agudo ? 3200 : 1500);
+    nota('sine', f, f * 0.985, 0.05, agudo ? 0.16 : 0.07);
+    soplo('highpass', f, f * 0.7, 1, 0.12, 0.001, 0.035);
+  });
+  if (agudo) for (const f of [410, 655]) nota('triangle', f * v, f * v * 0.97, 0.12, 0.4);
+}
+
 export function disparo() {
   nota('sawtooth', 700, 180, 0.14, 0.25);
   soplo('bandpass', 1800, 500, 1.5, 0.35, 0.01, 0.25);

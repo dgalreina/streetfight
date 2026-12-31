@@ -49,7 +49,7 @@ const A_MEDIAS = 'streetfight-ciudad-a-medias';
 const maqueta = new URLSearchParams(location.search).has('maqueta') || localStorage.getItem(A_MEDIAS) !== null;
 if (maqueta) localStorage.removeItem(A_MEDIAS);
 else localStorage.setItem(A_MEDIAS, '1');
-const { escena, seguir } = maqueta ? crearEscena() : await crearCiudad(renderer);
+const { escena, seguir, rompibles } = maqueta ? crearEscena() : await crearCiudad(renderer);
 const cuadrilla = new Cuadrilla(bloques);
 const { enemigos } = cuadrilla;
 for (const { grupo } of enemigos) escena.add(grupo);
@@ -76,6 +76,7 @@ function empezar() {
   fuego.reiniciar();
   disparos.reiniciar();
   combate.reiniciar();
+  rompibles?.reiniciar();
   camara.cortar();
   cuadrilla.reiniciar(jugador.grupo.position);
   vencida = false;
@@ -97,6 +98,16 @@ combate.alPasar = (suceso, quien) => {
   ella.ocurre(suceso);
 };
 combate.mascota = sofi;
+combate.rompibles = rompibles;
+if (rompibles) rompibles.alRomper = (cual, sitio, rumbo) => {
+  sonido.romper(cual);
+  efectos.temblar(0.018);
+  const alto = sitio.clone().setY(sitio.y + 0.6);
+  // Solo salta chispa donde hay metal.
+  if (cual === 'farol') efectos.rozar(alto, rumbo, 14);
+  if (cual === 'jarron') efectos.salpicar(alto, rumbo);
+  estilo.sumar(5);
+};
 sofi.alMorder = (quien, dano, direccion, cara, sitio) => combate.morder(quien, dano, direccion, cara, sitio);
 const ladridos = new Ladridos(sofi.grupo);
 sofi.alSonar = (cual) => ladridos.soltar(cual);
@@ -287,6 +298,12 @@ await preparar(renderer, escena, camara.camara).catch((error) => fallar(error));
 for (const o of guardados) o.visible = false;
 for (const o of fueraDePlano) o.frustumCulled = true;
 // Un par de fotogramas desde la cámara del juego, aún tapados: el reflejo del suelo monta sus programas al dibujarse, y si no el juego se congelaba al abrir.
+// Y con Xemini a la vista: montar sus programas no basta, y la primera vez que se dibujaba, al salir, el juego se paraba más de un segundo.
+const suyas: THREE.Object3D[] = [];
+latigadora.figura.traverse((o) => { if (o.frustumCulled) suyas.push(o); });
+const seVeia = latigadora.figura.visible;
+latigadora.figura.visible = true;
+for (const o of suyas) o.frustumCulled = false;
 for (let i = 0; i < 2; i++) {
   empezarA('Preparando el reflejo');
   camara.actualizar(jugador.grupo.position, 0, undefined, undefined, jugador.marcha);
@@ -294,6 +311,8 @@ for (let i = 0; i < 2; i++) {
   renderer.render(escena, camara.camara);
   await (renderer.backend as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
 }
+latigadora.figura.visible = seVeia;
+for (const o of suyas) o.frustumCulled = true;
 paso('reflejo');
 
 // En las pruebas no hace falta.
@@ -362,6 +381,7 @@ renderer.setAnimationLoop(() => {
   jugador.vibrar(dt);
   cuadrilla.vibrar(dt);
   combate.actualizar(paso, pasoEnemigos, dt);
+  rompibles?.actualizar(paso, camara.camara.position);
   cuadrilla.verFuego(fuego.bolas, jugador.grupo.position);
   fuego.avanzar(paso);
   disparos.actualizar(pasoEnemigos, paso, dt);
@@ -410,4 +430,4 @@ setTimeout(() => {
 }, 150);
 
 // Solo en desarrollo: permite comprobar el juego desde la consola y las pruebas.
-if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, ella, marcador, musica, magia, fuego, disparos, seguir, escena } });
+if (import.meta.env.DEV) Object.assign(window, { juego: { jugador, sofi, ladridos, camara, renderer, cuadrilla, enemigos, fijado, combate, efectos, estilo, ella, marcador, musica, magia, fuego, disparos, seguir, escena, rompibles } });

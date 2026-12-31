@@ -3,9 +3,10 @@ import * as THREE from 'three/webgpu';
 import { VISTAS } from './materiales';
 import { Y } from './medidas';
 import { dado, v, type Acabado, type Obra } from './obra';
+import { letrero } from './letreros';
 import {
   balcon, BASTO, bola, BRONCE, colgante, conFinura, cresteria, curvo, ESMALTE, hojaViva, hojear, hojita, HIERRO, lampara, latigo, LATON, libros, lirio, LUZ, mensula,
-  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, rotulo, salon, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Neon, type Par, type Tramo,
+  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, salon, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Neon, type Par, type Tramo,
 } from './rico';
 
 const CALOR = 0xffcd98;
@@ -424,7 +425,7 @@ function hacerBalcones(o: Obra, { u: [u0, u1], esquina, bajo, plantas, alto }: B
   moldura(o, vuela, curvo([0.004, bajo + 0.32], [0.004, bajo + 0.36], 0.014, 3), ORO);
   for (let i = 0; i < 7; i++) mensula(o, u0 + 0.75 + (i * (cuerpo[1] - u0 - 1.4)) / 6, bajo + 0.02, 0.42, 0.42);
 
-  rotulo(o, u0 + 0.42, Y(500), 0.95, LIBRO, 0x6be0c0);
+  letrero(o, 'escudo', u0 + 0.42, Y(500), LIBRO, 0x6be0c0);
   const cristales: Tramo = [u0 + 0.72, esquina - 0.55];
   plantas.forEach(([y0, y1], i) => {
     salon(o, [cristales[0] - 0.25, cristales[1] + 0.25], [y0, y1], 14 + i, i ? 0.9 : 0.5);

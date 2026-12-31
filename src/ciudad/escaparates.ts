@@ -7,6 +7,8 @@ import { BASTO, bola, BRONCE, butaca, HIERRO, lampara, LATON, LUZ, mostrador, NO
 type Azar = () => number;
 export type Pieza = (o: Obra, p: THREE.Vector3, t: number, i: number, azar: Azar) => void;
 export interface Oficio {
+  /** Para ponerla a mano en su sitio (PRIMERAS, en edificios.ts). */
+  nombre?: string;
   neon: Neon;
   /** El color del rótulo. */
   tono: number;
@@ -17,6 +19,10 @@ export interface Oficio {
   centro?: Pieza;
   /** Cuelga del techo. */
   cuelga?: Pieza;
+  /** La que va hecha por dentro de otra manera, en vez de baldas y género. */
+  interior?: (o: Obra, tramo: Tramo, alto: number, semilla: number, luz: number) => void;
+  /** Lo que mide cada pieza y lo que ocupa en la balda, en metros: menos y más grandes. */
+  holgado?: { talla: number; paso: number };
   /** Saca mesas a la acera. */
   terraza?: boolean;
 }
@@ -38,6 +44,16 @@ export const caja = (o: Obra, p: THREE.Vector3, w: number, h: number, f: number,
 export const aro = (o: Obra, p: THREE.Vector3, r: number, g: number, acabado: Acabado, gx = 0, gy = 0) => o.poner('macizo', new THREE.TorusGeometry(r, g, trozos(6, 3), trozos(24, 10)).rotateX(gx).rotateY(gy).translate(p.x, p.y, p.z), acabado);
 export const mas = (p: THREE.Vector3, x: number, y: number, z = 0) => p.clone().add(v(x, y, z));
 export const palo = (o: Obra, a: THREE.Vector3, b: THREE.Vector3, g: number, acabado: Acabado) => o.tubo([a, b], g, acabado, { lados: 5, pasos: 1, recto: true });
+
+/** Una placa de frente con un trozo de imagen, ya colocada. */
+export function lamina(o: Obra, w: number, h: number, trozo: readonly number[], brillo: number, m: THREE.Matrix4, material = 'caratula') {
+  const forma = new THREE.PlaneGeometry(w, h);
+  const { uv } = forma.attributes;
+  const [x, y, a, b] = trozo;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, x + uv.getX(i) * a, 1 - y - (1 - uv.getY(i)) * b);
+  o.poner(material, forma, { tono: 0xffffff, brillo }, m);
+}
+export const sitio = (u: number, y: number, d: number, gy = 0, gx = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(gx, gy, 0, 'YXZ')).setPosition(u, y, d);
 
 // --- El género ---
 
@@ -68,14 +84,14 @@ const sortija: Pieza = (o, p, t, _i, azar) => {
   aro(o, mas(p, 0, t * 0.22), t * 0.08, t * 0.014, ORO);
   o.poner('macizo', new THREE.OctahedronGeometry(t * 0.05).translate(p.x, p.y + t * 0.33, p.z), { tono: de([0xffffff, 0x4fc8ff, 0xff5a7a, 0x6affa8], azar()), aspero: 0.05, brillo: 1.8 });
 };
-const taza: Pieza = (o, p, t, _i, azar) => torno(o, en([[0.17, 0.24], [0.15, 0.06], [0.07, 0.03], [0.24, 0.035], [0.26, 0.015], [0, 0]], t), laca(de(CLARO, azar()), 0.12), p, 12);
-const botella: Pieza = (o, p, t, i, azar) => {
+export const taza: Pieza = (o, p, t, _i, azar) => torno(o, en([[0.17, 0.24], [0.15, 0.06], [0.07, 0.03], [0.24, 0.035], [0.26, 0.015], [0, 0]], t), laca(de(CLARO, azar()), 0.12), p, 12);
+export const botella: Pieza = (o, p, t, i, azar) => {
   const vidrio: Acabado = { tono: de([0x3a6a3a, 0x7a3a1c, 0x2a4a7a, 0xb88a2c, 0x5a1c3a, 0xa8c0b0], azar()), metal: 0.3, aspero: 0.05, brillo: 0.35 };
   const ancha = 1 + (i % 3) * 0.25;
   torno(o, en([[0.03, 0.8], [0.032, 0.6], [0.09 * ancha, 0.46], [0.1 * ancha, 0.42], [0.1 * ancha, 0]], t), vidrio, p, 10);
   torno(o, en([[0, 0.86], [0.038, 0.86], [0.038, 0.78]], t), LATON, p, 8);
 };
-const luzPequena: Pieza = (o, p, t, i, azar) => {
+export const luzPequena: Pieza = (o, p, t, i, azar) => {
   const pantalla: Acabado = { tono: de([0xffb45e, 0xff7e8a, 0x6ad8c0, 0x9a8aff, 0xffd890], azar()), brillo: 1.7 };
   if (i % 3 === 2) return bolaAlta(o, p, t, pantalla);
   torno(o, en([[0.02, 0.5], [0.05, 0.3], [0.02, 0.2], [0.06, 0.06], [0.14, 0.02], [0.15, 0]], t), LATON, p, 10);
@@ -85,20 +101,20 @@ function bolaAlta(o: Obra, p: THREE.Vector3, t: number, acabado: Acabado) {
   torno(o, en([[0.05, 0.3], [0.02, 0.2], [0.02, 0.08], [0.13, 0.02], [0.13, 0]], t), LATON, p, 10);
   bola(o, mas(p, 0, t * 0.5), t * 0.21, acabado, 'macizo', 12);
 }
-const osito: Pieza = (o, p, t, _i, azar) => {
+export const osito: Pieza = (o, p, t, _i, azar) => {
   const pelo = laca(de([0x9a6a3a, 0xc8a070, 0x5a4030, 0xe0d0c0, 0xa87a90], azar()), 0.95);
   bola(o, mas(p, 0, t * 0.2), t * 0.2, pelo, 'macizo', 10);
   bola(o, mas(p, 0, t * 0.47, t * 0.02), t * 0.15, pelo, 'macizo', 10);
   for (const s of [-1, 1]) for (const [x, y, z, r] of [[0.11, 0.59, 0, 0.06], [0.2, 0.28, 0.06, 0.075], [0.13, 0.06, 0.15, 0.085]]) bola(o, mas(p, s * x * t, y * t, z * t), r * t, pelo, 'macizo', 7);
 };
-const cubos: Pieza = (o, p, t, _i, azar) => {
+export const cubos: Pieza = (o, p, t, _i, azar) => {
   for (const [x, y, g] of [[-0.12, 0, 0.2], [0.12, 0, -0.3], [0, 0.22, 0.6]]) caja(o, mas(p, x * t, y * t), t * 0.21, t * 0.21, t * 0.21, laca(de([0xc83a2c, 0x2c6ac8, 0xe8b02c, 0x3a9a5a], azar()), 0.4), g);
 };
-const peonza: Pieza = (o, p, t, _i, azar) => {
+export const peonza: Pieza = (o, p, t, _i, azar) => {
   torno(o, en([[0.015, 0.5], [0.02, 0.36], [0.2, 0.28], [0.22, 0.24], [0.06, 0.06], [0, 0]], t), laca(de(JOYA, azar()), 0.15), p, 14);
   torno(o, en([[0.215, 0.27], [0.225, 0.24]], t), ORO, p, 14);
 };
-const tetera: Pieza = (o, p, t, _i, azar) => {
+export const tetera: Pieza = (o, p, t, _i, azar) => {
   const loza = laca(de([0xf0e8d8, 0x2a4a7a, 0x8a2a2c, 0x3a6a5a, 0xe0b8a0], azar()), 0.1);
   torno(o, en([[0, 0.44], [0.03, 0.42], [0.03, 0.37], [0.13, 0.34], [0.22, 0.22], [0.2, 0.08], [0.11, 0.02], [0.12, 0]], t), loza, p, 14);
   o.tubo([mas(p, t * 0.19, t * 0.14), mas(p, t * 0.31, t * 0.22), mas(p, t * 0.36, t * 0.35)], t * 0.03, loza, { lados: 6, pasos: 6 });
@@ -126,7 +142,7 @@ const gafas: Pieza = (o, p, t, i, azar) => {
     o.poner('macizo', new THREE.CircleGeometry(t * 0.1, 12).translate(p.x + s * t * 0.14, p.y + t * 0.3, p.z), { tono: 0x9ad0e0, aspero: 0.05, brillo: 0.7 });
   }
 };
-const tarro: Pieza = (o, p, t, _i, azar) => {
+export const tarro: Pieza = (o, p, t, _i, azar) => {
   const dentro: Acabado = { tono: de([0x4fd89a, 0xff9a4a, 0x6aa8ff, 0xd86ac0, 0xe8d84a], azar()), aspero: 0.08, brillo: 0.75 };
   torno(o, en([[0.13, 0.52], [0.15, 0.48], [0.15, 0.02], [0.13, 0]], t), dentro, p, 12);
   torno(o, en([[0, 0.72], [0.03, 0.7], [0.04, 0.64], [0.03, 0.6], [0.15, 0.58], [0.155, 0.52]], t), LATON, p, 12);
@@ -195,7 +211,7 @@ const fruta: Pieza = (o, p, t, _i, azar) => {
   const tono = de([0xd8302c, 0xe88a1c, 0x7ab02c, 0xe8c83a, 0x6a2a5a], azar());
   for (let k = 0; k < (BASTO ? 6 : 12); k++) bola(o, mas(p, (((k * 5) % 4) - 1.5) * t * 0.14, t * (0.18 + (k > 7 ? 0.08 : 0)), ((k % 3) - 1) * t * 0.12), t * 0.075, laca(tono, 0.3), 'macizo', 7);
 };
-const barril: Pieza = (o, p, t) => {
+export const barril: Pieza = (o, p, t) => {
   torno(o, en([[0, 0.6], [0.2, 0.6], [0.25, 0.44], [0.27, 0.3], [0.25, 0.16], [0.2, 0]], t), laca(0x6a4224, 0.6), p, 16);
   for (const [r, y] of [[0.225, 0.53], [0.268, 0.38], [0.268, 0.2], [0.225, 0.06]]) torno(o, en([[r, y + 0.025], [r + 0.008, y + 0.012], [r, y]], t), HIERRO, p, 16);
 };
@@ -223,7 +239,7 @@ const radio: Pieza = (o, p, t, i, azar) => {
   caja(o, mas(p, 0, h * 0.16, t * 0.13), w * 0.6, t * 0.07, 0.03, { tono: 0xffc060, brillo: 2.2 });
   for (const s of [-1, 1]) bola(o, mas(p, s * w * 0.38, h * 0.2, t * 0.15), t * 0.03, LATON, 'macizo', 7);
 };
-const jarron: Pieza = (o, p, t, i, azar) => {
+export const jarron: Pieza = (o, p, t, i, azar) => {
   const perfiles: Par[][] = [
     [[0.09, 0.8], [0.06, 0.7], [0.07, 0.6], [0.22, 0.42], [0.2, 0.2], [0.09, 0.03], [0.1, 0]],
     [[0.16, 0.6], [0.08, 0.5], [0.1, 0.42], [0.18, 0.2], [0.12, 0]],
@@ -264,7 +280,7 @@ const llave: Pieza = (o, p, t, i) => {
   aro(o, mas(p, 0, t * 0.68), t * 0.12, t * 0.025, metal);
   for (const y of [0.14, 0.24]) caja(o, mas(p, t * 0.07, t * y), t * 0.13, t * 0.05, t * 0.04, metal);
 };
-const maqueta: Pieza = (o, p, t, _i, azar) => {
+export const maqueta: Pieza = (o, p, t, _i, azar) => {
   // Un velero.
   torno(o, en([[0.03, 0.1], [0.1, 0.02], [0.11, 0]], t), NOGAL, p, 8);
   o.poner('macizo', new THREE.SphereGeometry(t * 0.28, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.45, 0.3).translate(p.x, p.y + t * 0.24, p.z), laca(de([0x6a3a1c, 0x24485a, 0x7a1f28], azar()), 0.2));
@@ -279,7 +295,7 @@ const maqueta: Pieza = (o, p, t, _i, azar) => {
   }
 };
 const engranada: Pieza = (o, p, t, i) => reloj(o, mas(p, 0, t * 0.35), t * (0.24 + (i % 3) * 0.05));
-const planta: Pieza = (o, p, t, _i, azar) => maceta(o, p, t * 1.5, azar);
+export const planta: Pieza = (o, p, t, _i, azar) => maceta(o, p, t * 1.5, azar);
 const montonLibros: Pieza = (o, p, _t, i, azar) => pila(o, p, 4 + (i % 4), azar);
 
 // --- Lo de en medio ---
@@ -334,7 +350,7 @@ const caballete: Pieza = (o, p, t, i, azar) => {
     cuadro(o, mas(q, 0, 0.62, 0.08), 1.05, i + (s > 0 ? 1 : 0), azar);
   }
 };
-const caballito: Pieza = (o, p, t, i, azar) => {
+export const caballito: Pieza = (o, p, t, i, azar) => {
   const pinta = laca([0xe8dcc8, 0x9a3a2c, 0x3a5a7a][i % 3], 0.3);
   const pone = (a: number, b: number, c = 0) => mas(p, a * t, b * t, c * t);
   o.tubo([pone(-0.42, 0.62), pone(-0.1, 0.56), pone(0.26, 0.62), pone(0.42, 0.9), pone(0.5, 1.02)], (k) => t * (0.15 - k * 0.07), pinta, { lados: 9, pasos: 14 });
@@ -403,40 +419,41 @@ const NEON = {
 /** Cada oficio. El resto, en generos.ts. */
 export const OFICIOS: readonly Oficio[] = [
   { neon: NEON.sombrero, tono: LILA, pared: 0x5a4a62, genero: [sombrero], centro: isla(sombrero, 0.8, 4) },
-  { neon: NEON.cafe, tono: AMBAR, pared: 0x6a4a34, genero: [taza, tarro, taza], centro: cafetera, terraza: true },
+  { nombre: 'café', neon: NEON.cafe, tono: AMBAR, pared: 0x6a4a34, genero: [taza, tarro, taza], centro: cafetera, terraza: true },
   { neon: NEON.paraguas, tono: AZUL, pared: 0x3a5464, genero: [paragueroLleno], centro: fila(paragueroLleno, 1.3, 3), cuelga: (o, p, _t, i, azar) => paraguas(o, p, 0.52, de(JOYA, azar()), de(CLARO, azar() + i * 0.1)) },
-  { neon: NEON.pez, tono: AMBAR, pared: 0x1c4450, genero: [pecera], centro: acuarioGrande },
+  { nombre: 'acuario', neon: NEON.pez, tono: AMBAR, pared: 0x1c4450, genero: [pecera], centro: acuarioGrande },
   { neon: NEON.vestido, tono: ROSA, pared: 0x7a5a5e, genero: [rollo, sombrero], centro: fila(vestido, 1.7, 3) },
-  { neon: NEON.tijeras, tono: BLANCO, pared: 0x4a5a52, genero: [botella, tarro], centro: barberia },
-  { neon: NEON.caramelo, tono: ROSA, pared: 0x8a5a68, genero: [tarro, bombones], centro: isla(bombones, 0.8, 5) },
-  { neon: NEON.bombilla, tono: AMBAR, pared: 0x3c3430, genero: [luzPequena], centro: fila(luzPequena, 1.3, 4), cuelga: (o, p, t, i, azar) => { palo(o, mas(p, 0, 0.6), p, 0.008, HIERRO); torno(o, en([[0.03, 0], [0.12, -0.08], [0.2, -0.22], [0.19, -0.26]], t * 1.6), { tono: de([0xffb45e, 0xff8a7a, 0x7ad8c8, 0xa89aff], azar() + i * 0.2), brillo: 2.2 }, p, 14); } },
+  { nombre: 'barbería', neon: NEON.tijeras, tono: BLANCO, pared: 0x4a5a52, genero: [botella, tarro], centro: barberia },
+  { nombre: 'caramelos', neon: NEON.caramelo, tono: ROSA, pared: 0x8a5a68, genero: [tarro, bombones], centro: isla(bombones, 0.8, 5) },
+  { nombre: 'lámparas', neon: NEON.bombilla, tono: AMBAR, pared: 0x3c3430, genero: [luzPequena], centro: fila(luzPequena, 1.3, 4), cuelga: (o, p, t, i, azar) => { palo(o, mas(p, 0, 0.6), p, 0.008, HIERRO); torno(o, en([[0.03, 0], [0.12, -0.08], [0.2, -0.22], [0.19, -0.26]], t * 1.6), { tono: de([0xffb45e, 0xff8a7a, 0x7ad8c8, 0xa89aff], azar() + i * 0.2), brillo: 2.2 }, p, 14); } },
   { neon: NEON.manzana, tono: ROJO, pared: 0x5a6a4a, genero: [fruta], centro: isla(fruta, 0.6, 3) },
   { neon: NEON.mascara, tono: LILA, pared: 0x4a2434, genero: [mascara], centro: isla(mascara, 0.9, 4) },
-  { neon: NEON.copa, tono: AZUL, pared: 0x24344a, genero: [botella, botella, botella], centro: barra },
+  { nombre: 'bar', neon: NEON.copa, tono: AZUL, pared: 0x24344a, genero: [botella, botella, botella], centro: barra },
   { neon: NEON.jarron, tono: AZUL, pared: 0x6a6254, genero: [jarron], centro: fila(jarron, 1.3, 3, 1.8) },
-  { neon: NEON.cometa, tono: ROJO, pared: 0x5a6a7a, genero: [osito, cubos, peonza, maqueta], centro: caballito },
+  { nombre: 'juguetes', neon: NEON.cometa, tono: ROJO, pared: 0x5a6a7a, genero: [osito, cubos, peonza, maqueta], centro: caballito },
   { neon: NEON.diamante, tono: AZUL, pared: 0x2a2a42, genero: [collar, sortija], centro: isla(collar, 0.85, 5) },
-  { neon: NEON.mortero, tono: VERDE, pared: 0x3a5444, genero: [tarro, botella], centro: pianoDeBotes },
+  { nombre: 'botica', neon: NEON.mortero, tono: VERDE, pared: 0x3a5444, genero: [tarro, botella], centro: pianoDeBotes },
   { neon: NEON.camara, tono: BLANCO, pared: 0x54483c, genero: [camara], centro: fila(camara, 1.9, 3) },
   { neon: NEON.tacon, tono: ROSA, pared: 0x6a4450, genero: [zapato], centro: isla(zapato, 0.6, 4) },
   { neon: NEON.brujula, tono: AMBAR, pared: 0x5a4a30, genero: [globoMundo, maleta, montonLibros], centro: fila(maleta, 1.2, 3) },
   { neon: NEON.tetera, tono: MENTA, pared: 0x4a625a, genero: [tetera, taza], centro: isla(tetera, 0.75, 4), terraza: true },
-  { neon: NEON.pajaro, tono: AZUL, pared: 0x5a6250, genero: [jaula, planta], centro: fila(jaula, 1.5, 3) },
-  { neon: NEON.sillon, tono: ROJO, pared: 0x5e4838, genero: [luzPequena, jarron], centro: sillones },
+  { nombre: 'pájaros', neon: NEON.pajaro, tono: AZUL, pared: 0x5a6250, genero: [jaula, planta], centro: fila(jaula, 1.5, 3) },
+  { nombre: 'muebles', neon: NEON.sillon, tono: ROJO, pared: 0x5e4838, genero: [luzPequena, jarron], centro: sillones },
   { neon: NEON.gafas, tono: AZUL, pared: 0x5a6468, genero: [gafas], centro: isla(gafas, 0.85, 5) },
-  { neon: NEON.uvas, tono: LILA, pared: 0x4a3024, genero: [botella], centro: botellero, terraza: true },
+  { nombre: 'vinos', neon: NEON.uvas, tono: LILA, pared: 0x4a3024, genero: [botella], centro: botellero, terraza: true },
   { neon: NEON.ondas, tono: AZUL, pared: 0x3e4650, genero: [radio], centro: isla(radio, 0.7, 3) },
-  { neon: NEON.paleta, tono: BLANCO, pared: 0x6e685e, genero: [cuadro], centro: caballete },
+  { nombre: 'arte', neon: NEON.paleta, tono: BLANCO, pared: 0x6e685e, genero: [cuadro], centro: caballete },
   { neon: NEON.llama, tono: AMBAR, pared: 0x3a2c2a, genero: [vela], centro: isla(vela, 0.7, 5) },
   { neon: NEON.carrete, tono: ROSA, pared: 0x5c5468, genero: [rollo], centro: fila(rollo, 1.4, 3, 2.1) },
   { neon: NEON.peon, tono: BLANCO, pared: 0x38302e, genero: [ajedrez, cubos], centro: isla(ajedrez, 0.75, 6) },
   { neon: NEON.llave, tono: AMBAR, pared: 0x4c4236, genero: [llave, engranada], centro: isla(llave, 0.85, 5) },
-  { neon: NEON.barco, tono: AMBAR, pared: 0x2c4c5c, genero: [maqueta, globoMundo], centro: fila(maqueta, 1.7, 2, 2) },
+  { nombre: 'barcos', neon: NEON.barco, tono: AMBAR, pared: 0x2c4c5c, genero: [maqueta, globoMundo], centro: fila(maqueta, 1.7, 2, 2) },
   { neon: NEON.hoja, tono: VERDE, pared: 0x34503c, genero: [planta], centro: fila(planta, 1.1, 4) },
 ];
 
 /** El local: paredes, baldas llenas al fondo, lo de en medio y la luz. `luz` 0 es cerrado: se adivina y ya. */
 export function local(o: Obra, [u0, u1]: Tramo, alto: number, oficio: Oficio, semilla: number, luz: number) {
+  if (oficio.interior) return oficio.interior(o, [u0, u1], alto, semilla, luz);
   const azar = dado(semilla);
   const [m, w, fondo] = [(u0 + u1) / 2, u1 - u0, 2.7];
   const f = Math.max(0.12, luz);
@@ -449,12 +466,12 @@ export function local(o: Obra, [u0, u1]: Tramo, alto: number, oficio: Oficio, se
     o.caja('macizo', [u0, u1], [0, alto], [-fondo - 0.08, -fondo], pared);
     for (const u of [u0, u1 - 0.04]) o.caja('macizo', [u, u + 0.04], [0, alto], [-fondo, -0.1], pared);
     const baldas = Math.min(4, Math.floor((alto - 1.2) / 0.62));
-    const cuantos = Math.max(3, Math.round(w / (BASTO ? 0.72 : 0.52)));
+    const cuantos = Math.max(3, Math.round(w / (oficio.holgado?.paso ?? (BASTO ? 0.72 : 0.52))));
     for (let k = 0; k < baldas; k++) {
       const y = 0.95 + k * 0.62;
       o.caja('macizo', [u0 + 0.15, u1 - 0.15], [y - 0.035, y], [-fondo, -fondo + 0.42], madera);
       o.caja('macizo', [u0 + 0.15, u1 - 0.15], [y - 0.05, y - 0.035], [-fondo + 0.36, -fondo + 0.4], { ...LUZ, brillo: 1.6 * f });
-      for (let i = 0; i < cuantos; i++) oficio.genero[(i + k) % oficio.genero.length](o, v(u0 + 0.35 + ((i + 0.5) * (w - 0.7)) / cuantos, y, -fondo + 0.22), 0.5 + azar() * 0.1, i + k * 2, azar);
+      for (let i = 0; i < cuantos; i++) oficio.genero[(i + k) % oficio.genero.length](o, v(u0 + 0.35 + ((i + 0.5) * (w - 0.7)) / cuantos, y, -fondo + 0.22), oficio.holgado?.talla ?? 0.5 + azar() * 0.1, i + k * 2, azar);
     }
     // La tarima del escaparate, con lo mejor.
     const delante = Math.max(2, Math.round(w / 1.15));

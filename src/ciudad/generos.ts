@@ -1,10 +1,11 @@
 /** Más oficios, para que en toda la vuelta no haya dos tiendas que vendan lo mismo. */
 import * as THREE from 'three/webgpu';
 import {
-  AMBAR, aro, AZUL, BLANCO, caja, CLARO, de, en, fila, giro, isla, JOYA, laca, LILA, mas, MENTA, palo, recta, ROJO, ROSA, sobrio, trazos, VERDE, type Oficio, type Pieza,
+  AMBAR, aro, AZUL, BLANCO, caja, CLARO, de, en, fila, giro, isla, JOYA, laca, lamina, LILA, mas, MENTA, palo, recta, ROJO, ROSA, sitio, sobrio, trazos, VERDE, type Oficio, type Pieza,
 } from './escaparates';
-import type { Acabado } from './obra';
-import { BASTO, bola, BRONCE, HIERRO, LATON, NOGAL, ORO, torno, trozos, type Par } from './rico';
+import { DISCOS, PORTADAS } from './materiales';
+import { v, type Acabado, type Obra } from './obra';
+import { BASTO, bola, BRONCE, HIERRO, LATON, mostrador, NOGAL, ORO, torno, trozos, type Par } from './rico';
 
 const MIMBRE = laca(0x9a7444, 0.8);
 
@@ -163,14 +164,31 @@ const cuenco: Pieza = (o, p, t, _i, azar) => {
   o.poner('macizo', new THREE.CircleGeometry(t * 0.225, trozos(16, 9)).rotateX(-Math.PI / 2).translate(p.x, p.y + t * 0.21, p.z), laca(0xd8a860, 0.4));
   for (const x of [0.03, 0.08]) palo(o, mas(p, x * t, t * 0.2), mas(p, (x + 0.24) * t, t * 0.5, -0.03), 0.007, NOGAL);
 };
-const disco: Pieza = (o, p, t, i, azar) => {
-  if (i % 3 === 0) caja(o, p, t * 0.56, t * 0.56, 0.02, laca(de(JOYA, azar()), 0.7));
-  const c = mas(p, i % 3 ? 0 : t * 0.14, t * 0.3, i % 3 ? 0 : -0.02);
-  o.poner('macizo', new THREE.CircleGeometry(t * 0.28, trozos(24, 14)).translate(c.x, c.y, c.z + 0.014), { tono: 0x141416, metal: 0.4, aspero: 0.25 });
-  o.poner('macizo', new THREE.CircleGeometry(t * 0.09, 12).translate(c.x, c.y, c.z + 0.02), laca(de([0xc88a3a, 0xa84a38, 0xd8d0c0], azar()), 0.6));
+/** Un disco (los de Madonna los pidió el 31-12-2026, como discos y no como carteles): la funda de pie y el vinilo asomando. */
+const funda = (o: Obra, p: THREE.Vector3, t: number, trozo: readonly number[], material: string, brillo: number) => {
+  const m = sitio(p.x, p.y + t / 2, p.z, 0, -0.1);
+  const pon = (geo: THREE.BufferGeometry, x: number, z: number, acabado: Acabado) => o.poner('macizo', geo.translate(x, 0, z), acabado, m);
+  pon(new THREE.CylinderGeometry(t * 0.48, t * 0.48, 0.006, trozos(36, 18)).rotateX(Math.PI / 2), t * 0.27, -0.004, { tono: 0x18181b, metal: 0.4, aspero: 0.22 });
+  pon(new THREE.BoxGeometry(t, t, 0.018), 0, 0.006, laca(0xd8d2c8, 0.6));
+  lamina(o, t, t, trozo, brillo, m.multiply(new THREE.Matrix4().setPosition(0, 0, 0.017)), material);
 };
-const gramofono: Pieza = (o, p, t, i, azar) => {
-  isla(disco, 0.75, 4)(o, p, t, i + 1, azar);
+/** Baldas y escaparate, con fundas de verdad, ni cuadrados lisos ni vinilos sueltos, y ninguna repetida (lo pidió el 31-12-2026): va gastando DISCOS. */
+let gastados = 0;
+const disco: Pieza = (o, p, t) => {
+  if (import.meta.env.DEV && gastados === DISCOS.length) console.warn('Faltan discos: empiezan a repetirse');
+  funda(o, mas(p, -t * 0.08, 0), t * 0.7, DISCOS[gastados++ % DISCOS.length], 'disco', 1);
+};
+const gramofono: Pieza = (o, p, t) => {
+  // Los de Madonna, en fila tras el cristal, a la altura de los ojos: una balda a cada lado de la puerta, que está en medio.
+  const [paso, y] = [0.72, 1.22];
+  for (const s of [-1, 1]) {
+    const [m, largo] = [p.x + s * 2.3, paso * 1.5];
+    o.caja('macizo', [m - largo, m + largo], [y - 0.03, y], [-0.6, -0.36], NOGAL);
+    o.caja('macizo', [m - largo, m + largo], [y, y + 0.035], [-0.375, -0.36], LATON);
+    for (const l of [-1, 1]) palo(o, v(m + l * largo * 0.94, 0.42, -0.5), v(m + l * largo * 0.94, y, -0.5), 0.018, LATON);
+    for (let k = 0; k < 3; k++) funda(o, v(m + (k - 1.1) * paso, y, -0.45), 0.5, PORTADAS[s < 0 ? k : k + 3], 'caratula', 1.35);
+  }
+  mostrador(o, p.x, p.z, t * 0.8, 0.45, 0.75);
   const q = mas(p, 0, 0.75, -0.15);
   caja(o, q, 0.42, 0.2, 0.38, NOGAL);
   o.tubo([mas(q, 0.12, 0.2, -0.1), mas(q, 0.14, 0.5, -0.12), mas(q, 0.02, 0.68), mas(q, -0.14, 0.8, 0.16)], (k) => 0.02 + 0.2 * k ** 4, { ...LATON, aspero: 0.15 }, { lados: 14, pasos: 14 });
@@ -183,13 +201,13 @@ export const MAS_OFICIOS: readonly Oficio[] = [
   { neon: trazos([[[-0.34, -0.2], [0.34, -0.2], [0.34, 0.04], [-0.34, -0.02], [-0.34, -0.2]], AMBAR, 0.015], [[[-0.34, -0.02], [0.1, 0.26], [0.34, 0.04]], AMBAR], [giro(0.05, [-0.1, -0.11], 0, 6.28, 7), BLANCO], [giro(0.04, [0.16, -0.08], 0, 6.28, 7), BLANCO]), tono: AMBAR, pared: 0x5c5040, genero: [queso], centro: isla(queso, 0.75, 4) },
   { neon: trazos([[[-0.17, 0.04], [0, -0.46], [0.17, 0.04], [-0.17, 0.04]], AMBAR, 0.014], [giro(0.18, [0, 0.06], 0, Math.PI, 10), BLANCO, 0.015], [giro(0.12, [0, 0.24], -0.2, Math.PI + 0.2, 9), ROSA]), tono: BLANCO, pared: 0x5c5a58, genero: [helado], centro: isla(helado, 0.8, 4) },
   { neon: trazos([[[-0.18, -0.42], [-0.04, -0.1], [0.02, 0.24], [0.24, 0.5], [0.2, 0.12], [0.06, -0.12], [-0.06, -0.14]], BLANCO, 0.014], [recta([-0.18, -0.42], [0.18, 0.38]), BLANCO, 0.009], [[[-0.3, -0.46], [0, -0.42], [0.28, -0.46]], AZUL]), tono: BLANCO, pared: 0x44464c, genero: [tintero], centro: isla(tintero, 0.8, 5) },
-  { neon: trazos([giro(0.27, [0, 0.16], -0.9, Math.PI + 0.9, 14), AMBAR, 0.015], [[[0, 0.43], [-0.1, 0.16], [-0.06, -0.08]], BLANCO, 0.009], [[[0, 0.43], [0.1, 0.16], [0.06, -0.08]], BLANCO, 0.009], [[[-0.16, -0.06], [-0.08, -0.28], [0.08, -0.28], [0.16, -0.06]], AMBAR], [[[-0.08, -0.28], [-0.08, -0.4], [0.08, -0.4], [0.08, -0.28], [-0.08, -0.28]], AMBAR]), tono: AMBAR, pared: 0x4c5660, genero: [globo], centro: fila(globo, 1.7, 3) },
+  { nombre: 'globos', neon: trazos([giro(0.27, [0, 0.16], -0.9, Math.PI + 0.9, 14), AMBAR, 0.015], [[[0, 0.43], [-0.1, 0.16], [-0.06, -0.08]], BLANCO, 0.009], [[[0, 0.43], [0.1, 0.16], [0.06, -0.08]], BLANCO, 0.009], [[[-0.16, -0.06], [-0.08, -0.28], [0.08, -0.28], [0.16, -0.06]], AMBAR], [[[-0.08, -0.28], [-0.08, -0.4], [0.08, -0.4], [0.08, -0.28], [-0.08, -0.28]], AMBAR]), tono: AMBAR, pared: 0x4c5660, genero: [globo], centro: fila(globo, 1.7, 3) },
   { neon: trazos([[[-0.32, -0.2], [-0.2, -0.06], [-0.16, 0.2], [0, 0.34], [0.16, 0.2], [0.2, -0.06], [0.32, -0.2], [-0.32, -0.2]], AMBAR, 0.016], [giro(0.05, [0, -0.28], 0, 6.28, 8), BLANCO], [giro(0.05, [0, 0.4], 0, 6.28, 8), AMBAR]), tono: AMBAR, pared: 0x443c36, genero: [campana], centro: fila(campana, 1.6, 3) },
   { neon: trazos([[[0, -0.34], [-0.34, 0], [-0.24, 0.24], [0, 0.32], [0.24, 0.24], [0.34, 0], [0, -0.34]], ROSA, 0.015], ...[-0.17, 0, 0.17].map((x) => [recta([0, -0.32], [x, 0.24]), BLANCO, 0.009] as const)), tono: ROSA, pared: 0x4c5458, genero: [concha], centro: isla(concha, 0.8, 5) },
   { neon: trazos([[[-0.1, -0.36], [-0.12, 0.16], [0, 0.44], [0.12, 0.16], [0.1, -0.36], [-0.1, -0.36]], AZUL, 0.015], [[[-0.12, -0.12], [-0.3, 0.12], [-0.26, -0.2], [-0.1, -0.36]], LILA], [[[0.12, -0.12], [0.28, 0.06], [0.26, -0.2], [0.1, -0.36]], LILA]), tono: AZUL, pared: 0x34363e, genero: [cristalDeRoca], centro: fila(cristalDeRoca, 1.7, 3) },
   { neon: trazos([giro(0.42, [0, -0.2], 0.4, Math.PI - 0.4, 12), LILA, 0.015], ...[0.4, 0.98, 1.57, 2.16, Math.PI - 0.4].map((g) => [recta([0, -0.2], [Math.cos(g) * 0.42, -0.2 + Math.sin(g) * 0.42]), BLANCO, 0.009] as const)), tono: LILA, pared: 0x504850, genero: [abanico], centro: fila(abanico, 1.5, 3) },
   { neon: trazos([[[-0.2, 0.34], [-0.2, 0.08], [0.2, 0.08], [0.2, 0.34], [-0.2, 0.34]], AZUL, 0.015], [giro(0.04, [-0.09, 0.22], 0, 6.28, 7), AMBAR], [giro(0.04, [0.09, 0.22], 0, 6.28, 7), AMBAR], [[[-0.26, 0], [-0.2, -0.34], [0.2, -0.34], [0.26, 0], [-0.26, 0]], AZUL, 0.015], [recta([0, 0.34], [0, 0.5]), BLANCO]), tono: AZUL, pared: 0x40464a, genero: [automata, automata, tintero], centro: fila(automata, 1.7, 3) },
-  { neon: trazos([giro(0.26, [-0.04, 0.02], 0.9, 5.4, 12), AMBAR, 0.015], [giro(0.22, [0.06, 0.03], 1.2, 5.0, 10), AMBAR], [estrella(0.1, [0.2, 0.2]), BLANCO], [estrella(0.06, [0.26, -0.08]), AZUL, 0.009]), tono: AMBAR, pared: 0x2c3648, genero: [telescopio, telescopio, bolaNieve], centro: fila(telescopio, 2, 2, 2) },
+  { nombre: 'telescopios', neon: trazos([giro(0.26, [-0.04, 0.02], 0.9, 5.4, 12), AMBAR, 0.015], [giro(0.22, [0.06, 0.03], 1.2, 5.0, 10), AMBAR], [estrella(0.1, [0.2, 0.2]), BLANCO], [estrella(0.06, [0.26, -0.08]), AZUL, 0.009]), tono: AMBAR, pared: 0x2c3648, genero: [telescopio, telescopio, bolaNieve], centro: fila(telescopio, 2, 2, 2) },
   { neon: trazos([[[-0.22, -0.34], [-0.26, -0.02], [-0.1, 0.12], [0.1, 0.12], [0.26, -0.02], [0.22, -0.34], [-0.22, -0.34]], ROSA, 0.015], [[[-0.07, 0.12], [-0.07, 0.26], [0.07, 0.26], [0.07, 0.12]], BLANCO], ...[0.18, 0.3, 0.42].map((y) => [recta([0.18, 0.26], [0.36, y - 0.04]), AZUL, 0.009] as const)), tono: ROSA, pared: 0x5a5054, genero: [perfume], centro: isla(perfume, 0.85, 6) },
   { neon: trazos([[[-0.24, 0.36], [-0.24, -0.36], [0.24, -0.36], [0.24, 0.36], [-0.24, 0.36]], AMBAR, 0.014], [[[0, 0.22], [0.13, 0], [0, -0.22], [-0.13, 0], [0, 0.22]], LILA], ...[-0.36, 0.36].flatMap((y) => [-0.16, 0, 0.16].map((x) => [recta([x, y], [x, y * 1.22]), BLANCO, 0.009] as const))), tono: AMBAR, pared: 0x54443a, genero: [alfombra], centro: fila(alfombra, 1.7, 3, 2.6) },
   { neon: trazos(...[-1, 1].flatMap((s) => [[[[0, 0.04], [s * 0.18, 0.32], [s * 0.38, 0.24], [s * 0.28, 0.02], [0, 0]] as Par[], AZUL, 0.015] as const, [[[0, 0], [s * 0.24, -0.06], [s * 0.24, -0.28], [s * 0.08, -0.24], [0, -0.06]] as Par[], LILA] as const]), [recta([0, 0.2], [0, -0.26]), BLANCO]), tono: AZUL, pared: 0x4c4a42, genero: [mariposa], centro: fila(mariposa, 1.6, 3) },
@@ -200,5 +218,5 @@ export const MAS_OFICIOS: readonly Oficio[] = [
   { neon: trazos([giro(0.27, [0, 0.1], -1.1, Math.PI + 1.1, 16), AZUL, 0.015], [[[-0.2, -0.16], [-0.26, -0.34], [0.26, -0.34], [0.2, -0.16], [-0.2, -0.16]], AMBAR], ...[[-0.1, 0.16], [0.08, 0.24], [0.1, 0], [-0.06, -0.02]].map(([x, y]) => [estrella(0.04, [x, y], 3), BLANCO, 0.009] as const)), tono: AZUL, pared: 0x3e464e, genero: [bolaNieve], centro: isla(bolaNieve, 0.85, 5) },
   { neon: trazos([[[-0.1, 0.32], [-0.24, 0.18], [-0.27, 0], [-0.24, -0.18], [-0.1, -0.32], [0.1, -0.32], [0.24, -0.18], [0.27, 0], [0.24, 0.18], [0.1, 0.32], [-0.1, 0.32]], AMBAR, 0.015], ...[-0.14, 0, 0.14].map((y) => [recta([-0.25, y], [0.25, y]), ROJO, 0.009] as const), [recta([0, -0.32], [0, -0.52]), BLANCO]), tono: AMBAR, pared: 0x3c3632, genero: [farolillo], centro: fila(farolillo, 1.5, 3), cuelga: (o, p, _t, i, azar) => farolillo(o, mas(p, 0, -0.1), 0.8, i, azar) },
   { neon: trazos([[[-0.34, 0.04], [-0.22, -0.26], [0.22, -0.26], [0.34, 0.04], [-0.34, 0.04]], ROJO, 0.015], [recta([0, 0.08], [0.32, 0.44]), BLANCO], [recta([0.08, 0.06], [0.4, 0.36]), BLANCO], [[[-0.16, 0.12], [-0.1, 0.24], [-0.2, 0.34], [-0.14, 0.46]], BLANCO, 0.009]), tono: AMBAR, pared: 0x4a3a30, genero: [cuenco], centro: isla(cuenco, 0.95, 4), terraza: true },
-  { neon: trazos([giro(0.34, [0, 0], 0, 6.28, 18), AZUL, 0.015], [giro(0.22, [0, 0], 0.3, 2.4, 8), AZUL, 0.009], [giro(0.1, [0, 0], 0, 6.28, 9), AMBAR], [giro(0.02, [0, 0], 0, 6.28, 5), BLANCO]), tono: MENTA, pared: 0x443e3c, genero: [disco], centro: gramofono },
+  { nombre: 'discos', neon: trazos([giro(0.34, [0, 0], 0, 6.28, 18), AZUL, 0.015], [giro(0.22, [0, 0], 0.3, 2.4, 8), AZUL, 0.009], [giro(0.1, [0, 0], 0, 6.28, 9), AMBAR], [giro(0.02, [0, 0], 0, 6.28, 5), BLANCO]), tono: MENTA, pared: 0x443e3c, genero: [disco], holgado: { talla: 0.7, paso: 0.86 }, centro: gramofono },
 ];

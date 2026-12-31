@@ -9,11 +9,14 @@ import { MAS_OFICIOS } from './generos';
 import { recorte } from './mobiliario';
 import { PLANTAS, VISTAS } from './materiales';
 import { dado, recortar, v, type Acabado, type Obra } from './obra';
+import { INTERIORES } from './interiores';
+import { letrero, type Letrero } from './letreros';
 import {
-  bajante, BASTO, bola, BRONCE, colgante, conFinura, cresteria, curvo, hojaViva, hojear, HIERRO, latigo, LATON, lirio, LUZ, mensula, moldura, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, rotulo, torno,
+  bajante, BASTO, bola, BRONCE, colgante, conFinura, cresteria, curvo, hojaViva, hojear, HIERRO, latigo, LATON, lirio, LUZ, mensula, moldura, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, torno,
   trozos, ventanal, VIDRIO, volado, type Par, type Tramo,
 } from './rico';
 import { toldo } from './vida';
+import { VIDEOJUEGOS } from './videojuegos';
 
 const CALOR = 0xffcd98;
 type Contorno = Par[];
@@ -206,19 +209,19 @@ function barandilla(o: Obra, camino: readonly Par[], y: number, cual: Baranda, f
   };
   moldura(o, camino, [[-0.03, y + 0.94], [0.03, y + 0.94], [0.04, y + 0.97], [0.03, y + 1], [-0.03, y + 1]], PAVON);
   moldura(o, camino, [[-0.012, y + 0.08], [0.012, y + 0.08], [0.012, y + 0.105], [-0.012, y + 0.105]], HIERRO);
-  const paso = (cual === 'aros' ? 0.42 : cual === 'ondas' ? 0.5 : 0.2) * (BASTO && cual !== 'aros' && cual !== 'ondas' ? 1.6 : 1);
+  const paso = (cual === 'aros' ? 0.42 : cual === 'ondas' ? 0.66 : 0.2) * (BASTO && cual !== 'aros' && cual !== 'ondas' ? 1.6 : 1);
   const n = Math.max(2, Math.round(total / paso));
   const w = total / n;
   const punto = (l: number, h: number, sale = 0) => { const [a, b] = en(Math.min(total, Math.max(0, l))); return v(a, y + h, b + sale); };
   for (let i = 0; i <= n; i++) {
-    if (cual === 'panza') o.tubo([punto(i * w, 0.1), punto(i * w, 0.3, 0.11), punto(i * w, 0.55, 0.05), punto(i * w, 0.94)], 0.011, i % 4 ? HIERRO : filo, { lados: 4, pasos: 7 });
+    if (cual === 'panza') o.tubo([punto(i * w, 0.1), punto(i * w, 0.3, 0.11), punto(i * w, 0.55, 0.05), punto(i * w, 0.94)], 0.011, i % 4 ? HIERRO : filo, { lados: trozos(5, 4), pasos: trozos(14, 7) });
     else o.tubo([punto(i * w, 0.1), punto(i * w, 0.94)], cual === 'rayos' ? 0.009 : 0.013, HIERRO, { lados: 4, pasos: 1, recto: true });
     if (i === n) break;
     if (cual === 'aros') {
       const [a, b] = [punto((i + 0.5) * w, 0.52), w * 0.44];
       o.poner('macizo', new THREE.TorusGeometry(b, 0.012, 4, trozos(20, 10)).scale(1, 1.6, 1).translate(a.x, a.y, a.z), i % 2 ? filo : HIERRO);
     }
-    if (cual === 'ondas') for (const s of [0, 1]) o.tubo([0, 0.25, 0.5, 0.75, 1].map((t) => punto((i + t) * w, 0.52 + Math.sin(t * 2 * Math.PI + s * Math.PI) * 0.3)), 0.012, s ? filo : HIERRO, { lados: 4, pasos: 10 });
+    if (cual === 'ondas') for (const s of [0, 1]) o.tubo(Array.from({ length: 13 }, (_, k) => punto((i + k / 12) * w, 0.52 + Math.sin((k / 12 + s / 2) * 2 * Math.PI) * 0.27)), 0.012, s ? filo : HIERRO, { lados: BASTO ? 8 : 6, pasos: BASTO ? 32 : 24 });
   }
   if (cual === 'rayos') moldura(o, camino, curvo([0.014, y + 0.5], [0.014, y + 0.6], 0.02, 2), filo);
 }
@@ -264,7 +267,16 @@ function planta(o: Obra, cual: Piso, [u0, u1]: Tramo, [y0, y1]: Tramo, c: Colore
     const ancho = Math.min(w - 1.2, alto * 1.5);
     const m = (u0 + u1) / 2;
     const marco = contorno(g.vano === 'gota' || g.vano === 'herradura' ? 'chaflan' : g.vano, [m - ancho / 2, m + ancho / 2], [y0 + 0.35, y1 - 0.35]);
-    hueco(o, [u0, u1], [y0, y1], marco, c, 'rectas', { cristal: false, luz: c.neon, grueso: 0.18 });
+    // A los lados, ventanas: la pared lisa parecía sin acabar.
+    const vecino = m - ancho / 2 - 0.4 - u0;
+    const conVentanas = vecino > 0.9;
+    const suyo: Tramo = conVentanas ? [u0 + vecino, u1 - vecino] : [u0, u1];
+    if (conVentanas) for (const [a, b] of [[u0, suyo[0]], [suyo[1], u1]] as const) {
+      const [centro, medio] = [(a + b) / 2, Math.min(0.75, (b - a) / 2 - 0.25)];
+      cuarto(o, [centro - medio, centro + medio], [y0 + 0.2, y1 - 0.1], semilla + Math.round(a), luz());
+      hueco(o, [a, b], [y0, y1], contorno(g.vano, [centro - medio, centro + medio], [y0 + 0.5, y1 - 0.4]), c, g.barras);
+    }
+    hueco(o, suyo, [y0, y1], marco, c, 'rectas', { cristal: false, luz: c.neon, grueso: 0.18 });
     const cartel = new THREE.PlaneGeometry(ancho + 0.1, alto, Math.ceil(ancho / 1.5), 1);
     const [x, y, tw, th] = [VISTAS.pantalla, VISTAS.flor, VISTAS.hoja][semilla % 3];
     recortar(cartel, semilla % 2 ? [x, y + th * 0.1, tw, th * 0.6] : [x + tw, y + th * 0.3, -tw, th * 0.6]);
@@ -360,7 +372,7 @@ function planta(o: Obra, cual: Piso, [u0, u1]: Tramo, [y0, y1]: Tramo, c: Colore
 
 type Bajo = 'persiana' | 'lunas' | 'mirador' | 'portada' | 'arcos' | 'rincon';
 /** La planta de la tienda. Devuelve por dónde se entra, para no poner nada delante. */
-function tienda(o: Obra, cual: Bajo, [u0, u1]: Tramo, alto: number, c: Colores, g: Gusto, oficio: Oficio, semilla: number, luz: number) {
+function tienda(o: Obra, cual: Bajo, [u0, u1]: Tramo, alto: number, c: Colores, g: Gusto, oficio: Oficio, semilla: number, luz: number, perfilado = true) {
   const [w, m] = [u1 - u0, (u0 + u1) / 2];
   const deLuz = Math.max(0.1, luz);
   if (cual !== 'persiana') local(o, [u0 + 0.05, u1 - 0.05], alto, oficio, semilla, luz);
@@ -426,7 +438,7 @@ function tienda(o: Obra, cual: Bajo, [u0, u1]: Tramo, alto: number, c: Colores, 
       const [a, b] = [u0 + (i * w) / n, u0 + ((i + 1) * w) / n];
       const mide = (b - a) / 2 - 0.26;
       const medio = (a + b) / 2;
-      hueco(o, [a, b], [0, alto], contorno(g.vano, [medio - mide, medio + mide], [i === suya ? 0 : 0.5, alto - 0.35]), c, i === suya ? 'rectas' : g.barras, { luz: semilla % 3 ? 0 : c.neon });
+      hueco(o, [a, b], [0, alto], contorno(g.vano, [medio - mide, medio + mide], [i === suya ? 0 : 0.5, alto - 0.35]), c, i === suya ? 'rectas' : g.barras, { luz: semilla % 3 || !perfilado ? 0 : c.neon });
       if (i === suya) tirador(o, medio, -0.02, c.filo);
       if (i) { hojaViva(o, v(a, alto - 1.15, 0.03), v(0, 1, 0.2), v(0, 0, 1), 0.62, 0.2, BRONCE, 0.7); lirio(o, v(a, alto - 0.5, 0.07), v(0, 0.3, 1), 0.15); }
     }
@@ -434,7 +446,7 @@ function tienda(o: Obra, cual: Bajo, [u0, u1]: Tramo, alto: number, c: Colores, 
   }
   // La portada: un hueco grande, de lado a lado, con las puertas en medio.
   const c1 = contorno(g.vano, [u0 + 0.45, u1 - 0.45], [0, alto - 0.28]);
-  hueco(o, [u0, u1], [0, alto], c1, c, g.barras === 'rombos' ? 'rectas' : g.barras, { luz: semilla % 2 ? 0xffc684 : c.neon, grueso: 0.2 });
+  hueco(o, [u0, u1], [0, alto], c1, c, g.barras === 'rombos' ? 'rectas' : g.barras, { luz: !perfilado ? 0 : semilla % 2 ? 0xffc684 : c.neon, grueso: 0.2 });
   for (const s of [-1, 1]) {
     // Al lado de las puertas, medio muro por dentro del cristal.
     const [a, b] = s < 0 ? [u0 + 0.75, m - 1.05] : [m + 1.05, u1 - 0.75];
@@ -552,11 +564,13 @@ function rematar(o: Obra, cual: Remate, [u0, u1]: Tramo, y: number, c: Colores, 
 
 // --- El neón ---
 
-type Trazo = 'esquina' | 'arco' | 'dintel' | 'gemelas' | 'nada';
+type Trazo = 'cornisa' | 'esquina' | 'arco' | 'dintel' | 'gemelas' | 'nada';
 function neones(o: Obra, cual: Trazo, [u0, u1]: Tramo, [y0, y1]: Tramo, tono: number) {
   const luz: Acabado = { tono, brillo: 4.5 };
   const linea = (puntos: readonly Par[], d: number) => {
-    o.tubo(puntos.map(([a, b]) => v(a, b, d)), 0.045, luz, { lados: 6, pasos: puntos.length * 5 });
+    // Un trozo cada pocos centímetros: con menos, en las curvas y donde se dobla la calle se veían tramos rectos.
+    const largo = puntos.slice(1).reduce((suma, [a, b], i) => suma + Math.hypot(a - puntos[i][0], b - puntos[i][1]), 0);
+    o.tubo(puntos.map(([a, b]) => v(a, b, d)), 0.045, luz, { lados: 8, pasos: Math.ceil(largo / (BASTO ? 0.08 : 0.12)) });
     for (const [a, b] of [puntos[1], puntos.at(-2)!]) o.caja('macizo', [a - 0.05, a + 0.05], [b - 0.05, b + 0.05], [d - 0.3, d], BRONCE);
   };
   const [m, h] = [(u0 + u1) / 2, y1 - y0];
@@ -564,6 +578,12 @@ function neones(o: Obra, cual: Trazo, [u0, u1]: Tramo, [y0, y1]: Tramo, tono: nu
   if (cual === 'arco') linea([[u0 + 0.2, y0 + 0.6], [u0 + 0.24, y0 + h * 0.6], [u0 + (m - u0) * 0.4, y1 - 0.5], [m, y1 - 0.15], [u1 - (m - u0) * 0.4, y1 - 0.5], [u1 - 0.24, y0 + h * 0.6], [u1 - 0.2, y0 + 0.6]], 0.42);
   if (cual === 'dintel') linea([[u0 + 0.3, y0 + 0.16], [m, y0 + 0.16], [u1 - 0.3, y0 + 0.16]], 0.62);
   if (cual === 'gemelas') for (const u of [u0 + 0.16, u1 - 0.16]) linea([[u, y0 + 0.6], [u, y0 + h * 0.5], [u, y1 - 0.5]], 0.36);
+  if (cual === 'cornisa') {
+    // La luz va escondida bajo la cornisa: baña la pared y no se ve el tubo.
+    o.caja('macizo', [u0 + 0.25, u1 - 0.25], [y1 - 0.47, y1 - 0.43], [0.02, 0.07], { tono: CALIDO, brillo: 1.7 });
+    for (const f of [0.2, 0.5, 0.8]) o.foco(u0 + (u1 - u0) * f, y1 - 0.75, 0.4, CALIDO, 1.5);
+    return;
+  }
   if (cual !== 'nada') for (const f of [0.2, 0.8]) o.foco(u0 + (u1 - u0) * f, cual === 'dintel' ? y0 : y0 + h * 0.6, 1, tono, 2, true);
 }
 
@@ -592,11 +612,44 @@ export interface Edificio {
   hacer(o: Obra): void;
 }
 
+/** Hasta dónde llega el primer tramo, en metros: antes del quiosco. */
+export const PRIMER_TRAMO = 136;
+/** Lo que lleva por fuera una casa puesta a mano: el letrero, sus líneas de luz y si se perfila el escaparate. */
+export interface Fachada {
+  /** El `nombre` de su oficio. */
+  vende: string;
+  /** Ya cerró: se adivina lo que hay dentro. */
+  apagada?: boolean;
+  bajo?: Bajo;
+  letrero: Letrero;
+  trazo: Trazo;
+  tono?: number;
+  perfilado?: boolean;
+}
+/**
+ * Las del primer tramo, en orden, a la izquierda y a la derecha (30-12-2026: menos arcos y letreros que no se repitan). Solo tres llevan línea de
+ * neón; las demás, luz escondida o nada. Las tiendas también van a mano (31-12-2026): aquí, las más trabajadas, y la de videojuegos.
+ */
+const f = (vende: string, letrero: Letrero, trazo: Trazo = 'nada', mas: Omit<Fachada, 'vende' | 'letrero' | 'trazo'> = {}): Fachada => ({ vende, letrero, trazo, ...mas });
+const CERRADA = '';
+export const PRIMERAS: Record<'-1' | '1', readonly Fachada[]> = {
+  '-1': [
+    f('juguetes', 'nada', 'cornisa'), f('videojuegos', 'banderola', 'nada', { bajo: 'lunas' }), f('barcos', 'placa', 'cornisa', { apagada: true }), f('bar', 'nada', 'arco', { tono: LILA }), f('pájaros', 'suelto'),
+    f('café', 'placa'), f(CERRADA, 'nada', 'cornisa'), f('discos', 'escudo', 'nada', { perfilado: true }), f('globos', 'banderola', 'cornisa', { apagada: true }),
+  ],
+  '1': [
+    f('barbería', 'placa'), f('muebles', 'escudo', 'cornisa'), f('acuario', 'nada'), f('arte', 'suelto', 'nada', { perfilado: true }), f('vinos', 'placa', 'cornisa'),
+    f('telescopios', 'banderola', 'nada', { apagada: true }), f(CERRADA, 'nada', 'esquina', { tono: FRIO }), f('botica', 'escudo'), f('lámparas', 'nada', 'cornisa'), f('caramelos', 'placa'),
+  ],
+};
+const TODOS = [...OFICIOS, ...MAS_OFICIOS, VIDEOJUEGOS];
+const A_MANO = new Map([...PRIMERAS[-1], ...PRIMERAS[1]].filter((q) => q.vende).map((q) => [q.vende, { ...TODOS.find((t) => t.nombre === q.vende)!, ...(INTERIORES[q.vende] && { interior: INTERIORES[q.vende] }) }]));
+
 /** Reparte por orden los edificios de la calle. Pide uno del ancho que haga falta. */
 export function urbanista() {
   const azar = dado(2027);
   const [oficio, color, vano, bajo, remate] = [
-    baraja([...OFICIOS, ...MAS_OFICIOS], azar), baraja(COLORES, azar), baraja<Vano>(['arco', 'ojiva', 'herradura', 'seta', 'chaflan', 'escalon', 'gota', 'ovalo', 'recto'], azar),
+    baraja(TODOS.filter((t) => !t.nombre || !A_MANO.has(t.nombre)), azar), baraja(COLORES, azar), baraja<Vano>(['arco', 'ojiva', 'herradura', 'seta', 'chaflan', 'escalon', 'gota', 'ovalo', 'recto'], azar),
     baraja<Bajo>(['lunas', 'mirador', 'portada', 'arcos', 'rincon', 'portada', 'mirador'], azar), baraja<Remate>(['cresteria', 'fronton', 'cupula', 'aletas', 'jardin', 'invernadero', 'ola', 'liso'], azar),
   ];
   const [barras, baranda, trazo, piso] = [
@@ -604,20 +657,25 @@ export function urbanista() {
     baraja<Trazo>(['esquina', 'nada', 'arco', 'dintel', 'nada', 'gemelas'], azar), baraja<Piso>(['huecos', 'corrido', 'mirador', 'galeria', 'huecos', 'roseton', 'mirador', 'pantalla'], azar),
   ];
   let cuenta = 0;
-  return (ancho: number): Edificio => {
+  return (ancho: number, aqui?: Fachada): Edificio => {
     const n = cuenta++;
     const c = color();
     // Una de cada diez ya echó la persiana. Las demás, cada una con su oficio, que no se repite en toda la vuelta.
     const cerrada = n % 10 === 6;
-    const suOficio = cerrada ? OFICIOS[0] : oficio();
+    const puesta = aqui && A_MANO.get(aqui.vende);
+    // A las puestas a mano se les gasta igual su suerte, para que las casas no cambien de forma.
+    if (puesta && !cerrada) azar();
+    const suOficio = puesta ?? (cerrada ? OFICIOS[0] : oficio());
     const g: Gusto = { vano: vano(), barras: barras(), baranda: baranda() };
     const conPortal = ancho > 8.2 && n % 3 !== 1;
-    const suBajo = cerrada ? 'persiana' : bajo((b) => b !== 'portada' || ancho < 11);
+    const deBajo = cerrada ? 'persiana' : bajo((b) => b !== 'portada' || ancho < 11);
+    const suBajo = aqui?.bajo ?? deBajo;
     const altoBajo = 3.7 + azar() * 0.9;
     const pisos = Array.from({ length: 1 + Math.floor(azar() * 2.4) }, () => ({ cual: piso((p) => ancho > 7 || p !== 'mirador'), alto: 2.75 + azar() * 0.7 }));
     const [suRemate, suTrazo] = [remate(), trazo()];
     // Una de cada tres, cerrada: solo luce el rótulo o ni eso (lo pidió el 30-12-2026, no todas encendidas).
-    const luz = azar() < 0.33 ? 0 : 0.6 + azar() * 0.4;
+    const deLuz = azar() < 0.33 ? 0 : 0.6 + azar() * 0.4;
+    const luz = !aqui ? deLuz : aqui.apagada ? 0 : Math.max(0.8, deLuz);
     const semilla = 300 + n * 7;
     const alto = altoBajo + 0.5 + pisos.reduce((s, p) => s + p.alto + 0.4, 0);
     const portal: Tramo = n % 2 ? [ancho - 2.1, ancho - 0.25] : [0.25, 2.1];
@@ -636,14 +694,14 @@ export function urbanista() {
           o.tubo([v(u, 0.7, 0.17), v(u, alto - 0.2, 0.17)], 0.018, c.filo, { lados: 5, pasos: 4, recto: true });
           if (k === n % 2 && n % 4 === 2) bajante(o, u + (k ? -0.3 : 0.3), alto, 0.22);
         }
-        tienda(o, suBajo, suya, altoBajo, c, g, suOficio, semilla, luz);
+        tienda(o, suBajo, suya, altoBajo, c, g, suOficio, semilla, luz, !aqui || aqui.perfilado);
         if (conPortal) portalVecinos(o, portal, altoBajo, c, g, semilla);
         const frente = (y: number, d = 0.02): Par[] => Array.from({ length: Math.ceil(ancho / 1.2) + 1 }, (_, i) => [(ancho * i) / Math.ceil(ancho / 1.2), d + 0 * y] as const);
         faja(o, frente(0), [altoBajo, altoBajo + 0.5], 0.3, n % 2 === 0);
         if (toldos) toldo(o, [suya[0] + 0.15, suya[1] - 0.15], altoBajo - 0.02, 1.0, 0.5, ([[0x283c40, 0xc8bca4], [0x2a3040, 0xc0b090], [0x2c2c30, 0xb89c74], [0x4a3626, 0xc8b89c], [0x34343a, 0xb0aca4]] as const)[Math.floor(n / 3) % 5]);
         else if (n % 3 === 1) for (let i = 0; i < 4; i++) mensula(o, 0.8 + (i * (ancho - 1.6)) / 3, altoBajo + 0.04, 0.34, 0.45);
         // El rótulo, al lado de la tienda, a otra altura cada vez.
-        if (!cerrada) rotulo(o, 0.4, altoBajo + 1.35 + (n % 3) * 0.35, 0.95, suOficio.neon, suOficio.tono);
+        if (!cerrada) letrero(o, aqui?.letrero ?? 'ovalo', 0.4, altoBajo + 1.35 + (n % 3) * 0.35, suOficio.neon, suOficio.tono, (suya[0] + suya[1]) / 2, altoBajo + 0.28);
         let y = altoBajo + 0.5;
         for (const [i, p] of pisos.entries()) {
           planta(o, p.cual, [0.25, ancho - 0.25], [y, y + p.alto], c, i % 2 ? { ...g, vano: g.vano === 'recto' ? 'arco' : g.vano, barras: g.barras === 'rectas' ? 'cuadros' : 'rectas' } : g, semilla + i * 3);
@@ -653,7 +711,7 @@ export function urbanista() {
         }
         if (n % 5 === 3) enredadera(o, Array.from({ length: 9 }, (_, i) => v((n % 2 ? 0.5 : ancho - 0.5) + Math.sin(i * 0.9) * 0.4, 0.3 + (i * (alto - 1.2)) / 8, 0.34)), 170, semilla);
         rematar(o, suRemate, [0.1, ancho - 0.1], alto, c, g, semilla);
-        neones(o, suTrazo, [0.25, ancho - 0.25], [altoBajo + 0.5, alto], c.neon);
+        neones(o, aqui?.trazo ?? suTrazo, [0.25, ancho - 0.25], [altoBajo + 0.5, alto], aqui?.tono ?? c.neon);
       }),
     };
   };

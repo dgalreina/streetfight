@@ -204,6 +204,11 @@ export class Efectos {
     this.chispas.sacudir(sitio, rumbo);
   }
 
+  /** El agua que llevaba dentro algo que se rompe. */
+  salpicar(sitio: THREE.Vector3, rumbo: THREE.Vector3) {
+    this.chispas.sacudir(sitio, rumbo, 0.3);
+  }
+
   nuevaEstela() {
     const estela = new Estela();
     estela.alArder = (de, a, base, dt) => this.chispas.desprender(de, a, base, dt);

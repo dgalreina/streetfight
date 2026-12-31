@@ -916,8 +916,24 @@ function hacerTienda(o: Obra, { u, puerta, cima, hombro, plantas, remate, vitrin
   rotulo(o, u1 + 0.12, plantas[0][0][1] + 1.35, 0.95);
 }
 
-/** La farola de la lámina d3: funda abierta que enseña la luz, dos tallos que se separan y una campana de cristal con costillas. */
+/** La farola de la lámina d3: funda abierta que enseña la luz, dos brazos que suben juntos y se abren, y una campana de cristal con costillas. */
 export const farola = (o: Obra) => conFinura(o, () => hacerFarola(o));
+
+/** Una barra que se dobla de lado, en el plano de `y` y `z`: ovalada, con lo ancha y lo gruesa que sea en cada sitio. */
+function cinta(o: Obra, curva: THREE.Curve<THREE.Vector3>, ancho: (t: number) => number, canto: (t: number) => number, acabado: Acabado, pasos: number, lados: number) {
+  const [P, L] = [trozos(pasos, 10), trozos(lados, 6)];
+  const forma = new THREE.PlaneGeometry(1, 1, L, P);
+  const { position, normal } = forma.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const [g, t] = [(position.getX(i) + 0.5) * 2 * Math.PI, position.getY(i) + 0.5];
+    const [q, va, a, b] = [curva.getPointAt(t), curva.getTangentAt(t), ancho(t), canto(t)];
+    const [x, z] = [Math.cos(g), Math.sin(g)];
+    position.setXYZ(i, q.x + x * a, q.y - va.z * z * b, q.z + va.y * z * b);
+    const n = v(x * b, -va.z * z * a, va.y * z * a).normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+  o.poner('macizo', forma, acabado);
+}
 
 function hacerFarola(o: Obra) {
   torno(o, [[0, 0.12], [0.3, 0.12], [0.32, 0.105], [0.32, 0.085], [0.36, 0.075], [0.375, 0.05], [0.375, 0]], { ...PAVON, aspero: 0.2 }, undefined, 44);
@@ -929,9 +945,10 @@ function hacerFarola(o: Obra) {
   }
   torno(o, [[0.2, 0.34], [0.215, 0.32], [0.215, 0.18], [0.235, 0.14], [0.26, 0.12]], PAVON, undefined, 40);
   torno(o, [[0.217, 0.35], [0.226, 0.335], [0.217, 0.32]], ORO, undefined, 40);
+  const LISO: Acabado = { tono: 0x3b3e44, metal: 1, aspero: 0.14 };
   // La funda de abajo y la de arriba, cortadas al bies: por delante se abren y se ve la luz.
   const funda = (abajo: (g: number) => number, arriba: (g: number) => number, r: (y: number) => number, filo: 'arriba' | 'abajo') => {
-    const forma = new THREE.CylinderGeometry(1, 1, 1, trozos(48, 18), trozos(10, 6), true);
+    const forma = new THREE.CylinderGeometry(1, 1, 1, trozos(48, 20), trozos(16, 10), true);
     const { position } = forma.attributes;
     const linea: THREE.Vector3[] = [];
     for (let i = 0; i < position.count; i++) {
@@ -941,7 +958,8 @@ function hacerFarola(o: Obra) {
       position.setXYZ(i, Math.sin(g) * r(y), y, Math.cos(g) * r(y));
     }
     forma.computeVertexNormals();
-    o.poner('macizo', forma, { ...PAVON, aspero: 0.17 });
+    // La de arriba, del mismo metal que los brazos: donde se juntan no se nota.
+    o.poner('macizo', forma, filo === 'abajo' ? LISO : { ...PAVON, aspero: 0.17 });
     for (let i = 0; i < 40; i++) {
       const g = (i / 40) * 2 * Math.PI;
       const y = (filo === 'arriba' ? arriba : abajo)(g);
@@ -950,41 +968,55 @@ function hacerFarola(o: Obra) {
     o.tubo(linea, 0.011, ORO, { lados: 5, pasos: 80, cerrado: true });
   };
   const frente = (g: number) => Math.max(0, Math.cos(g)) ** 0.7;
-  const grueso = (y: number) => 0.2 - 0.075 * THREE.MathUtils.smoothstep(y, 0.3, 3.4);
+  // Por arriba se va cerrando hasta perderse entre los dos brazos, que salen de dentro: sin escalón.
+  const grueso = (y: number) => 0.2 - 0.05 * THREE.MathUtils.smoothstep(y, 0.3, 2.6) - 0.09 * THREE.MathUtils.smoothstep(y, 2.6, 3.7);
   funda(() => 0.33, (g) => 2.5 - 1.72 * frente(g - 0.25), grueso, 'arriba');
-  funda((g) => 2.45 + 0.28 * frente(g + 0.3) - 0.25 * frente(g + Math.PI), () => 4, (y) => grueso(y) + 0.006, 'abajo');
+  funda((g) => 2.45 + 0.28 * frente(g + 0.3) - 0.25 * frente(g + Math.PI), () => 3.7, (y) => grueso(y) + 0.006, 'abajo');
   torno(o, [[0.128, 2.72], [0.148, 0.5]], { ...LUZ, brillo: 2.6 }, undefined, 24);
   for (const g of [-0.75, -0.1, 0.55, 1.2]) o.tubo([0.5, 1.5, 2.6].map((y) => v(Math.sin(g) * (grueso(y) - 0.012), y, Math.cos(g) * (grueso(y) - 0.012))), 0.011, ORO, { lados: 5, pasos: 6 });
-  // Del tronco nacen el tallo fino, que sostiene la campana por delante, y el ancho, que se echa atrás, da la vuelta por arriba y la abraza.
-  o.tubo([v(0, 3.7, 0.02), v(0, 4.2, 0.05), v(0, 4.7, 0.2), v(0, 5.05, 0.42), v(0, 5.3, 0.62)], (t) => 0.095 - t * 0.055, PAVON, { pasos: 24, lados: 10 });
-  o.tubo([v(0.05, 3.75, 0.05), v(0.045, 4.25, 0.09), v(0.035, 4.72, 0.245), v(0.03, 5.05, 0.47)], 0.014, ORO, { pasos: 18, lados: 5 });
-  const ancho = [v(0, 3.7, -0.02), v(0, 4.3, -0.1), v(0, 4.9, -0.33), v(0, 5.4, -0.66), v(0, 5.78, -0.92)];
-  // Hoja de metal: ancha por delante y fina de canto.
-  for (const s of [-1, 1]) o.tubo(ancho.map((q, i) => q.clone().add(v(s * (0.045 - i * 0.004), 0, 0))), (t) => 0.082 - t * 0.04, PAVON, { pasos: 30, lados: 9 });
-  o.tubo(ancho.map((q) => q.clone().add(v(0, 0.035, 0.085))), 0.02, { ...LUZ, brillo: 3.2 }, { pasos: 30, lados: 6 });
+  // Del tronco nacen dos brazos que suben juntos y se van abriendo: el de delante abraza la campana por detrás y se posa en su corona; el de
+  // atrás, una hoja ancha con su raya de luz, llega a la punta, dobla y pasa por encima hasta el borde de delante.
+  const c = v(0, 5.42, 1.12);
+  const [delante, detras, arco] = [
+    [[2.5, 0.05], [3.1, 0.052], [3.6, 0.075], [4.1, 0.14], [4.6, 0.24], [5.05, 0.33], [5.4, 0.375], [5.66, 0.46], [5.82, 0.66], [5.85, 0.9], [5.8, 1.08]],
+    [[2.5, -0.05], [3.1, -0.055], [3.6, -0.1], [4.1, -0.22], [4.6, -0.41], [5.05, -0.63], [5.45, -0.85], [5.74, -1]],
+    [[5.6, -0.93], [5.74, -1], [5.86, -1.03], [5.97, -0.96], [6.1, -0.74], [6.27, -0.25], [6.31, 0.32], [6.2, 0.9], [5.95, 1.4], [5.66, 1.71], [5.41, 1.83]],
+  ].map((l) => new THREE.CatmullRomCurve3(l.map(([y, z]) => v(0, y, z)), false, 'centripetal'));
+  const suave = THREE.MathUtils.smoothstep;
+  cinta(o, delante, (t) => 0.088 - 0.056 * suave(t, 0.12, 0.8), (t) => 0.066 - 0.036 * suave(t, 0.1, 0.8), LISO, 46, 14);
+  const [anchoDetras, cantoDetras] = [(t: number) => 0.088 + 0.012 * Math.sin(Math.PI * t) - 0.05 * suave(t, 0.7, 1), (t: number) => 0.066 - 0.034 * suave(t, 0.15, 0.85)];
+  cinta(o, detras, anchoDetras, cantoDetras, LISO, 40, 16);
+  cinta(o, arco, (t) => 0.038 + 0.014 * suave(t, 0.1, 0.35) - 0.03 * suave(t, 0.5, 1), (t) => 0.032 - 0.014 * suave(t, 0.4, 1), LISO, 56, 12);
+  // Pegado a un brazo: `x` hacia el lado y `sale` hacia la campana.
+  const junto = (curva: THREE.Curve<THREE.Vector3>, t0: number, t1: number, n: number, x: (t: number) => number, sale: (t: number) => number) => Array.from({ length: n + 1 }, (_, i) => {
+    const t = t0 + ((t1 - t0) * i) / n;
+    const va = curva.getTangentAt(t);
+    return curva.getPointAt(t).add(v(x(t), -va.z * sale(t), va.y * sale(t)));
+  });
+  const luz = new THREE.CatmullRomCurve3(junto(detras, 0.3, 0.97, 16, () => 0, cantoDetras), false, 'centripetal');
+  cinta(o, luz, (t) => 0.006 + 0.036 * Math.sin(Math.PI * Math.min(1, t * 1.1)) ** 0.6, () => 0.012, { ...LUZ, brillo: 3 }, 36, 8);
   for (const s of [-1, 1]) {
-    o.tubo(ancho.map((q) => q.clone().add(v(s * 0.05, 0.02, 0.07))), 0.012, ORO, { pasos: 30, lados: 5 });
-    o.tubo([v(s * 0.03, 5.76, -0.9), v(s * 0.05, 6.02, -0.62), v(s * 0.06, 6.2, -0.1), v(s * 0.06, 6.18, 0.45), v(s * 0.05, 5.98, 0.95), v(s * 0.02, 5.72, 1.4)], (t) => 0.034 - t * 0.014, s > 0 ? ORO : PAVON, { pasos: 36, lados: 7 });
+    o.tubo(junto(detras, 0.22, 0.985, 18, (t) => s * anchoDetras(t) * 0.72, (t) => cantoDetras(t) * 0.8), 0.009, ORO, { pasos: 40, lados: 5 });
+    o.tubo(junto(delante, 0.16, 0.97, 20, (t) => s * (0.088 - 0.056 * suave(t, 0.12, 0.8)) * 0.8, (t) => -(0.066 - 0.036 * suave(t, 0.1, 0.8)) * 0.7), 0.008, ORO, { pasos: 46, lados: 5 });
   }
-  bola(o, v(0, 5.79, -0.93), 0.055, ORO, 'macizo', 12);
-  // Hojas y zarcillos donde se abre.
-  const pone = (a: number, b: number) => v(0, b, a);
-  rizo(o, latigo([0.05, 4.35], 0.9, 0.85, 0.4, 7, 14), 0.014, ORO, pone, 5);
-  rizo(o, latigo([-0.15, 4.6], 1.2, 0.8, -1, -7.5, 14), 0.014, ORO, pone, 5);
-  for (const [z, y, dz, g, cual] of [[0.1, 4.4, 0.5, 1, 0], [0.24, 4.75, 0.9, -1, 1], [-0.22, 4.65, -0.7, 1, 1], [-0.45, 5.05, -0.9, -1, 0], [-0.1, 4.15, -0.4, -1, 0]]) hojaViva(o, v(g * 0.05, y, z), v(g * 0.8, 0.9, dz), v(g, 0.1, 0.4), 0.26, 0.11, cual ? ESMALTE : NACAR, 0.7);
+  o.tubo(junto(arco, 0.12, 0.98, 24, () => 0, (t) => -(0.032 - 0.014 * suave(t, 0.4, 1))), 0.01, ORO, { pasos: 56, lados: 5 });
+  bola(o, v(0, 5.4, 1.84), 0.034, ORO, 'macizo', 10);
+  // Sin hojas ni zarcillos: en la lámina no los lleva (lo señaló el 31-12-2026).
 
   // La campana.
-  const c = v(0, 5.42, 0.95);
   torno(o, [[0, 0.5], [0.02, 0.49], [0.035, 0.455], [0.02, 0.42], [0.04, 0.4], [0.05, 0.36]], ORO, c, 16);
   torno(o, [[0, 0.37], [0.2, 0.36], [0.215, 0.345], [0.2, 0.325], [0.13, 0.31], [0.15, 0.29], [0.25, 0.272], [0.27, 0.26], [0.27, 0.235], [0.46, 0.17], [0.62, 0.08], [0.7, 0.01], [0.715, -0.005], [0.71, -0.035], [0.66, -0.045]], { ...PAVON, aspero: 0.16 }, c, 56);
   for (const [r, y] of [[0.272, 0.248], [0.716, -0.018]]) o.poner('macizo', new THREE.TorusGeometry(r, 0.012, trozos(6, 3), trozos(56, 12)).rotateX(Math.PI / 2).translate(c.x, c.y + y, c.z), ORO);
   if (!BASTO) for (let i = 0; i < 32; i++) bola(o, v(c.x + Math.cos((i / 32) * 2 * Math.PI) * 0.665, c.y + 0.052, c.z + Math.sin((i / 32) * 2 * Math.PI) * 0.665), 0.014, ORO, 'macizo', 6);
-  const cuenco: Par[] = [[0.655, -0.04], [0.62, -0.11], [0.52, -0.2], [0.36, -0.275], [0.18, -0.315], [0.02, -0.325]];
-  torno(o, cuenco.slice(0, 3), { tono: 0xffcf98, brillo: 3.4 }, c, 40);
-  torno(o, cuenco.slice(2), { tono: 0xffe0b4, brillo: 5.2 }, c, 40);
+  // Más cálida por el borde que por el centro.
+  const CUENCO = trozos(12, 6);
+  const cuenco: Par[] = Array.from({ length: CUENCO + 1 }, (_, i, g = (i / CUENCO) * 0.49 * Math.PI) => [0.655 * Math.cos(g), -0.04 - 0.285 * Math.sin(g)]);
+  const corte = Math.round(CUENCO * 0.4);
+  torno(o, cuenco.slice(0, corte + 1), { tono: 0xffbf80, brillo: 1.7 }, c, 48);
+  torno(o, cuenco.slice(corte), { tono: 0xffd3a0, brillo: 2.5 }, c, 48);
   for (let i = 0; i < 8; i++) {
     const g = (i / 8) * 2 * Math.PI;
-    o.tubo(cuenco.map(([r, y]) => v(c.x + Math.cos(g) * (r + 0.006), c.y + y - 0.006, c.z + Math.sin(g) * (r + 0.006))), 0.012, BRONCE, { lados: 5, pasos: 14 });
+    o.tubo(cuenco.map(([r, y]) => v(c.x + Math.cos(g) * (r + 0.006), c.y + y - 0.006, c.z + Math.sin(g) * (r + 0.006))), 0.012, BRONCE, { lados: 5, pasos: 20 });
   }
   torno(o, [[0.05, -0.32], [0.06, -0.335], [0.03, -0.36], [0.02, -0.39], [0, -0.41]], ORO, c, 14);
   o.foco(c.x, c.y - 0.9, c.z, 0xffd09e, 26, true);

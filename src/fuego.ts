@@ -248,7 +248,7 @@ export class Fuego {
   }
 
   private choca({ sitio }: Bola) {
-    return sitio.y < alturaSuelo(this.bloques, sitio) + 0.08 || tocaPared(sitio, 0.12) || dentroDeBloque(this.bloques, sitio);
+    return sitio.y < alturaSuelo(this.bloques, sitio) + 0.08 || tocaPared(sitio, 0.12) || dentroDeBloque(this.bloques, sitio) || this.bloques.some((b) => b.rompible && sitio.y < b.y1 + POR_ENCIMA && Math.hypot(sitio.x - (b.x0 + b.x1) / 2, sitio.z - (b.z0 + b.z1) / 2) < (b.x1 - b.x0) / 2);
   }
 
   private estallar(b: Bola, tocado?: Luchador) {
@@ -257,6 +257,9 @@ export class Fuego {
     this.alEstallar?.(b.sitio, b.rumbo, b.carga, tocado);
   }
 }
+
+/** Sale de la mano más alta que las cajas y los jarrones: también los revienta si les pasa rozando. */
+const POR_ENCIMA = 0.5;
 
 /** Hasta dónde alcanza el estallido, en metros. */
 export const radioOnda = (carga: number) => 0.9 + 1.7 * carga;

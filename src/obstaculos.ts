@@ -44,18 +44,8 @@ caja(-15, 4.2, 0.2);
 caja(-16.2, 4.3);
 murete(-22, -3, 3.4);
 murete(15, -3.4, 3.2);
-caja(21, 4, 0.3);
-caja(22.2, 4.1);
-murete(30, -3.2);
-murete(37, 3.2);
-caja(52, 5);
-caja(53.2, 5.1, 0.2);
-caja(53.2, 5.1, 0.35, 1);
-caja(58, -4.6, 0.4);
-murete(70, 0, 5);
-murete(76, -5, 3, Math.PI / 2);
+// De aquí a los 90 m, nada: es donde sale Xemini, y se pelea mejor despejado (30-12-2026).
 caja(92, -4.4, 0.3);
-caja(93.4, -4.2, -0.1);
 murete(118, 3, 4);
 caja(126, -4, 0.6);
 tarima(145, 0, 8, 7, 6); // La primera plaza.

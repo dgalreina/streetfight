@@ -327,9 +327,9 @@ export class Chisporroteo extends THREE.Group {
   }
 
   /** El golpe le arranca de encima el agua de la lluvia, por el lado al que va. `sitio`, su pecho. */
-  sacudir(sitio: THREE.Vector3, rumbo: THREE.Vector3) {
+  sacudir(sitio: THREE.Vector3, rumbo: THREE.Vector3, cuanta = 1) {
     const p = new THREE.Vector3();
-    for (let i = 0; i < 230 * CUANTAS; i++) {
+    for (let i = 0; i < 230 * CUANTAS * cuanta; i++) {
       p.copy(sitio).add(alAzar(0.22));
       p.y += azar(0.5);
       const fuera = alAzar(1.5).addScaledVector(rumbo, 1 + 4 * Math.random() ** 2);

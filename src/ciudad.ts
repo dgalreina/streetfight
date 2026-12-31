@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { ACERA, enCalle, LARGO, libreHastaPared, mitad, tramo } from './calle';
 import { CALIDAD, EN_REFLEJO, ligera } from './ciudad/calidad';
-import { urbanista } from './ciudad/edificios';
+import { PRIMER_TRAMO, PRIMERAS, urbanista } from './ciudad/edificios';
 import { encima, ladoDerecho, ladoIzquierdo } from './ciudad/fachadas';
 import { LARGO_TRAMO } from './ciudad/medidas';
 import { abrirCielo, crearHalos, crearLluvia, crearTren, crearVapor, materialTren, moverTren, torres, viaducto } from './ciudad/fondo';
@@ -15,11 +15,15 @@ import { arbol, banco, bolardo, en, formasBrotes, jardinera, macetero } from './
 import { dado, Focos, Obra } from './ciudad/obra';
 import { estrado, monumento, quiosco } from './ciudad/plazas';
 import { farola } from './ciudad/rico';
+import { crearRompibles } from './ciudad/rompibles';
 import { crearSuelo } from './ciudad/suelo';
 import { alcantarilla, caidas, guirnalda, papelera, velador } from './ciudad/vida';
 import { prestar } from './destello';
 import { relampago } from './ciudad/tormenta';
 import { bloques, TONOS } from './obstaculos';
+
+/** Lo que se rompe (rompibles.ts) está hecho pero guardado: el usuario aún duda (31-12-2026). Con `?rompibles` se ve. */
+const CON_ROMPIBLES = new URLSearchParams(location.search).has('rompibles');
 
 /** Dónde empieza el trozo acabado, en metros del recorrido. */
 const EMPIEZA = 1;
@@ -129,7 +133,7 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
       const ancho = ((hasta - desde) * peso) / suma;
       const siguiente = ((hasta - desde) * (pesos[i + 1] ?? 0)) / suma;
       if (i % 2 === 0) o = trozo(s, s + ancho + siguiente, [lado]);
-      const casa = pide(ancho);
+      const casa = pide(ancho, s + ancho / 2 < PRIMER_TRAMO ? PRIMERAS[lado][i % PRIMERAS[lado].length] : undefined);
       porLaCalle(o!, s, lado, ancho);
       casa.hacer(o!);
       await respira();
@@ -259,6 +263,11 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
     await respira();
     escena.add(...mallas);
   }
+  const rompibles = CON_ROMPIBLES ? crearRompibles(materiales, focos) : undefined;
+  for (const r of rompibles?.todos ?? []) {
+    bloques.push(r.bloque as (typeof bloques)[number]);
+    escena.add(r.malla, ...r.copias);
+  }
   const sol = new THREE.DirectionalLight(0xbfd0ee, 1.5);
   const desde = new THREE.Vector3(5, 14, 7);
   sol.castShadow = true;
@@ -346,5 +355,5 @@ export async function crearCiudad(renderer: THREE.WebGPURenderer) {
     moverTren(tren, performance.now() / 1000);
   };
   if (import.meta.env.DEV) console.info('ciudad', ligera ? 'ligera' : 'alta', focos.todos.length, 'focos');
-  return { escena, seguir };
+  return { escena, seguir, rompibles };
 }

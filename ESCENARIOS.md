@@ -21,8 +21,12 @@ Lo aprendido con la ciudad de noche (`src/ciudad.ts` y `src/ciudad/`). Para otro
   enrosca), `hojaViva`, `lirio`, `pilastra`, `ventanal`, `balcon`, `rotulo`, y los metales (`PAVON`, `HIERRO`, `ORO`, `BRONCE`…).
 - **Edificios**: los del primer trozo, a mano (`fachadas.ts`, `casas.ts`, `enfrente.ts`). Los demás los reparte `urbanista`, en `edificios.ts`: bajo,
   plantas y remate sacados de barajas, sin repetir. Qué vende cada tienda, en `escaparates.ts` y `generos.ts` (`Oficio`: género, pared y dibujo del rótulo).
+- **Letreros**: `letreros.ts` (óvalo, banderola, placa, suelto, escudo, reloj o nada). Lo que lleva cada casa del primer tramo, en `PRIMERAS`, de `edificios.ts`.
+- **Curvas**: un tubo con pocos puntos sale a picos; una onda necesita al menos doce por vuelta, y en el móvil `fino` aún quita trozos.
+- **Tiendas del primer tramo**: a mano, por su `nombre` (`vende`, en `PRIMERAS`); las demás salen de la baraja. Una tienda con interior propio lo da en `interior` (ver `videojuegos.ts`), o en `INTERIORES`, de `interiores.ts`, por su nombre: `sala` hace las paredes y `armario` llena una pared.
+- **Portadas de juegos y discos**: `node blender/caratulas.mjs` las junta en `public/ciudad/caratulas.webp` y `discos.webp`, que se suben con lo demás.
 - **Lo demás**: `mobiliario.ts` (farolas, bancos, árboles), `vida.ts` (terrazas, toldos, guirnaldas), `plazas.ts`, `suelo.ts` (losas mojadas y
-  reflejo de verdad), `fondo.ts` (cielo, torres, tren, lluvia) y `materiales.ts` (muy pocos, para todo). `ciudad.ts` lo junta y lo coloca.
+  reflejo de verdad), `fondo.ts` (cielo con nubes, bruma que se traga la punta de las torres, torres, tren, lluvia) y `materiales.ts` (muy pocos, para todo). `ciudad.ts` lo junta y lo coloca.
 
 ## Cómo añadir algo
 - **Una tienda**: otro `Oficio` en `generos.ts`. **Un edificio**: otro bajo, planta o remate en las barajas de `edificios.ts`.

@@ -4,9 +4,10 @@ import { maceta, pila, reloj } from './casas';
 import { VISTAS } from './materiales';
 import { ALTO, X, Y } from './medidas';
 import { dado, v, type Acabado, type Obra } from './obra';
+import { letrero } from './letreros';
 import {
   armilar, balcon, BASTO, bola, BRONCE, butaca, colgante, conFinura, cresteria, curvo, ESMALTE, genero, hojaViva, hojear, hojita, HIERRO, lampara, latigo, LATON, libros, lirio, LUZ, mensula,
-  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, rotulo, salon, seguir, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Neon, type Par, type Tramo,
+  moldura, mostrador, NACAR, NOGAL, ORO, PAVON, pilastra, rizo, salon, seguir, sinGotas, torno, trozos, ventanal, VIDRIO, volado, type Neon, type Par, type Tramo,
 } from './rico';
 import { toldo } from './vida';
 
@@ -488,7 +489,7 @@ function ventanales(o: Obra) {
     for (const f of [0.25, 0.75]) o.foco(r0 + (r1 - r0) * f, y[0] + 1.3, 1, CALOR, i ? 0.9 : 1.5);
   }
   for (const [a, b] of [[r0 + 0.42, m - 0.2], [m + 0.2, r1 - 0.38]]) toldo(o, [a, b], bajo - 0.04, 0.95, 0.5, [0x6a1f2c, 0xd8c8a4]);
-  rotulo(o, r1 - 0.2, Y(500), 0.95, CLAVE, 0xffb060);
+  letrero(o, 'banderola', r1 - 0.2, Y(490), CLAVE, 0xffb060);
   faja(o, frente(r0, r1), [bajo, Y(580)], 0.3, true);
   for (let i = 0; i < 5; i++) mensula(o, r0 + 0.8 + (i * (r1 - r0 - 1.6)) / 4, bajo + 0.04, 0.34, 0.4);
   balcon(o, [r0 + 0.1, r1 - 0.1], [Y(364), Y(318)], 0.62, 5, 0.3);
@@ -615,7 +616,7 @@ function mirador(o: Obra) {
   o.tubo([v(c - 0.025, 0.34, 0.125), v(c - 0.025, Y(108), 0.125)], 0.014, ORO, { lados: 5, pasos: 1, recto: true });
   pilastra(o, b + 0.14, 0.24, [0, Y(104)], 0.24, 170);
 
-  rotulo(o, b + 0.14, Y(500), 0.95, PASTEL, 0xff7eb0);
+  letrero(o, 'suelto', b + 0.14, Y(500), PASTEL, 0xff7eb0);
 
   // La celosía: lamas de bronce con la luz por detrás.
   const [l0, l1] = [X(1428), X(1536)];
@@ -643,6 +644,9 @@ function esquina(o: Obra) {
   const curva: Par[] = [...Array.from({ length: n + 1 }, (_, i, g = Math.PI - ((i / n) * Math.PI) / 2) => [c0 + r + Math.cos(g) * r, 0.14 - r + Math.sin(g) * r] as const), [c1 - 0.26, 0.14]];
   o.caja('macizo', [-0.04, 0.03], [0, ALTO], [-1.7, 0.1], MURO);
   o.caja('macizo', [0, c0 + 0.05], [0, ALTO], [-1.75, 0.1 - r], MURO);
+  // La acera sigue hasta el paño ciego: si no, por el hueco de la esquina se veía el cielo.
+  const baldosa = new THREE.Shape([[0, 0.2], [c0 + r, 0.2], ...curva.slice(0, n + 1).reverse(), [0, 0.14 - r]].map(([u, d]) => new THREE.Vector2(u, d)));
+  o.planta('macizo', baldosa, [0.05, 0.146], { tono: 0x3e3e41, metal: 0.2, aspero: 0.3 }, 1);
   const plantas: [Tramo, Tramo][] = [[[0.32, Y(624)], [Y(624), Y(580)]], [[Y(580), Y(364)], [Y(364), Y(320)]], [[Y(320), Y(110)], [Y(110), ALTO]]];
   for (const [i, [y, banda]] of plantas.entries()) {
     cristalera(o, curva, y);
@@ -661,7 +665,7 @@ function esquina(o: Obra) {
   }
   moldura(o, curva, [[0.12, 0], [0.12, 0.2], ...curvo([0.1, 0.22], [0.02, 0.32], -0.02, 3), [-0.12, 0.34]], LISO);
   for (const u of [c0 + r + 0.6, c1 - 0.9]) hojaViva(o, v(u, Y(624) - 0.5, 0.17), v(0, 1, 0.2), v(0, 0, 1), 0.6, 0.24, BRONCE, 0.7);
-  rotulo(o, c1 - 0.05, Y(500), 0.95, RELOJ, 0xffc684);
+  letrero(o, 'reloj', c1 - 0.05, Y(500), RELOJ, 0xffc684);
   cresteria(o, [c0 + r, c1 - 0.2], ALTO, 0.1);
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { seVen } from './calle';
 import type { Disparos } from './disparos';
+import type { Rompibles } from './ciudad/rompibles';
 import { Choque } from './choque';
 import type { TOMAS } from './camara';
 import type { Efectos } from './efectos';
@@ -127,6 +128,9 @@ const MORDISCO = 10;
 /** Puntos de estilo por vencer a uno. */
 const VENCER = 25;
 
+/** Al romper algo de la calle: lo que se para el golpe, los puntos, hasta dónde rompe la voltereta y con qué fuerza salta en cada caso. */
+const DESTROZO = { pausa: 0.035, puntos: 5, voltereta: 0.45, flojo: 0.85, fuerte: 1.35 };
+
 const { clamp } = THREE.MathUtils;
 const ARRIBA = new THREE.Vector3(0, 0.6, 0);
 
@@ -219,6 +223,11 @@ class Filo {
 
   private rozado = -1;
 
+  /** La hoja pasa ahora por algo de pie de ese alto y ese radio. */
+  pasaPor(sitio: THREE.Vector3, alto: number, radio: number) {
+    return this.dueno.cortando && this.tocar(sitio, { bajo: 0, alto: alto + 0.3, radio }, 1) !== undefined;
+  }
+
   /** Recorre el camino de la hoja desde la imagen anterior: así no se salta a nadie aunque vaya muy rápida. */
   private tocar({ x, y, z }: THREE.Vector3, cuerpo: typeof DE_PIE, talla: number) {
     const abajo = new THREE.Vector3(x, y + cuerpo.bajo * talla, z);
@@ -283,6 +292,8 @@ export class Combate {
   alAtacar?: (tajo: Tajo) => void;
   /** Sofi, a quien también le pueden dar; y avisa de que ha mordido a uno. */
   mascota?: Sofi;
+  /** Lo que se rompe de la calle, si lo hay. */
+  rompibles?: Rompibles;
   alMorder?: (quien: Enemigo) => void;
   private movimiento = 0;
   private empezado = 0;
@@ -446,6 +457,7 @@ export class Combate {
     this.efectos.impacto(sitio.clone().setY(sitio.y + 0.1), ARRIBA, true, 1);
     this.efectos.temblar(0.14);
     sonido.estampida(0.8);
+    this.rompibles?.golpear((r) => r.sitio.distanceTo(sitio) < REVIENTA.radio + r.r, sitio, DESTROZO.fuerte);
     let toca = false;
     for (const rival of this.enemigos) {
       const direccion = rival.grupo.position.clone().sub(sitio);
@@ -509,6 +521,20 @@ export class Combate {
       });
       if (dtEnemigos > 0 && filo.dueno.cortando) this.rozarMascota(filo);
     }
+    if (dt > 0) this.destrozar();
+  }
+
+  /** Lo que se lleva por delante cada hoja, y él al rodar. */
+  private destrozar() {
+    const { rompibles, jugador } = this;
+    if (!rompibles) return;
+    const { position } = jugador.grupo;
+    if (jugador.cortando) {
+      const cuantos = rompibles.golpear((r) => this.delJugador.pasaPor(r.sitio, r.alto, r.r), position, jugador.tajo?.derriba || jugador.tajo?.pierna ? DESTROZO.fuerte : 1);
+      if (cuantos) this.pausa = Math.max(this.pausa, DESTROZO.pausa);
+    }
+    if (jugador.estado === 'esquiva') rompibles.golpear((r) => Math.abs(r.sitio.y - position.y) < 0.8 && Math.hypot(r.sitio.x - position.x, r.sitio.z - position.z) < r.r + DESTROZO.voltereta, position, DESTROZO.flojo);
+    for (const filo of this.deEnemigos) if (filo.dueno.cortando) rompibles.golpear((r) => filo.pasaPor(r.sitio, r.alto, r.r), filo.dueno.grupo.position);
   }
 
   /** Sofi clava los dientes: `cara`, si está colgado de ella. */
@@ -585,6 +611,7 @@ export class Combate {
 
   /** Estalla una bola de fuego: da de lleno a `tocado` y algo menos a los que estén cerca. */
   estallar(sitio: THREE.Vector3, rumbo: THREE.Vector3, carga: number, tocado?: Luchador) {
+    this.rompibles?.golpear((r) => Math.hypot(r.sitio.x - sitio.x, r.sitio.z - sitio.z) < radioOnda(carga) + r.r && seVen(r.sitio, sitio), sitio, 1 + 0.5 * carga);
     const llena = carga === 1;
     const lleno = Math.round(THREE.MathUtils.lerp(FUEGO.dano[0], FUEGO.dano[1], carga));
     const centro = new THREE.Vector3();

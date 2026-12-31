@@ -6,6 +6,15 @@ import { attribute, cameraPosition, color, float, floor, fract, fwidth, hash, li
 /** Dónde está cada cosa en vistas.webp y plantas.webp, de 0 a 1. Los pone blender/texturas_ciudad.py. */
 const de = (x: number, y: number, w: number, h: number) => [x / 1024, y / 1024, w / 1024, h / 1024] as const;
 export const VISTAS = { vidriera: de(8, 8, 464, 1008), pantalla: de(488, 8, 480, 720), hoja: de(488, 744, 200, 272), flor: de(712, 744, 200, 272) };
+/** Las de caratulas.webp: las pone blender/caratulas.mjs. Las carátulas son altas, menos la última, que es cuadrada, como las portadas de los discos. */
+const deSeis = (x: number, y: number, w: number, h: number) => [x / 1536, y / 1024, w / 1536, h / 1024] as const;
+export const CARATULAS = [...Array.from({ length: 8 }, (_, i) => deSeis(4 + (i % 4) * 256, 4 + Math.floor(i / 4) * 352, 248, 344)), deSeis(1028, 4, 248, 248)];
+export const PANTALLAS = [deSeis(4, 712, 504, 284), deSeis(516, 712, 504, 284)];
+/** Los discos que van delante: seis de Madonna. */
+export const PORTADAS = [[1028, 260], [1028, 516], [1028, 772], [1284, 4], [1284, 260], [1284, 516]].map(([x, y]) => deSeis(x, y, 248, 248));
+const CUANTOS_DISCOS = 60;
+/** Los demás, en discos.webp, cada uno distinto. */
+export const DISCOS = Array.from({ length: CUANTOS_DISCOS }, (_, i) => [(2 + (i % 8) * 160) / 1280, (2 + Math.floor(i / 8) * 160) / 1280, 156 / 1280, 156 / 1280] as const);
 export const PLANTAS = {
   verde: [0, 1, 2, 3].map((i) => de(8 + i * 256, 8, 240, 240)),
   rosa: [0, 1, 2, 3].map((i) => de(8 + i * 256, 264, 240, 240)),
@@ -36,6 +45,8 @@ export const sinLuces = () => lights([]);
 
 export async function crearMateriales() {
   const [vistas, plantas, piedra] = await Promise.all([abrirTextura('vistas.webp'), abrirTextura('plantas.webp'), abrirTextura('piedra.webp', true)]);
+  // Si no llegan, en su sitio salen trozos de vidriera.
+  const [caratulas, discos] = await Promise.all(['caratulas.webp', 'discos.webp'].map((n) => abrirTextura(n).catch(() => vistas)));
 
   const macizo = new THREE.MeshStandardNodeMaterial();
   macizo.colorNode = tono.mul(mx_noise_float(positionWorld.mul(5)).mul(0.13).add(1));
@@ -64,6 +75,11 @@ export async function crearMateriales() {
   const vista = new THREE.MeshBasicNodeMaterial();
   vista.colorNode = texture(vistas).rgb.mul(tono).mul(acabado.z);
 
+  const caratula = new THREE.MeshBasicNodeMaterial();
+  caratula.colorNode = texture(caratulas).rgb.mul(tono).mul(acabado.z);
+  const disco = new THREE.MeshBasicNodeMaterial();
+  disco.colorNode = texture(discos).rgb.mul(tono).mul(acabado.z);
+
   const cristalina = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   cristalina.colorNode = texture(vistas).rgb.mul(acabado.z);
 
@@ -85,21 +101,43 @@ export async function crearMateriales() {
   hojas.opacityNode = planta.a;
   hojas.emissiveNode = planta.rgb.mul(tono).mul(luz.mul(1.1).add(0.05));
 
-  // Torres: ventanas encendidas al azar. De lejos se funden, para que no parpadeen.
-  const torre = new THREE.MeshStandardNodeMaterial({ metalness: 0.75, roughness: 0.3 });
-  const v = uv().div(vec2(0.55, 1.25));
-  const suerte = hash(floor(v.x).add(floor(v.y).mul(131)).add(acabado.y.mul(7919)).add(20000));
-  const columna = hash(floor(v.x.div(3)).add(acabado.y.mul(4111)).add(800));
-  const planta2 = hash(floor(v.y).add(acabado.y.mul(977)).add(5000));
+  // Torres: muros de cristal mojado, con montantes finos y ventanas estrechas (31-12-2026: eran cuadrados amarillos lisos, como pegatinas).
+  // Las habitaciones son de dos ventanas y comparten luz; hay plantas enteras a oscuras. De lejos se funden, para que no parpadeen.
+  const torre = new THREE.MeshStandardNodeMaterial({ metalness: 0.85 });
+  const v = uv().div(vec2(0.5, 1.7));
+  const [suya1, suya2] = [acabado.y.mul(7919), acabado.y.mul(977)];
+  const piso = floor(v.y);
+  const cuarto = hash(floor(v.x.div(2)).add(piso.mul(131)).add(suya1).add(20000));
+  const paño = hash(floor(v.x).add(piso.mul(57)).add(suya1).add(900));
+  const planta2 = hash(piso.add(suya2).add(5000));
   const dentro = fract(v);
-  const marco = smoothstep(0.06, 0.12, dentro.x).mul(smoothstep(0.94, 0.88, dentro.x)).mul(smoothstep(0.12, 0.2, dentro.y)).mul(smoothstep(0.86, 0.78, dentro.y));
-  const lejos = smoothstep(0.3, 1.1, fwidth(v.y).max(fwidth(v.x)));
-  const encendida = step(float(0.93).sub(step(0.86, planta2).mul(0.45)).sub(step(0.8, columna).mul(0.3)), suerte);
-  const calor = mix(color(0xffb765), color(0xbfdcff), step(0.93, fract(suerte.mul(53))));
-  // Costillas de arriba abajo, cada pocas ventanas.
-  const costilla = smoothstep(0.14, 0.08, fract(v.x.div(3)).sub(0.5).abs());
-  torre.colorNode = tono.mul(costilla.mul(0.9).add(0.75));
-  torre.emissiveNode = calor.mul(mix(encendida.mul(marco).mul(fract(suerte.mul(17)).pow(2).mul(1.1).add(0.12)), float(0.045), lejos)).mul(acabado.z).add(tono.mul(luz));
+  const borde = fwidth(v);
+  const suave = (a: number, b: number, x: THREE.Node<'float'>, w: THREE.Node<'float'>) => smoothstep(float(a).sub(w), float(a).add(w), x).mul(smoothstep(float(b).add(w), float(b).sub(w), x));
+  const marco = suave(0.13, 0.87, dentro.x, borde.x.mul(0.7).add(0.02)).mul(suave(0.2, 0.84, dentro.y, borde.y.mul(0.7).add(0.01)));
+  const lejos = smoothstep(0.5, 1.4, borde.y.max(borde.x));
+  // Pocas encendidas, y en las plantas de oficinas, casi todas.
+  const encendida = step(float(0.8).sub(step(0.88, planta2).mul(0.45)).add(step(planta2, 0.22).mul(0.17)), cuarto).mul(step(0.16, paño));
+  const fuerza = fract(cuarto.mul(311)).pow(1.8).mul(1.5).add(0.22).mul(paño.mul(0.5).add(0.6));
+  // Por dentro: más luz junto al techo, un estor a media altura y, abajo, los muebles a contraluz.
+  const alta = dentro.y.sub(0.2).div(0.64);
+  const estor = smoothstep(fract(paño.mul(37)).mul(0.9).add(0.3), fract(paño.mul(37)).mul(0.9).add(0.33), alta).mul(0.55).oneMinus();
+  const vida = alta.mul(0.75).add(0.4).mul(estor).mul(step(alta, fract(paño.mul(71)).mul(0.3)).mul(0.6).oneMinus());
+  const calor = mix(mix(color(0xff9d4a), color(0xffd9a4), fract(cuarto.mul(97))), color(0xb8d4f0), step(0.88, fract(cuarto.mul(53))));
+  // Montante fino entre paños, uno gordo cada seis, y el canto de cada forjado.
+  const montante = smoothstep(0.36, 0.48, dentro.x.sub(0.5).abs());
+  const costilla = smoothstep(0.42, 0.47, fract(v.x.div(6)).sub(0.5).abs());
+  const forjado = smoothstep(0.1, 0.04, dentro.y);
+  // El cristal refleja la noche: más cuanto más de lado se mira, y a tiras, por el agua que escurre.
+  const cara = attribute<'vec3'>('normal', 'vec3');
+  const ladeado = float(1).sub(cameraPosition.sub(positionWorld).normalize().dot(cara).abs());
+  const agua = mx_noise_float(vec3(uv().x.mul(2.4), uv().y.mul(0.09), suya2)).mul(0.5).add(0.6);
+  const reflejo = vec3(0.075, 0.115, 0.165).mul(ladeado.pow(2.5).mul(1.5).add(0.12)).mul(agua).mul(paño.mul(0.35).add(0.75));
+  torre.colorNode = tono.mul(montante.mul(0.5).add(costilla.mul(1.1)).add(forjado.mul(0.5)).add(0.7));
+  torre.roughnessNode = costilla.max(forjado).mul(0.25).add(0.16);
+  // Un hilo de luz azul de arriba abajo, en una costilla de cada muchas.
+  const hilo = smoothstep(0.47, 0.49, fract(v.x.div(6)).sub(0.5).abs()).mul(step(0.86, hash(floor(v.x.div(6).add(0.5)).add(suya1).add(77)))).mul(lejos.oneMinus());
+  const ventanas = calor.mul(mix(encendida.mul(marco).mul(vida).mul(fuerza).mul(1.5), float(0.085), lejos)).mul(acabado.z);
+  torre.emissiveNode = ventanas.add(reflejo.mul(costilla.mul(0.6).oneMinus())).add(vec3(0.12, 0.42, 0.62).mul(hilo)).add(tono.mul(luz));
 
   // Las hojas y las flores del PC, que el aire mueve un poco.
   const verde = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, metalness: 0, roughness: 0.22 });
@@ -112,7 +150,7 @@ export async function crearMateriales() {
   const aire = sin(time.mul(1.7).add(positionLocal.x.mul(1.3)).add(positionLocal.z.mul(1.9))).add(sin(time.mul(4.1).add(positionLocal.z.mul(7)))).mul(0.006);
   verde.positionNode = positionLocal.add(vec3(aire, aire.mul(0.4), aire));
 
-  const todos = { macizo, verde, piedra: pared, vista, cristalina, cristal, hojas, torre };
+  const todos = { macizo, verde, piedra: pared, vista, caratula, disco, cristalina, cristal, hojas, torre };
   const copia = new THREE.MeshBasicNodeMaterial({ name: 'ciudad-reflejo', side: THREE.DoubleSide });
   copia.colorNode = tono.mul(BRILLO);
   for (const [nombre, m] of Object.entries(todos)) {

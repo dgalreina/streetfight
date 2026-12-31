@@ -76,6 +76,8 @@ export class Obra {
   /** Lo pequeño, que de lejos no se distingue: va aparte y solo se dibuja de cerca. */
   readonly menudos = new Map<string, Monton>();
   private delgado = false;
+  /** Que lo pequeño no vaya aparte: todo en la misma malla. */
+  junto = false;
   readonly brotes = new Map<Brote, { matriz: THREE.Matrix4; tono: THREE.Color }[]>();
   readonly focos: Foco[] = [];
   /** Con lo que se choca. */
@@ -119,7 +121,7 @@ export class Obra {
     if (material !== 'vista' && material !== 'torre' && brillo < 2) {
       forma.computeBoundingBox();
       forma.boundingBox!.getSize(L);
-      if (this.delgado || Math.max(L.x, L.y, L.z) < MENUDO) donde = this.menudos;
+      if (!this.junto && (this.delgado || Math.max(L.x, L.y, L.z) < MENUDO)) donde = this.menudos;
     }
     const m = donde.get(material) ?? new Monton(material !== 'macizo');
     donde.set(material, m);

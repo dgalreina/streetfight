@@ -127,5 +127,5 @@ export function crearEscena() {
     sol.target.position.set(cerca(x), 0, cerca(z));
     sol.position.copy(sol.target.position).add(desde);
   };
-  return { escena, seguir };
+  return { escena, seguir, rompibles: undefined };
 }

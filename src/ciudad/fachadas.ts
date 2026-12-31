@@ -17,6 +17,8 @@ const BARRA: Acabado = { tono: 0x3a3733, metal: 0.9, aspero: 0.3 };
 const PIEDRA: Acabado = { tono: 0xffffff };
 export const CALIDA: Acabado = { tono: 0xffc684, brillo: 5 };
 export const CIAN: Acabado = { tono: 0x4fd8ff, brillo: 4.5 };
+/** El de las torres, más suave que el neón de la calle. */
+export const CELESTE: Acabado = { tono: 0x5cb4e6, brillo: 1.5 };
 const CALOR = 0xffcd98;
 
 type Tramo = readonly [number, number];
@@ -287,7 +289,6 @@ export function encima(o: Obra, u: Tramo, desde: number, alto: number, atras: nu
     o.caja('macizo', [x2 - 0.1, x2 + 0.1], [corte, desde + alto + 1.5], [-atras - 1.9, -atras - 1.62], METAL);
   }
   o.caja('macizo', [u[0], u[1]], [corte - 0.1, corte + 0.75], [-atras - 0.1, -atras + 0.12], METAL);
-  o.caja('macizo', [u[0], u[1]], [corte - 0.24, corte - 0.1], [-atras - 0.1, -atras + 0.16], { ...CALIDA, brillo: 2 });
   const jardin = dado(semilla + 3);
   for (let x = u[0] + 0.5; x < u[1] - 0.3; x += 0.7 + jardin() * 0.8) {
     const r = 0.35 + jardin() * 0.4;
@@ -295,8 +296,8 @@ export function encima(o: Obra, u: Tramo, desde: number, alto: number, atras: nu
   }
   for (const l of lineas) {
     const x = u[0] + (u[1] - u[0]) * l;
-    o.caja('macizo', [x - 0.09, x + 0.09], [desde + 1, corte - 0.4], [-atras, -atras + 0.12], CIAN);
-    o.caja('macizo', [x - 0.09, x + 0.09], [corte + 1, desde + alto * 0.9], [-atras - 1.8, -atras - 1.68], CIAN);
+    o.caja('macizo', [x - 0.04, x + 0.04], [desde + 1, corte - 0.4], [-atras + 0.18, -atras + 0.26], CELESTE);
+    o.caja('macizo', [x - 0.04, x + 0.04], [corte + 1, desde + alto * 0.9], [-atras - 1.66, -atras - 1.58], CELESTE);
   }
 }
 
