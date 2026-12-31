@@ -1,0 +1,62 @@
+{
+ "entrada": [
+  [
+   "Hasta aquí has llegado.",
+   "baja"
+  ],
+  [
+   "Da media vuelta. No lo repetiré.",
+   "firme"
+  ],
+  [
+   "Ya sé cómo peleas. No te va a bastar.",
+   "baja"
+  ],
+  [
+   "Saca la espada. Acabemos con esto.",
+   "firme"
+  ],
+  [
+   "He enterrado a mejores.",
+   "baja"
+  ],
+  [
+   "Esta calle es mía. Tú sobras.",
+   "firme"
+  ],
+  [
+   "Vienes solo. Primer error.",
+   "baja"
+  ],
+  [
+   "Un paso más y no habrá otro.",
+   "baja"
+  ]
+ ],
+ "muerte": [
+  [
+   "¡Aaaah! Volveré… a encontrarte…",
+   "muere"
+  ],
+  [
+   "¡Aaagh! No era… el final…",
+   "muere"
+  ],
+  [
+   "¡Aaaagh! Nos veremos… otra vez…",
+   "muere"
+  ],
+  [
+   "¡Nooo! Esto… no acaba… aquí…",
+   "muere"
+  ],
+  [
+   "¡Aaagh! La próxima vez… caerás tú…",
+   "muere"
+  ],
+  [
+   "¡Aaaah! Te estaré… esperando…",
+   "muere"
+  ]
+ ]
+}

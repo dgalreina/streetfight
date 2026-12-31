@@ -61,7 +61,9 @@ export class Mente {
 
   /** `alDecidir`, en cuanto sabe qué hacer; `alHablar`, cuando ya tiene voz; `alAcabar`, siempre, salvo que se corte antes. */
   async pensar(ve: string, alDecidir: (que: Decision) => void, alHablar: (audio: ArrayBuffer) => void, alAcabar: () => void) {
-    if (!this.activa || this.corte) return;
+    if (this.corte) return;
+    // Sin saldo: que no se quede plantada esperando.
+    if (!this.activa) return alAcabar();
     const corte = (this.corte = new AbortController());
     const desde = performance.now();
     const tarda = () => (performance.now() - desde) / 1000;

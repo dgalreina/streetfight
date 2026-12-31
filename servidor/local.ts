@@ -70,7 +70,7 @@ export function mandoLocal(claves: Claves): Plugin {
           const datos = await leer(peticion);
           // Con `?muda`, para las pruebas, piensa pero no gasta voz.
           const muda = peticion.url?.includes('muda');
-          const sirve = claves.eleven || claves.chirp;
+          const sirve = claves.eleven;
           if (!sirve || ++encargos > TOPE_FRASES) {
             logger.warn(sirve ? 'Xemini: tope de veces; pelea callada hasta reiniciar.' : 'Xemini: falta ELEVENLABS_API_KEY en .env; no hablará.');
             respuesta.statusCode = 503;
@@ -78,7 +78,7 @@ export function mandoLocal(claves: Claves): Plugin {
           }
           const empieza = performance.now();
           const pasa = () => ((performance.now() - empieza) / 1000).toFixed(1);
-          for await (const entrega of pensar(datos, muda ? { ...claves, eleven: '', chirp: '' } : claves, corte.signal)) {
+          for await (const entrega of pensar(datos, muda ? { ...claves, eleven: '' } : claves, corte.signal)) {
             if (!respuesta.headersSent) respuesta.setHeader('Content-Type', 'application/x-ndjson');
             respuesta.write(`${JSON.stringify(entrega)}\n`);
             if ('decide' in entrega) logger.info(`Xemini, ${pasa()} s: ${entrega.decide.hace}${entrega.decide.dice ? ` (${entrega.decide.tono}) «${entrega.decide.dice}»` : ', callada'}\n  Ha visto: ${(datos as { ve?: string }).ve}`);

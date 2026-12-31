@@ -3,6 +3,7 @@
  * hacer y si dice algo. Peleando no habla, solo grita (lo pidió el 29-12-2026): habla al verlo, cuando él la deja libre y al ganar.
  */
 import { GOLPE_FINAL } from './combate';
+import { Grabadas } from './grabadas';
 import type { Vector3 } from 'three/webgpu';
 import type { Jugador } from './jugador';
 import { TOMA_AIRE, type Latigadora } from './latigadora';
@@ -19,8 +20,8 @@ const PIENSA = { libre: 0.15, trasHablar: 9, trasPensar: 6, aburrida: 12 };
 const VALE = 4;
 /** Segundos que se atiene a lo que ha decidido. */
 const PLAN = 7;
-/** Lo que se espera a que esté pensada la primera frase, ya delante de él; y al ganar, a empezar el gesto. */
-const TARDA = { llega: 12, gana: 0.9 };
+/** Lo que se espera a que esté pensada la primera frase, ya delante de él, antes de decir una grabada; y al ganar, a empezar el gesto. */
+const TARDA = { llega: 2.5, gana: 0.9 };
 /**
  * Sus últimas palabras. Las piensa antes, cuando le queda poca vida (esa parte), para soltarlas sin esperas en el golpe que la mata: una sola
  * toma, con el grito de dolor y la frase (lo pidió el 30-12-2026: el grito aparte y la frase en calma no parecían la misma).
@@ -68,6 +69,7 @@ const veces = (n: number) => (n === 1 ? 'una vez' : n === 2 ? 'dos veces' : n ==
 
 export class Solista {
   readonly mente = new Mente();
+  private readonly grabadas = new Grabadas();
   /** Lo que ha pasado desde la última vez que pensó, por orden, y cuántas veces seguidas. */
   private notas: { que: string; veces: number }[] = [];
   /** Cómo pelea él, en toda la pelea. */
@@ -270,19 +272,23 @@ export class Solista {
       ve,
       ({ dice, hace }) => {
         this.sinPensar = 0;
-        if (dice && !this.saludo) this.primera = dice;
-        this.dijo = dice || this.dijo;
-        // Ya apuntada la pelea: lo último que dijo es esto.
-        if (dice && this.acabada) {
-          this.peleas.at(-1)!.dijo = dice;
-          this.guardar();
-        }
         this.dicho = dice;
         // Al llegar y al ganar no hay nada que hacer aún: solo hablar.
         if (!aunque && this.saludo) this.ella.plan = { que: hace, queda: PLAN };
         if (!dice) this.ella.pensando = false;
       },
-      (audio) => (this.lista = { audio, dice: this.dicho, edad: 0 }),
+      (audio) => {
+        // Solo cuenta como dicho si tiene voz.
+        const dice = this.dicho;
+        this.lista = { audio, dice, edad: 0 };
+        if (!this.saludo) this.primera = dice;
+        this.dijo = dice;
+        // Ya apuntada la pelea: lo último que dijo es esto.
+        if (this.acabada) {
+          this.peleas.at(-1)!.dijo = dice;
+          this.guardar();
+        }
+      },
       () => {
         if (!this.lista) this.ella.pensando = false;
       },
@@ -302,6 +308,7 @@ export class Solista {
     if (!this.saludo) {
       // Lo está apuntando: se lo dice en cuanto lo tenga.
       this.caido += dt;
+      if (!this.lista && (!this.mente.pensando || this.caido > TARDA.llega)) this.grabada();
       if (this.lista) {
         this.voces.soltar(this.ella, this.lista.audio, Math.max(0, 0.75 - this.caido));
         this.lista = undefined;
@@ -326,6 +333,16 @@ export class Solista {
     // Se planta y lo mira mientras piensa.
     this.ella.pensando = true;
     this.pensar(`${novedades ? `Desde la última vez, por orden: ${novedades}.` : 'No ha pasado nada desde la última vez.'} ${this.ahora} Tienes un respiro.`);
+  }
+
+  /** No ha llegado lo que iba a decirle: una grabada, y que se acuerde de haberla dicho. */
+  private grabada() {
+    this.mente.cortar();
+    const frase = this.grabadas.otra('entrada');
+    if (!frase) return;
+    this.lista = { ...frase, edad: 0 };
+    this.primera = this.dijo = frase.dice;
+    this.nota(`le has dicho «${frase.dice}»`);
   }
 
   private soltar() {
@@ -358,11 +375,13 @@ export class Solista {
   /** Piensa ya lo que dirá si la vence: se lo guarda hasta entonces. */
   private presentir() {
     this.presentido = true;
+    // Si no le da tiempo a pensarlas, dirá unas grabadas.
+    this.ella.muereHablando = this.grabadas.tiene('muerte');
     const dichas = this.peleas.map((p) => p.dijo).filter(Boolean);
     const ultimas = this.novedades;
     this.despedida.heredar(this.mente);
     void this.despedida.pensar(
-      `Estás a punto de caer. Lo que digas ahora no lo oirá todavía: es lo que te saldrá si el siguiente golpe acaba con este cuerpo. Esta vez no te calles, y usa el tono «muere». Primero, un grito de dolor escrito (como «¡Aaaah!», «¡Aaagh!» o «¡Nooo…!»), y detrás, entrecortadas con puntos suspensivos, muy pocas palabras tuyas, cinco como mucho, por lo que ha pasado en esta pelea, que sepa que esto no acaba aquí. ${ultimas ? `Lo último, por orden: ${ultimas}. ` : ''}${this.ahora}${dichas.length ? ` No repitas nada de esto, que ya se lo dijiste: ${dichas.map((d) => `«${d}»`).join(' ')}.` : ''}`,
+      `Estás a punto de caer. Lo que digas ahora no lo oirá todavía: es lo que te saldrá si el siguiente golpe acaba con este cuerpo. Esta vez no te calles, y usa el tono «muere». Primero, un grito de dolor escrito (como «¡Aaaah!», «¡Aaagh!» o «¡Nooo…!»), y detrás, entrecortadas con puntos suspensivos, muy pocas palabras tuyas, seis como mucho, siempre con la misma idea dicha a tu manera: caes, pero os volveréis a ver (como «Volveré… a encontrarte…» o «No era… el final…», sin copiarlas). ${ultimas ? `Lo último, por orden: ${ultimas}. ` : ''}${this.ahora}${dichas.length ? ` No repitas nada de esto, que ya se lo dijiste: ${dichas.map((d) => `«${d}»`).join(' ')}.` : ''}`,
       ({ dice, tono }) => (this.adios = dice && tono === 'muere' ? { dice } : undefined),
       (audio) => {
         if (!this.adios || this.acabada) return;
@@ -373,7 +392,7 @@ export class Solista {
     );
   }
 
-  /** La ha vencido: suelta lo que tenía pensado (lo pidió el 30-12-2026: cada vez lo que ella quiera). Si no estaba listo, solo grita. */
+  /** La ha vencido: suelta lo que tenía pensado (lo pidió el 30-12-2026: cada vez lo que ella quiera; el 31, siempre que muere pero volverán a verse). Si no estaba listo, unas grabadas. */
   private morir() {
     if (!this.acabada) {
       this.mente.cortar();
@@ -381,7 +400,7 @@ export class Solista {
       this.lista = undefined;
       this.ella.pensando = false;
       this.apuntar(false);
-      const { adios } = this;
+      const adios = this.adios?.audio ? this.adios : this.ella.muereHablando ? this.grabadas.otra('muerte') : undefined;
       if (adios?.audio) {
         // Primero, el golpe: en silencio. Ella habla al volver el tiempo a su paso.
         this.voces.soltar(this.ella, adios.audio, GOLPE_FINAL, true);

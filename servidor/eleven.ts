@@ -1,5 +1,16 @@
 // La voz de Xemini: ElevenLabs, con el motor que actúa y no tarda mucho (0,7 s por frase): entiende
-// indicaciones entre corchetes, en inglés, que no se leen. Va por créditos al mes: si se acaban, solista.ts sigue con la de reserva.
+// indicaciones entre corchetes, en inglés, que no se leen. Va por créditos al mes: si se acaban, solista.ts pone las grabadas (grabar.ts).
+
+import type { TONOS } from '../src/mente.ts';
+
+/** Cómo se dice cada cosa. */
+export const INDICA: Record<(typeof TONOS)[number], string> = {
+  baja: '[cold, menacing, low voice]',
+  firme: '[firm, hard, commanding voice]',
+  gritos: '[shouting aggressively in the middle of a sword fight]',
+  // Sus últimas palabras: una sola toma con el grito y la frase (las eligió el usuario el 30-12-2026).
+  muere: '[screaming in agony, then gasping in severe pain, strained broken voice, dying, struggling to speak]',
+};
 
 const ENDPOINT = 'https://api.elevenlabs.io/v1/text-to-speech';
 const MOTOR = 'eleven_v4_turbo';

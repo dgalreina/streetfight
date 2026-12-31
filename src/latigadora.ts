@@ -110,7 +110,7 @@ type Ataque = 'latigazo' | 'restallido' | 'agarre' | 'doble' | 'estocada' | 'com
 /** Cada ataque: sus golpes, cuándo se queda vendida y cuándo acaba. */
 const ATAQUES: Record<Ataque, { golpes: Suyo[]; vendida: [number, number]; fin: number }> = {
   latigazo: { golpes: [da('latigo', [0.68, 1.04], 9, 4, { distancia: 2.8 }), da('latigo', [1.18, 1.44], 9, 4, { distancia: 3.3 })], vendida: [1.5, 2.6], fin: 2.6 },
-  restallido: { golpes: [da('latigo', [1.18, 1.5], 17, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 3.1 })], vendida: [1.5, 2.55], fin: 2.55 },
+  restallido: { golpes: [da('latigo', [1.18, 1.5], 25, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 3.1 })], vendida: [1.5, 2.55], fin: 2.55 },
   doble: { golpes: [da('hoja', [0.34, 0.6], 8, 3, { distancia: 0.95 }), da('hoja', [0.88, 1.26], 11, 5, { distancia: 0.95 })], vendida: [1.4, 2], fin: 2 },
   estocada: { golpes: [da('hoja', [0.35, 0.56], 13, 5, { distancia: 1.2 })], vendida: [0.7, 1.3], fin: 1.3 },
   combo: { golpes: [da('hoja', [0.34, 0.6], 8, 3, { distancia: 0.95 }), da('hoja', [0.88, 1.26], 10, 4, { distancia: 0.95 }), da('pie_d', [2.08, 2.3], 15, 7, { derriba: true, temblor: 0.12, pausa: 0.1, distancia: 1.05 })], vendida: [2.35, 3.2], fin: 3.2 },
@@ -482,8 +482,8 @@ export class Latigadora extends Enemigo {
 
   override morder(dano: number, direccion: THREE.Vector3, cara: boolean) {
     const antes = this.estado;
-    // Una vez lanzada, un mordisco en el tobillo no la para.
-    if (!cara && antes === 'ataca' && !this.vendida && this.vida > dano) {
+    // Un mordisco en el tobillo ni la tambalea ni le baja la guardia: si no, Sofi se la dejaba vendida a él todo el rato (lo pidió el 31-12-2026).
+    if (!cara && this.vida > dano) {
       this.vida -= dano;
       this.alDanar?.(dano, direccion);
       this.temblor = 0.5;

@@ -17,8 +17,8 @@ const PUESTO = { anda: [0.74, 0.12], corre: [0.95, 0.15], pelea: [1.7, -0.5] };
 /** Peleando ronda a su presa: a cuántos metros, y a qué lado de ella respecto al protagonista (en radianes). Más lejos que `suelta` de él, vuelve. */
 const RONDA = { metros: 2.3, lado: 1.9, suelta: 9 };
 /** Segundos entre un ataque y otro, y entre dos saltos a la cara. */
-const DESCANSO = [1, 2];
-const ENTRE_CARAS = 6;
+const DESCANSO = [6, 9];
+const ENTRE_CARAS = 20;
 /** Al tobillo: velocidad, a qué distancia del otro se planta, lo que dura el mordisco, y lo que como mucho tarda en llegar. */
 const TOBILLO = { corre: 9, metros: 0.43, dura: 0.45, tarda: 1.5, dano: 5 };
 /** A la cara: desde qué distancias salta, lo que se encoge antes, lo que cuelga, las veces que se la quitan de un manotazo, y cada mordisco: cuándo y cuánto daño. */
@@ -341,7 +341,7 @@ export class Sofi {
     if (this.lance === 'huye') {
       if (this.reloj < HUIDA.dura && puede) return false;
       this.pasar('nada');
-      this.descanso = 0.6;
+      this.descanso = DESCANSO[0] / 2;
     }
     if (this.lance === 'nada') {
       if (!puede || !this.enSuelo || this.descanso > 0) return false;
