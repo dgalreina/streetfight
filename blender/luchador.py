@@ -745,17 +745,47 @@ HOYO, HOYO_ANCHO, HOYO_LLENA = np.array((0.236, 1.336, 0.055)), 0.042, 3.5
 SOMBRA_HOMBRO = ((0.8652, 0.6699), (0.4031, 0.6692))
 
 
+def borroso(a, radio):
+    for _ in range(3):
+        for eje in (0, 1):
+            b = np.cumsum(np.pad(a, [(radio + 1, radio) if k == eje else (0, 0) for k in range(a.ndim)], mode="edge"), eje)
+            n = a.shape[eje]
+            a = (np.take(b, np.arange(n) + 2 * radio + 1, eje) - np.take(b, np.arange(n), eje)) / (2 * radio + 1)
+    return a
+
+
+# Los tres mechones sueltos que traía pintados bajo la nuca: dónde están en el dibujo (desde arriba), lo que ocupan y a qué distancia hay piel lisa.
+NUCA = dict(x=0.1714, y=0.6208, ancho=0.064, alto=0.046, lisa=0.085)
+
+
+def limpiar_nuca(cuerpo):
+    """Sin camiseta, esos pelos parecían suciedad. Queda el tono que tenía ahí la piel, sin ellos, con los poros de más abajo. Va detrás de `vello`,
+    que reparte el suelto según el pintado: si se limpia antes, cambia el de todo el cuerpo."""
+    im = next(n for n in cuerpo.data.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
+    todo = np.empty(len(im.pixels), np.float32)
+    im.pixels.foreach_get(todo)
+    px = todo.reshape(im.size[1], im.size[0], 4)
+    alto, ancho = px.shape[:2]
+    x, y, r, baja = int(NUCA["x"] * ancho), int((1 - NUCA["y"]) * alto), int(ancho * 0.09), int(NUCA["lisa"] * alto)
+    zona, otra = (px[f - r:f + r, x - r:x + r, :3].astype(float) for f in (y, y - baja))
+
+    def tono(a):
+        """El color a lo grande, sin contar lo que es mucho más oscuro que lo de alrededor (pelos y lunares)."""
+        claro = a.mean(2, keepdims=True)
+        vale = (claro > borroso(claro, int(ancho * 0.006)) - 0.012).astype(float)
+        return borroso(a * vale, int(ancho * 0.005)) / np.maximum(borroso(vale, int(ancho * 0.005)), 1e-3)
+
+    gy, gx = np.mgrid[-r:r, -r:r] / ancho
+    peso = np.clip(1.35 - np.hypot(gx / NUCA["ancho"], gy / NUCA["alto"]), 0, 0.35)[..., None] / 0.35
+    peso = peso * peso * (3 - 2 * peso)
+    px[y - r:y + r, x - r:x + r, :3] = zona * (1 - peso) + (tono(zona) + otra - tono(otra)) * peso
+    im.pixels.foreach_set(todo)
+    im.pack()
+
+
 def aclarar_hombros(px):
     """Quita la sombra pintada sin tocar poros ni vello: con el hundimiento de la carne, parecía un agujero."""
     alto, ancho = px.shape[:2]
-
-    def borroso(a, radio):
-        for _ in range(3):
-            for eje in (0, 1):
-                b = np.cumsum(np.pad(a, [(radio + 1, radio) if k == eje else (0, 0) for k in range(a.ndim)], mode="edge"), eje)
-                n = a.shape[eje]
-                a = (np.take(b, np.arange(n) + 2 * radio + 1, eje) - np.take(b, np.arange(n), eje)) / (2 * radio + 1)
-        return a
 
     for u, v in SOMBRA_HOMBRO:
         x, y, r = int(u * ancho), int((1 - v) * alto), int(ancho * 0.075)
@@ -1147,8 +1177,17 @@ def vello(cuerpo, cuantos=(6500, 5200)):
                 g = o.vertex_groups.new(name=nombre)
                 for c in cuales:
                     g.add(list(range(int(c) * cada, (int(c) + 1) * cada)), float(por[c, j]), "REPLACE")
+        # Los que salen de los mechones de la nuca, fuera, como los pintados (`limpiar_nuca`).
+        q = (U[i] * b[..., None]).sum(1)
+        nuca = np.hypot((q[:, 0] - NUCA["x"]) / NUCA["ancho"], (q[:, 1] - 1 + NUCA["y"]) / NUCA["alto"]) < 1.2
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[bm.verts[int(c) * cada + j] for c in np.nonzero(nuca)[0] for j in range(cada)], context="VERTS")
+        bm.to_mesh(o.data)
+        bm.free()
         salen.append(o)
-        print("VELLO", o.name, len(R))
+        print("VELLO", o.name, len(R), "y de la nuca, fuera,", int(nuca.sum()))
     return salen
 
 
@@ -1322,6 +1361,7 @@ def main():
     cuerpo.data.materials.append(piel_del_cuerpo(TONO_CUERPO))
     unir_cuello(cuerpo, cabeza, cabeza.data.vertices[punta].co.z, [o for o in de_cabeza if "tira" in o])
     pelos = vello(cuerpo)
+    limpiar_nuca(cuerpo)
     for o in pelos:
         del o["tira"]
     ablandar_nudillos(cuerpo)

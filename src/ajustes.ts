@@ -3,6 +3,9 @@ import { ahora, euros, eurosVoz, total } from './gasto';
 import type { Medidas } from './medidas';
 import type { Musica } from './musica';
 
+/** Sin camiseta, se guarda en el aparato. */
+const SIN_CAMISETA = 'streetfight-sin-camiseta';
+
 const numero = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
 
 function dinero(e: number) {
@@ -20,6 +23,9 @@ export class Ajustes {
   private reloj = 0;
   /** Quiere volver a empezar. */
   alEmpezar?: () => void;
+  /** Lleva la camiseta puesta; y avisa al quitarla o ponerla. */
+  camiseta = localStorage.getItem(SIN_CAMISETA) === null;
+  alVestir?: (puesta: boolean) => void;
 
   constructor(
     private readonly medidas: Medidas,
@@ -31,7 +37,7 @@ export class Ajustes {
     this.boton.setAttribute('aria-label', 'Ajustes');
     this.boton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
     this.fondo.className = 'ajustes';
-    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir musica" tabindex="-1">Música<span></span></button><button type="button" class="medir otra" tabindex="-1">Volver a empezar<span>›</span></button><section></section></div>';
+    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir musica" tabindex="-1">Música<span></span></button><button type="button" class="medir camiseta" tabindex="-1" role="switch">Camiseta<i></i></button><button type="button" class="medir otra" tabindex="-1">Volver a empezar<span>›</span></button><section></section></div>';
     document.body.append(this.boton, this.fondo);
     // Se usa el puntero y no el clic, que en el móvil está anulado para que no se amplíe la página.
     this.boton.addEventListener('pointerup', () => this.abrir());
@@ -41,6 +47,12 @@ export class Ajustes {
         this.alEmpezar?.();
       } else if ((target as Element).closest('.musica')) {
         this.musica.cambiar();
+        this.pintar();
+      } else if ((target as Element).closest('.camiseta')) {
+        this.camiseta = !this.camiseta;
+        if (this.camiseta) localStorage.removeItem(SIN_CAMISETA);
+        else localStorage.setItem(SIN_CAMISETA, '1');
+        this.alVestir?.(this.camiseta);
         this.pintar();
       } else if ((target as Element).closest('.medir')) {
         this.medidas.alternar();
@@ -77,6 +89,7 @@ export class Ajustes {
 
   private pintar() {
     this.fondo.querySelector('.medir')!.setAttribute('aria-checked', String(this.medidas.puestas));
+    this.fondo.querySelector('.camiseta')!.setAttribute('aria-checked', String(this.camiseta));
     this.fondo.querySelector('.musica > span')!.textContent = this.musica.volumen;
     this.fondo.querySelector('section')!.innerHTML = `
       <table>

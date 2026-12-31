@@ -679,7 +679,7 @@ def hacer(vaqueros, zapatos, cuerpo=None, camisa=None, pelos=(), huesos=None):
         import correas
 
         correas.dibujar(lienzo, np.random.default_rng(31))
-        otras = correas.correa(cuerpo, camisa, huesos), correas.funda(huesos), correas.munequera(cuerpo, pelos, huesos)
+        otras = correas.correa(cuerpo, camisa, huesos), correas.funda(huesos), correas.munequera(cuerpo, pelos, huesos), correas.correa(cuerpo, camisa, huesos, True)
     mat = lienzo.material()
     for o in (izquierda, derecha, correa, *otras):
         o.data.materials.append(mat)

@@ -22,6 +22,8 @@ CRUZA, LEJOS = np.array((0.814, 0.0, 0.581)), 0.770
 ALTOS = dict(una=1.424, otra=1.272, argolla=1.196)  # A qué altura, por delante, va cada hebilla y la argolla.
 TRAS_LA_FUNDA = -0.027
 SEPARA = 0.0032  # Entre la camiseta y la correa.
+SOBRE_LA_PIEL = 0.0022  # Y entre la piel y la que lleva sin camiseta.
+ABULTA = 1.4  # Lo que el juego exagera los músculos (src/expresion.ts).
 
 BANDA, DESDE = 0.068, -0.004  # Lo que mide de ancho la muñequera, y a qué distancia de la muñeca empieza.
 PERFIL = ((-0.5, -0.1), (-0.5, 0.7), (-0.46, 1.0), (-0.2, 1.04), (0.2, 1.04), (0.46, 1.0), (0.5, 0.7), (0.5, -0.1))
@@ -173,39 +175,15 @@ def tirante(puntos):
     return n, (n * c).sum(1)
 
 
-def correa(cuerpo, camisa, huesos):
-    brazos = sum(w for k, w in sastre.pesos_de(cuerpo).items() if k.startswith(("brazo", "antebrazo", "mano", "dedo")))
-    V = [np.array([w.co[:] for w in o.data.vertices]) for o in (camisa, cuerpo)]
-    caras = [f.vertices[:] for f in camisa.data.polygons]
-    # Donde se sale del tirante, se apoya en la piel del hombro.
-    caras += [[i + len(V[0]) for i in f.vertices] for f in cuerpo.data.polygons if V[1][f.vertices[0], 2] > 1.38 and brazos[list(f.vertices)].max() < 0.5]
-    todo = BVHTree.FromPolygons([Vector(p) for p in np.vstack(V)], caras)
-    baja, frente = np.array((CRUZA[2], 0, -CRUZA[0])), np.array((0, -1.0, 0))
-    centro = np.array((0.0, 0.0, LEJOS / CRUZA[2]))
-    n = 360
-    rumbos = np.linspace(0, 2 * np.pi, n, endpoint=False)  # Del costado izquierdo, por delante, al hombro derecho y vuelta por la espalda.
-    D = np.stack((np.cos(rumbos), np.sin(rumbos)), 1)
-    hacia = D[:, :1] * baja + D[:, 1:] * frente
-    # Por la espalda se aparta un poco, para pasar por debajo de la funda.
-    va = centro + CRUZA * (TRAS_LA_FUNDA * np.exp(-0.5 * ((rumbos - math.radians(222)) / 0.42) ** 2))[:, None]
-    radios = []
-    for s in np.linspace(-0.35, 0.35, 3) * ANCHO:
-        toca = [todo.ray_cast(Vector(c + CRUZA * s + d * 0.45), Vector(-d), 0.44) for c, d in zip(va, hacia)]
-        r = np.array([0.45 - t[3] if t[0] else np.nan for t in toca])
-        fuera, lejos = tirante((D * r[:, None])[~np.isnan(r)])
-        da = D @ fuera.T
-        radios.append(np.where(da > 1e-3, lejos / np.maximum(da, 1e-3), np.inf).min(1))
-    C = va + hacia * np.max(radios, 0)[:, None]
+def suaviza(t, k):
+    pasos = np.arange(-3 * k, 3 * k + 1)
+    w = np.exp(-0.5 * (pasos / k) ** 2)
+    return sum(a * np.roll(t, d, 0) for d, a in zip(pasos, w / w.sum()))
 
-    def suaviza(t, k):
-        pasos = np.arange(-3 * k, 3 * k + 1)
-        w = np.exp(-0.5 * (pasos / k) ** 2)
-        return sum(a * np.roll(t, d, 0) for d, a in zip(pasos, w / w.sum()))
 
-    # A pasos iguales.
-    q = np.vstack((C, C[:1]))
-    largo = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))))
-    C = suaviza(np.stack([np.interp(np.arange(n) / n * largo[-1], largo, q[:, k]) for k in range(3)], 1), 3)
+def tumbar(C, todo, separa, vuela):
+    """Una tira de ancho fijo por ese camino cerrado, tumbada sobre lo que tiene debajo (`todo`): sus puntos, hacia dónde va el ancho y las columnas."""
+    n = len(C)
     unidad = lambda a: a / np.linalg.norm(a, axis=1, keepdims=True)
     T = unidad(np.roll(C, -1, 0) - np.roll(C, 1, 0))
     # Tumbada sobre el cuerpo y siempre igual de ancha: cortada con dos planos, en el costado, que va de canto, salía casi el doble.
@@ -225,14 +203,96 @@ def correa(cuerpo, camisa, huesos):
             x = np.where(hay, a_lo_ancho - (hay * a_lo_ancho).sum(1, keepdims=True) / cuantos, 0)
             cae = suaviza((alto * x).sum(1, keepdims=True) / np.maximum((x ** 2).sum(1, keepdims=True), 1e-4), 5)
             N = unidad(N - S * np.clip(cae, -0.5, 0.5))
-    # Tensa, pero sin quedarse en el aire más de 2 mm.
+    # Tensa, pero sin quedarse en el aire más de lo que diga `vuela`.
     alto = alto.max(1, keepdims=True)
-    sube = suaviza(np.maximum(alto, np.minimum(alto + 0.002, 0)), 5)
+    sube = suaviza(np.maximum(alto, np.minimum(alto + vuela, 0)), 5)
     sube = np.maximum(sube, alto)
     for _ in range(30):
         sube = np.maximum(sube, 0.5 * sube + 0.25 * (np.roll(sube, 1, 0) + np.roll(sube, -1, 0)))
     anchos = np.array((-0.5, 0.0, 0.5)) * ANCHO
-    P = np.stack([C + S * s + N * (sube + SEPARA) for s in anchos], 1)
+    P = np.stack([C + S * s + N * (sube + separa) for s in anchos], 1)
+    return P, S, anchos
+
+
+TENSA = 9  # Celebrando, cuánto se endereza el camino de la correa sobre la piel, en pasos de 3,7 mm.
+
+
+def apoyar(dobla, malla, V, suyos, mios, posturas, nombres, gestos):
+    """La correa sobre la piel: que no la atraviese al abultar cada músculo ni al levantar los brazos, y que celebrando vaya tensa y no haciendo eses."""
+    forma, N = dobla.P.shape[:2], dobla.N.reshape(-1, 3)
+    caras = [f.vertices[:] for f in malla.polygons]
+
+    def arbol(P):
+        return BVHTree.FromPolygons([Vector(p) for p in P], caras)
+
+    def falta(carne, X, N):
+        sube = np.zeros(len(X))
+        for i, (x, n) in enumerate(zip(X, N)):
+            toca = carne.ray_cast(Vector(x + n * 0.03), Vector(-n), 0.031)
+            if toca[0]:
+                sube[i] = 0.031 - toca[3]
+        return sube.reshape(*forma, 1)
+
+    def subir(nombre, sube, cuanto=1.0):
+        sube = np.maximum(sube, 1.2 * dobla.suavizar(sube, 0.01, 0.8))
+        print("ARRUGAS correa en la piel,", nombre, "sube", sube.max().round(4))
+        dobla.campos[nombre] = dobla.campos[nombre] + al_juego(dobla.N * sube) / cuanto
+
+    for nombre, g in zip(nombres[:10], gestos):
+        cuanto = 1.7 if nombre == nombres[0] else ABULTA  # El primero, el aire, llega a más cuando jadea.
+        subir(nombre, falta(arbol(V + a_blender(g) * cuanto), (dobla.P + a_blender(dobla.campos[nombre]) * cuanto).reshape(-1, 3), N), cuanto)
+
+    def en(postura, *cuales):
+        carne = camiseta.mover(V + sum(a_blender(gestos[k]) for k in cuales), suyos, posturas, postura)[0]
+        X, R = camiseta.mover((dobla.P + a_blender(sum(dobla.campos[nombres[k]] for k in cuales))).reshape(-1, 3), mios, posturas, postura)
+        return arbol(carne), X, R
+
+    sube = 0
+    for postura in ("alzado", "delante", "atras"):
+        carne, X, R = en(postura, 12, 13)
+        n = np.einsum("nji,nj->ni", np.linalg.inv(R), N)
+        sube = np.maximum(sube, falta(carne, X, n / np.linalg.norm(n, axis=1, keepdims=True)))
+    subir(nombres[13], sube)
+    carne, X, R = en("gloria", 14, 15)
+    tensa = tumbar(suaviza(X.reshape(*forma, 3)[:, 1], TENSA), carne, SOBRE_LA_PIEL, 0.001)[0].reshape(-1, 3)
+    mueve = np.einsum("nij,nj->ni", np.linalg.inv(R), tensa - X)
+    print("ARRUGAS correa en la piel, celebrando se mueve", np.linalg.norm(mueve, axis=1).max().round(4))
+    dobla.campos[nombres[15]] = dobla.campos[nombres[15]] + al_juego(mueve.reshape(*forma, 3))
+
+
+def correa(cuerpo, camisa, huesos, desnudo=False):
+    """La correa, sobre la camiseta. `desnudo`: otra igual, apoyada en la piel y que se mueve con ella, para cuando va sin camiseta (`vestir`, en src/cuerpo.ts)."""
+    if desnudo:
+        camisa = cuerpo
+    separa, vuela = (SOBRE_LA_PIEL, 0.001) if desnudo else (SEPARA, 0.002)
+    brazos = sum(w for k, w in sastre.pesos_de(cuerpo).items() if k.startswith(("brazo", "antebrazo", "mano", "dedo")))
+    V = [np.array([w.co[:] for w in o.data.vertices]) for o in (camisa, cuerpo)]
+    caras = [] if desnudo else [f.vertices[:] for f in camisa.data.polygons]
+    # Donde se sale del tirante, se apoya en la piel del hombro.
+    caras += [[i + len(V[0]) for i in f.vertices] for f in cuerpo.data.polygons if (desnudo or V[1][f.vertices[0], 2] > 1.38) and brazos[list(f.vertices)].max() < 0.5]
+    todo = BVHTree.FromPolygons([Vector(p) for p in np.vstack(V)], caras)
+    baja, frente = np.array((CRUZA[2], 0, -CRUZA[0])), np.array((0, -1.0, 0))
+    centro = np.array((0.0, 0.0, LEJOS / CRUZA[2]))
+    n = 360
+    rumbos = np.linspace(0, 2 * np.pi, n, endpoint=False)  # Del costado izquierdo, por delante, al hombro derecho y vuelta por la espalda.
+    D = np.stack((np.cos(rumbos), np.sin(rumbos)), 1)
+    hacia = D[:, :1] * baja + D[:, 1:] * frente
+    # Por la espalda se aparta un poco, para pasar por debajo de la funda.
+    va = centro + CRUZA * (TRAS_LA_FUNDA * np.exp(-0.5 * ((rumbos - math.radians(222)) / 0.42) ** 2))[:, None]
+    radios = []
+    for s in np.linspace(-0.35, 0.35, 3) * ANCHO:
+        toca = [todo.ray_cast(Vector(c + CRUZA * s + d * 0.45), Vector(-d), 0.44) for c, d in zip(va, hacia)]
+        r = np.array([0.45 - t[3] if t[0] else np.nan for t in toca])
+        fuera, lejos = tirante((D * r[:, None])[~np.isnan(r)])
+        da = D @ fuera.T
+        radios.append(np.where(da > 1e-3, lejos / np.maximum(da, 1e-3), np.inf).min(1))
+    C = va + hacia * np.max(radios, 0)[:, None]
+
+    # A pasos iguales.
+    q = np.vstack((C, C[:1]))
+    largo = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))))
+    C = suaviza(np.stack([np.interp(np.arange(n) / n * largo[-1], largo, q[:, k]) for k in range(3)], 1), 3)
+    P, S, anchos = tumbar(C, todo, separa, vuela)
     dobla = Doblez(P, anchos)
     assert (dobla.N[90, 1] @ frente) > 0, "la correa mira hacia dentro"
 
@@ -241,32 +301,36 @@ def correa(cuerpo, camisa, huesos):
     suyos = sastre.pesos_de(camisa)
     dobla.huesos = [k for k, w in suyos.items() if w.max() > 0.01]
     forma = dobla.P.shape[:2]
-    trae = lambda tabla, metros: dobla.suavizar(camiseta.coger(piel, camisa.data, tabla, sitios).reshape(*forma, -1), metros, 1.0)
+    # Sobre la piel se ladea con ella: si no, al levantar el brazo el hombro se come un canto.
+    trae = lambda tabla, metros: dobla.suavizar(camiseta.coger(piel, camisa.data, tabla, sitios).reshape(*forma, -1), metros, 0.7 if desnudo else 1.0)
     dobla.campos["pesos"] = trae(np.stack([suyos[k] for k in dobla.huesos], 1), 0.03)
     for empieza in ("_gesto", "_caida"):
         for nombre, d in zip(*camiseta.campos_de(camisa.data, empieza)):
             dobla.campos[nombre] = trae(d, 0.02)
-    # Celebrando, el cuello de la camiseta le pasaría por encima en el hombro: ahí la correa sube con él.
     posturas = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cuerpo", "sisas.npz"))
     nombres, gestos = camiseta.campos_de(camisa.data, "_gesto")
-    tela = camiseta.arbol_de(camisa.data, camiseta.mover(V[0] + a_blender(gestos[-1] + gestos[-2]), suyos, posturas, "gloria")[0])
     ultimo, mios = nombres[-1], {k: dobla.campos["pesos"][..., j].ravel() for j, k in enumerate(dobla.huesos)}
     total = sum(mios.values())
     mios = {k: w / total for k, w in mios.items()}
-    N = dobla.N.reshape(-1, 3)
-    X, R = camiseta.mover(sitios + a_blender(dobla.campos[ultimo] + dobla.campos[nombres[-2]]).reshape(-1, 3), mios, posturas, "gloria")
-    falta = np.zeros(len(X))
-    for i, (x, r) in enumerate(zip(X, R)):
-        n = np.linalg.inv(r).T @ N[i]
-        n /= np.linalg.norm(n)
-        toca = tela.ray_cast(Vector(x + n * 0.03), Vector(-n), 0.032)
-        if toca[0]:
-            falta[i] = 0.034 - toca[3]
-    print("ARRUGAS correa, celebrando sube", falta.max().round(4))
-    falta = falta.reshape(*forma, 1)
-    falta = np.repeat(falta.max(1, keepdims=True), forma[1], 1)
-    falta = np.maximum(falta, 1.3 * dobla.suavizar(falta, 0.014))
-    dobla.campos[ultimo] = dobla.campos[ultimo] + al_juego(dobla.N * falta)
+    if desnudo:
+        apoyar(dobla, cuerpo.data, V[1], suyos, mios, posturas, nombres, gestos)
+    else:
+        # Celebrando, el cuello de la camiseta le pasaría por encima en el hombro: ahí la correa sube con él.
+        tela = camiseta.arbol_de(camisa.data, camiseta.mover(V[0] + a_blender(gestos[-1] + gestos[-2]), suyos, posturas, "gloria")[0])
+        N = dobla.N.reshape(-1, 3)
+        X, R = camiseta.mover(sitios + a_blender(dobla.campos[ultimo] + dobla.campos[nombres[-2]]).reshape(-1, 3), mios, posturas, "gloria")
+        falta = np.zeros(len(X))
+        for i, (x, r) in enumerate(zip(X, R)):
+            n = np.linalg.inv(r).T @ N[i]
+            n /= np.linalg.norm(n)
+            toca = tela.ray_cast(Vector(x + n * 0.03), Vector(-n), 0.032)
+            if toca[0]:
+                falta[i] = 0.034 - toca[3]
+        print("ARRUGAS correa, celebrando sube", falta.max().round(4))
+        falta = falta.reshape(*forma, 1)
+        falta = np.repeat(falta.max(1, keepdims=True), forma[1], 1)
+        falta = np.maximum(falta, 1.3 * dobla.suavizar(falta, 0.014))
+        dobla.campos[ultimo] = dobla.campos[ultimo] + al_juego(dobla.N * falta)
 
     for k, d in (("alzado", gestos[12] + gestos[13]), ("delante", gestos[12] + gestos[13]), ("atras", gestos[12] + gestos[13]), ("gloria", None)):
         suyo = sum(dobla.campos[nombres[j]] for j in ((14, 15) if d is None else (12, 13)))
@@ -306,7 +370,7 @@ def correa(cuerpo, camisa, huesos):
     aro = np.stack((argolla - 0.018 + r * np.cos(a), r * np.sin(a), G + 0.0034 + 0.0016 * np.cos(a)), 1)
     pieza.tubo(aro, 0.0021, HIERRO, 7, True, arriba=np.array((0, 0, 1.0)))
     pasador(pieza, argolla - 0.002, 0.0, 0.026, 0.012, G + 0.0052, CORREA, 0.0016)
-    return dobla.objeto(pieza, "correa")
+    return dobla.objeto(pieza, "correa-piel" if desnudo else "correa")
 
 
 # --- La funda ------------------------------------------------------------------------------------------------------

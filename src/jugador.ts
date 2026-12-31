@@ -617,6 +617,11 @@ export class Jugador implements Luchador {
     return Math.hypot(x, z) > 0.1 ? Math.atan2(x, z) : this.giroCamara + Math.PI;
   }
 
+  /** Con o sin camiseta (ajustes.ts). Solo cuando ya tiene su cuerpo. */
+  ponerCamiseta(puesta: boolean) {
+    this.muneco.ponerCamiseta(puesta);
+  }
+
   /** Lo que se dibuja del personaje. */
   get cuerpo(): THREE.Object3D {
     return this.muneco.grupo;

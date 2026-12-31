@@ -81,6 +81,8 @@ const IGUAL = new THREE.Vector3(1, 1, 1);
 const EJE = new THREE.Vector3(0, 1, 0);
 const local = new THREE.Matrix4();
 const sitio = new THREE.Vector3();
+const puntos = [0, 1, 2, 3].map(() => new THREE.Vector3());
+const ejes = [0, 1, 2].map(() => new THREE.Vector3());
 
 /** Deja en `giro` solo esa parte de lo que se tuerce sobre su propio eje, que es el Y. */
 function torcer(giro: THREE.Quaternion, cuanto: number) {
@@ -119,6 +121,9 @@ class Vuelta {
     return this.va;
   }
 }
+
+/** La funda vacía, tumbada en la correa: cuánto baja por ella, a qué distancia de su medio se mira por dónde va la correa, y su medio y lo que ocupa hacia el cuerpo (FUNDA, en blender/correas.py). Metros. */
+const TUMBADA = { baja: 0.065, mira: 0.045, medio: 0.149, gorda: 0.0185 } as const;
 
 /** Lo mate que es la piel del cuerpo, y a qué distancia por encima de la costura del cuello empieza a mandar el brillo de la cara. */
 const MATE = 0.72;
@@ -312,10 +317,47 @@ export class Cuerpo extends THREE.Group {
     });
   }
 
-  /** Le pone o le quita la camiseta. */
+  /** Cuánto está la funda vacía tumbada en la correa, de 0 a 1. Solo sin camiseta: si no, asomaba suelta sobre el hombro. */
+  vacia = 0;
+  /** Los cantos de la correa de la piel por encima y por debajo de donde se tumba la funda. */
+  private cantos?: { correa: THREE.SkinnedMesh; cuales: number[] };
+
+  private arrimar() {
+    const hueso = this.huesos.find((h) => h.name === 'funda')?.matrixWorld;
+    const correa = this.children.find((m) => m.name === 'correa-piel') as THREE.SkinnedMesh | undefined;
+    if (!hueso || !correa) return;
+    if (!this.cantos) {
+      const { position, normal } = correa.geometry.attributes;
+      const deFunda = correa.skeleton.boneInverses[this.huesos.findIndex((h) => h.name === 'funda')];
+      const cuales = [-1, 1].flatMap((lado) => {
+        const fila: [number, number][] = [];
+        for (let i = 0; i < position.count; i++) {
+          const fuera = sitio.fromBufferAttribute(normal as THREE.BufferAttribute, i).transformDirection(deFunda).x < -0.5;
+          sitio.fromBufferAttribute(position as THREE.BufferAttribute, i).applyMatrix4(deFunda);
+          if (fuera && Math.abs(sitio.z - TUMBADA.medio - TUMBADA.baja - lado * TUMBADA.mira) < 0.006 && Math.abs(sitio.y) < 0.08 && Math.abs(sitio.x) < 0.1) fila.push([sitio.y, i]);
+        }
+        fila.sort((a, b) => a[0] - b[0]);
+        return fila.length ? [fila[0][1], fila[fila.length - 1][1]] : [];
+      });
+      this.cantos = { correa, cuales };
+    }
+    if (this.cantos.cuales.length < 4) return;
+    const [a, b, c, d] = this.cantos.cuales.map((i, k) => correa.getVertexPosition(i, puntos[k]).applyMatrix4(correa.matrixWorld));
+    const [x, y, z] = ejes;
+    z.copy(c).add(d).sub(a).sub(b).normalize();
+    y.copy(b).add(d).sub(a).sub(c).addScaledVector(z, -y.dot(z)).normalize();
+    local.makeBasis(x.crossVectors(y, z), y, z);
+    a.add(b).add(c).add(d).multiplyScalar(0.25).addScaledVector(x, -TUMBADA.gorda).addScaledVector(z, -TUMBADA.medio);
+    r.setFromRotationMatrix(local);
+    hueso.decompose(sitio, q, y);
+    hueso.compose(sitio.lerp(a, this.vacia), q.slerp(r, this.vacia), IGUAL);
+  }
+
+  /** Le pone o le quita la camiseta. La correa va sobre ella; sin camiseta sale otra, apoyada en la piel (blender/correas.py). */
   vestir(puesta: boolean) {
     for (const m of this.children as THREE.SkinnedMesh[]) {
-      if (m.name === 'camiseta') m.visible = puesta;
+      if (m.name === 'camiseta' || m.name === 'correa') m.visible = puesta;
+      if (m.name === 'correa-piel') m.visible = !puesta;
       const ve = m.geometry.userData.ve as number | undefined;
       if (ve !== undefined) m.geometry.setDrawRange(0, puesta ? ve : Infinity);
     }
@@ -362,6 +404,7 @@ export class Cuerpo extends THREE.Group {
   override updateMatrixWorld(fuerza?: boolean) {
     super.updateMatrixWorld(fuerza);
     for (const mover of this.mueve) mover();
+    if (this.vacia > 0.001) this.arrimar();
   }
 
   /** Puntos repartidos por lo que puede tocar el suelo: cabeza, tronco, vaqueros y botas. Las manos, no: se apoyan solas. */

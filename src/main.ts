@@ -274,10 +274,12 @@ ajustarTamano();
 const medidas = new Medidas(renderer, ella.mente);
 const ajustes = new Ajustes(medidas, musica);
 ajustes.alEmpezar = empezar;
+ajustes.alVestir = (puesta) => jugador.ponerCamiseta(puesta);
 
 const suCuerpo = latigadora.cargar(`${import.meta.env.BASE_URL}modelos/chica.glb`);
 suCuerpo.catch(() => {}); // Se mira más abajo.
 await jugador.listo.catch((error) => fallar(error, true));
+jugador.ponerCamiseta(ajustes.camiseta);
 // Sin su cuerpo se juega igual: se queda con el esquema.
 await sofi.lista.catch((error) => console.error('Sofi:', error));
 // Sin la chica, se pasea.

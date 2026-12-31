@@ -122,6 +122,8 @@ const HOJA_SACAR = [
 ];
 /** Aquí va la media funda (el hueso `funda`, en blender/luchador.py: las medidas, las mismas). */
 const EN_ESPALDA = new THREE.Vector3(-0.16, 0.36, -0.144);
+/** Sin camiseta y con la espada en la mano, la funda vacía se tumba en la correa (`arrimar`, en cuerpo.ts): entre qué partes del gesto vuelve a su sitio, antes de que llegue la hoja. */
+const FUNDA_VUELVE = [0.72, 0.95] as const;
 const CODO_SACAR = new THREE.Vector3(-0.75, 0.55, 0.35);
 /**
  * Celebrando, como en la lámina de la victoria: en qué parte del gesto de sacarla se queda con la mano en la empuñadura; cuánto la coge más
@@ -351,6 +353,9 @@ export class Muneco {
   private funda = 0;
   private readonly enEspalda = new THREE.Object3D();
   private readonly enFunda = new THREE.Object3D();
+  /** Sin camiseta; y cuánto está la funda vacía tumbada en la correa. */
+  private desnudo = false;
+  private vacia = 0;
   /** Lo que le falta a la espada para llegar al fondo de la funda, y lo deprisa que cae. */
   private asoma = 0;
   private cae = 0;
@@ -445,6 +450,12 @@ export class Muneco {
     if (this.correa) this.correa.visible = false;
     this.carne = new Cuerpo(modelo, { pelvis, cintura, pecho, cuello, brazos, piernas, manos, funda: this.enFunda });
     this.grupo.add(this.carne);
+  }
+
+  /** Le pone o le quita la camiseta; la correa de la funda se queda. */
+  ponerCamiseta(puesta: boolean) {
+    this.desnudo = !puesta;
+    this.carne?.vestir(puesta);
   }
 
   /** Solo si tiene cuerpo de verdad. */
@@ -978,13 +989,14 @@ export class Muneco {
     if (balanceo > 0.0001) this.enEspalda.quaternion.premultiply(this.giroHombro.setFromAxisAngle(this.sitio.set(0, 0, 1), balanceo * tarde));
     this.enFunda.position.copy(this.enEspalda.position);
     this.enFunda.quaternion.copy(this.enEspalda.quaternion);
+    this.vacia = Math.min(damp(this.vacia, this.desnudo ? 1 : 0, 25, dt), smoothstep(sacada, ...FUNDA_VUELVE));
     const carril = coge > 0.001 ? 0 : sacando * (guarda ? smoothstep(sacada, 0.33, 0.4) : smoothstep(sacada, 0.36, SACA.agarra)) * (1 - smoothstep(sacada, CARRIL.sale - 0.005, CARRIL.sale + 0.06));
     // Al soltarla, la mano se queda donde estaba y la espada cae sola.
     if (carril > 0.001) this.seguirCarril(derecho, alzada(guarda ? Math.max(sacada, SACA.suelta) : sacada), ladeada(sacada), carril);
     this.enEspalda.position.addScaledVector(this.sitio.set(0, 0, 1).applyQuaternion(this.enEspalda.quaternion), -VICTORIA.alza * coge - (dentro ? this.asoma : alzada(sacada)));
     if (!dentro && coge < 0.001) this.enEspalda.position.addScaledVector(this.sitio.set(0, -1, 0).applyQuaternion(this.enEspalda.quaternion), ladeada(sacada));
     if (coge > 0.001) this.cogerDeLaEspalda(derecho, coge);
-    if (this.carne) Object.assign(this.carne, { victoria: coge, pulgar: this.pulgar });
+    if (this.carne) Object.assign(this.carne, { victoria: coge, pulgar: this.pulgar, vacia: this.vacia });
     const metida = Math.max(this.funda, sacada >= umbral ? carril : 0);
     if (metida > 0.001) this.ponerEspada(derecho.punta, this.enEspalda, metida);
   }

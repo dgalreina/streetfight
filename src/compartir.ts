@@ -20,7 +20,7 @@ const GRUPOS: Grupo[] = [
   { es: (m) => material(m).name === 'pelo' && !!m.morphTargetInfluences },
   { es: (m) => material(m).name.startsWith('vello') },
   { es: (m) => m.name === 'camiseta' || m.name === 'vaqueros' },
-  { es: (m) => m.name === 'correa' || m.name === 'munequera' },
+  { es: (m) => m.name.startsWith('correa') || m.name === 'munequera' },
 ];
 
 let blanco: THREE.DataTexture | undefined;
