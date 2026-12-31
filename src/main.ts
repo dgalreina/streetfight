@@ -95,6 +95,7 @@ const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
 const ella = new Solista(latigadora, jugador, sofi, cuadrilla.voces);
 combate.alPasar = (suceso, quien) => {
   if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien, quien.estado === 'sujeto');
+  if (suceso === 'acierta') latigadora.cortarSerie();
   ella.ocurre(suceso);
 };
 combate.mascota = sofi;
@@ -175,6 +176,7 @@ latigadora.alBajar = () => {
 };
 latigadora.alCallar = () => cuadrilla.voces.acallar(latigadora);
 latigadora.rival = jugador;
+latigadora.alPararAprendido = (que) => ella.aprendido(que);
 latigadora.alAtacar = () => {
   cuadrilla.voces.esforzarse(latigadora);
 };
@@ -232,10 +234,12 @@ jugador.alSalir = () => {
 };
 jugador.alLlegar = () => {
   magia.llegar();
+  const loVeia = latigadora.sabe;
   sigilo.saltar(partida, jugador.grupo.position, jugador);
   cuadrilla.mando.desconcertar();
   cuadrilla.mando.anotar('teletransporte');
   ella.ver('se ha teletransportado con magia');
+  latigadora.verMagia(jugador.grupo.position, loVeia);
   sonido.magiaLlega();
 };
 const fuego = new Fuego(escena, bloques, enemigos);
@@ -244,6 +248,7 @@ jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
   fuego.lanzar(sitio, rumbo, carga, blanco);
   sigilo.sonar(jugador.grupo.position, RUIDO.magia);
   sonido.fuegoSale(carga);
+  latigadora.verFuego(jugador.grupo.position);
   cuadrilla.mando.anotar('fuego');
   cuadrilla.mando.costumbres.anotar('fuego');
 };

@@ -138,7 +138,7 @@ export class Cuadrilla {
 
   /** El jugador empieza un tajo: si se lo saben, se preparan. */
   verVenir(tajo: Tajo, jugador: Vector3) {
-    this.latigadora.verVenir(jugador);
+    this.latigadora.verVenir(jugador, tajo);
     // Lo que haga donde nadie lo ve no se lo aprenden.
     if (!this.enemigos.some((e) => e.vida > 0 && e.sabe && e.grupo.position.distanceTo(jugador) < SE_VE)) return;
     this.mando.costumbres.anotar(tajo.nombre);

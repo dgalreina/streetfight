@@ -184,6 +184,8 @@ export class Fuego {
     for (const b of this.bolas) {
       if (b.vida === 0) continue;
       b.vida = Math.max(0, b.vida - dt);
+      // Si se le aparta a tiempo, deja de perseguirlo y pasa de largo.
+      if (b.blanco && !b.blanco.golpeable) b.blanco = undefined;
       const { blanco } = b;
       if (blanco && blanco.vida > 0) {
         this.quiere.copy(blanco.grupo.position).y += 0.95;

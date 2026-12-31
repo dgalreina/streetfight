@@ -3,6 +3,7 @@
  * atacar te suelta); de cerca lo recoge y es una espada, con un tacón al final. Al recogerlo se queda vendida: ahí hay que darle.
  * Lo que decide y lo que le pasa va sobre Enemigo, con el muñeco escondido; lo que se ve es su cuerpo (chica.ts) con sus gestos.
  */
+import { Estudio, type Mana } from './estudio';
 import * as THREE from 'three/webgpu';
 import { bajar } from './carga';
 import { LATIGADORA } from './caracteres';
@@ -42,6 +43,12 @@ const ESTIRA = { mide: 4, tope: 1.15 };
 const PEGADA = 0.8;
 /** Vendida recibe de más; y lo que duran sus sacudidas, floja y fuerte. */
 const VENDIDA = 1.5;
+/**
+ * Lo que se sabe: desde dónde lo ve venir un golpe, y el fuego o la magia; lo que aguanta la guardia tras salir el golpe; lo que la
+ * mantiene si se le aparece al lado; a qué velocidad va la bola (fuego.ts) y cuánto antes de que llegue salta; y hasta
+ * cuánto antes de que salga su propio golpe puede dejarlo para cubrirse.
+ */
+const APRENDIDO = { metros: 5.5, lejos: 30, aguanta: 0.3, magia: 0.9, bola: 19, antes: 0.3, deja: 0.12 };
 const SACUDE = { golpe: 0.5, tambaleo: 1.35 };
 /** Con qué probabilidad esquiva un tajo, desde dónde y cada cuánto. */
 const ESQUIVA = { probable: 0.22, metros: 3, cada: 3.5, segura: 0.62, fin: 1.15 };
@@ -156,6 +163,12 @@ export class Latigadora extends Enemigo {
   private expuesta = 0;
   private seguidas = 0;
   private sinEsquivar = 0;
+  /** Lo que sabe de cómo pelea él; lo que él está haciendo, si se lo sabe; si la guardia de ahora es por eso; y cuándo salta del fuego. */
+  private readonly estudio = new Estudio();
+  private viendo?: Mana;
+  private aprendido = false;
+  private saltaEn = 0;
+  alPararAprendido?: (que: Mana) => void;
   /** Lo que le queda cubriéndose; si ha parado algo y va a contestar; y hasta que pueda volver a cubrirse. */
   private guarda = 0;
   private paro = false;
@@ -246,7 +259,10 @@ export class Latigadora extends Enemigo {
     this.porDecir = this.hablo = this.muereHablando = false;
     this.porDespedir = 0;
     this.expuesta = 0;
-    this.guarda = this.sinCubrirse = this.pegada = this.sinTajazo = 0;
+    this.guarda = this.sinCubrirse = this.pegada = this.sinTajazo = this.saltaEn = 0;
+    this.viendo = undefined;
+    this.aprendido = false;
+    this.estudio.empezar();
     this.paro = false;
     this.abre = true;
     this.deshacer.olvidar();
@@ -408,7 +424,7 @@ export class Latigadora extends Enemigo {
     }
     // Los finales con fuego son incortables: le deshacen la guardia.
     if (golpe.rompe) this.guarda = 0;
-    if (this.guarda > 0 && this.estado === 'pie' && !golpe.sorpresa && !golpe.lanza && this.deFrente(golpe)) return this.parar(golpe);
+    if (this.guarda > 0 && this.estado === 'pie' && !golpe.sorpresa && (!golpe.lanza || this.aprendido) && this.deFrente(golpe)) return this.parar(golpe);
     const antes = this.vida;
     const respuesta = super.golpear({ ...golpe, dano });
     this.boca = -1;
@@ -428,10 +444,26 @@ export class Latigadora extends Enemigo {
     return direccion.x * Math.sin(giro) + direccion.z * Math.cos(giro) < -0.2;
   }
 
+  /** Se sabe lo que le viene: se vuelve y lo para, sea lo que sea, también si está encajando golpes. */
+  private pararlo(jugador: THREE.Vector3, cuanto: number) {
+    // Si estaba empezando un golpe, lo deja; ya lanzado, no puede.
+    if (this.estado === 'ataca' && !this.vendida && !this.pillado && this.cual === 0 && this.tiempo < this.elegido.activo[0] - APRENDIDO.deja) this.pasar('pie');
+    if (this.expuesta > 0 || this.vida <= 0 || this.estado !== 'pie' || !this.sabe) return false;
+    const { position: p, rotation } = this.grupo;
+    rotation.y = Math.atan2(jugador.x - p.x, jugador.z - p.z);
+    if (this.guarda <= 0) this.poner('cubre', 0);
+    this.seguidas = this.aturdido = 0;
+    this.guarda = cuanto;
+    this.paro = false;
+    this.aprendido = true;
+    return true;
+  }
+
   private cubrirse() {
     if (this.sinCubrirse > 0 || this.expuesta > 0 || this.vida <= 0 || this.estado !== 'pie' || !this.sabe) return false;
     this.seguidas = this.aturdido = 0;
     this.sinCubrirse = GUARDIA.cada;
+    this.aprendido = false;
     this.guarda = GUARDIA.sube;
     this.paro = false;
     this.aguanta = Math.random() < 0.5 ? 2 : 3;
@@ -443,14 +475,16 @@ export class Latigadora extends Enemigo {
   private parar({ direccion, aparta }: Golpe): 'parado' | 'abierto' {
     this.temblor = 0.35;
     this.velocidad.copy(direccion).multiplyScalar(aparta ? 3 : 1.4);
-    if (aparta) {
+    // Si se lo sabe, ni la patada le abre la guardia.
+    if (aparta && !this.aprendido) {
       this.guarda = 0;
       this.expuesta = GUARDIA.abierta;
       this.sacudir('tambaleo', GUARDIA.abierta);
       return 'abierto';
     }
     this.paro = true;
-    this.guarda = GUARDIA.tras;
+    this.guarda = this.aprendido ? Math.max(this.guarda, GUARDIA.tras) : GUARDIA.tras;
+    if (this.aprendido && this.viendo) this.alPararAprendido?.(this.viendo);
     return 'parado';
   }
 
@@ -532,11 +566,42 @@ export class Latigadora extends Enemigo {
     this.poner('golpe', 0.05);
   }
 
-  /** Ve venir un tajo: a veces se quita girando. */
-  verVenir(jugador: THREE.Vector3) {
+  /** Ve venir un tajo: si se lo sabe, lo para; si no, a veces se quita girando. */
+  verVenir(jugador: THREE.Vector3, tajo: Tajo) {
+    if (this.pendiente(jugador, APRENDIDO.metros)) {
+      this.viendo = this.estudio.ve(tajo);
+      // Los finales con fuego no se pueden parar: se aparta.
+      if (this.viendo && tajo.rompe) return this.saltarAtras();
+      if (this.viendo && this.pararlo(jugador, tajo.activo[1] + APRENDIDO.aguanta)) return;
+    }
     if (this.estado !== 'pie' || this.aturdido > 0 || this.guarda > 0 || !this.sabe || this.grupo.position.distanceTo(jugador) > ESQUIVA.metros) return;
     if (Math.random() < GUARDIA.probable && this.cubrirse()) return;
     if (this.sinEsquivar <= 0 && Math.random() < ESQUIVA.probable) this.escapar();
+  }
+
+  /** Le ha dado: lo que él estuviera haciendo se queda a medias y no cuenta como repetido. */
+  cortarSerie() {
+    this.estudio.cortar();
+  }
+
+  /** Está en la pelea y lo tiene a la vista, a esa distancia como mucho. */
+  private pendiente(jugador: THREE.Vector3, metros: number) {
+    return this.sabe && !this.tranquilo && this.vida > 0 && this.estado !== 'fuera' && this.grupo.position.distanceTo(jugador) < metros;
+  }
+
+  /** Lanza una bola de fuego: si ya se lo sabe, salta cuando le va a llegar. */
+  verFuego(jugador: THREE.Vector3) {
+    if (!this.pendiente(jugador, APRENDIDO.lejos) || !this.estudio.usa('fuego')) return;
+    this.saltaEn = Math.max(0.01, this.grupo.position.distanceTo(jugador) / APRENDIDO.bola - APRENDIDO.antes);
+  }
+
+  /** Se le aparece al lado con magia: si ya se lo sabe, la encuentra cubierta. */
+  verMagia(jugador: THREE.Vector3, loVeia: boolean) {
+    // Al desaparecer la despista; si se lo sabe, no.
+    const sabe = this.sabe;
+    this.sabe = loVeia;
+    if (this.pendiente(jugador, APRENDIDO.lejos) && this.estudio.usa('magia') && this.pararlo(jugador, APRENDIDO.magia)) this.viendo = 'magia';
+    else this.sabe = sabe;
   }
 
   /** Salta atrás para sacar el látigo; con una pared a la espalda, se quita de lado. */
@@ -565,6 +630,11 @@ export class Latigadora extends Enemigo {
     if (this.estado === 'fuera') return;
     this.previa.copy(this.velocidad);
     this.sinEsquivar -= dt;
+    if (this.saltaEn > 0 && (this.saltaEn -= dt) <= 0 && ['pie', 'levanta', 'grita'].includes(this.estado)) {
+      if (this.estado === 'grita') this.alCallar?.();
+      this.alPararAprendido?.('fuego');
+      this.escapar();
+    }
     this.expuesta = Math.max(0, this.expuesta - dt);
     this.sinCubrirse -= dt;
     this.sinTajazo += dt;

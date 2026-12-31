@@ -3,6 +3,7 @@
  * hacer y si dice algo. Peleando no habla, solo grita (lo pidió el 29-12-2026): habla al verlo, cuando él la deja libre y al ganar.
  */
 import { GOLPE_FINAL } from './combate';
+import { MANAS, type Mana } from './estudio';
 import { Grabadas } from './grabadas';
 import type { Vector3 } from 'three/webgpu';
 import type { Jugador } from './jugador';
@@ -191,6 +192,11 @@ export class Solista {
       this.nota(`le has dado con ${this.suyo ? SUYOS[this.suyo.cual] : 'la espada'}${this.jugador.estado === 'vuelo' ? ' y lo has tirado al suelo' : ''}`);
       this.costumbre('se ha comido un golpe tuyo');
     }
+  }
+
+  /** Le ha parado algo que ya se sabía. */
+  aprendido(que: Mana) {
+    this.ver(`te sabes ${MANAS[que]} de él, porque lo repite, y ya se lo paras`);
   }
 
   morder() {
