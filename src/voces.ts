@@ -144,6 +144,8 @@ interface Dicho {
   lista?: Lista;
   /** Sus últimas palabras: suenan aunque ya no tenga vida. */
   ultima?: boolean;
+  /** Lo que dice, para escribirlo. */
+  texto?: string;
 }
 
 /** Que suene desde donde está: más flojo de lejos, y por su lado. */
@@ -160,6 +162,9 @@ export class Voces {
   readonly guion = new Guion();
   /** Quién contesta con ese carácter, si está para contestar. */
   buscar?: (voz: number) => Hablante | undefined;
+  /** Empieza a sonar una frase de la que se sabe lo que dice; y se calla. */
+  alDecir?: (quien: Hablante, texto: string, segundos: number) => void;
+  alCallarse?: (quien: Hablante) => void;
   private cola: Dicho[] = [];
   private suena?: { quien: Hablante; momento: Momento; ultima?: boolean; volumen?: GainNode; lado?: StereoPannerNode; fuente?: AudioBufferSourceNode; labios?: Labios };
   private queda = 0;
@@ -215,8 +220,8 @@ export class Voces {
   }
 
   /** Dice algo que ya trae su sonido. */
-  soltar(quien: Hablante, audio: ArrayBuffer, espera = 0, ultima = false) {
-    this.cola.push({ quien, momento: 'suya', espera, ultima, lista: { quien: quien.voz, audio } });
+  soltar(quien: Hablante, audio: ArrayBuffer, espera = 0, ultima = false, texto?: string) {
+    this.cola.push({ quien, momento: 'suya', espera, ultima, texto, lista: { quien: quien.voz, audio } });
   }
 
   /** Se callan de golpe si estaban charlando de camino. */
@@ -304,6 +309,7 @@ export class Voces {
     const { suena } = this;
     if (!suena) return;
     suena.quien.habla = 0;
+    this.alCallarse?.(suena.quien);
     const ctx = altavoz()?.contexto;
     if (ctx && suena.fuente) {
       suena.volumen!.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
@@ -339,14 +345,16 @@ export class Voces {
     if (toca >= 0) this.empezar(this.cola.splice(toca, 1)[0], oido);
   }
 
-  private empezar({ quien, momento, ultima, lista = this.guion.sacar(quien.voz, momento) }: Dicho, oido: THREE.Camera) {
+  private empezar({ quien, momento, ultima, texto, lista = this.guion.sacar(quien.voz, momento) }: Dicho, oido: THREE.Camera) {
     if (!lista) return; // Se queda sin decir.
     const salida = altavoz();
     const suena: NonNullable<Voces['suena']> = (this.suena = { quien, momento, ultima });
     quien.habla = this.queda = CALLADA;
     const contesta = CON_REPLICA.includes(momento) && lista.replica && this.buscar?.(lista.replica.quien);
     if (contesta) this.cola.unshift({ quien: contesta, momento, lista: lista.replica, espera: 0 });
-    if (!salida) return;
+    const escrito = texto?.replace(/<[^>]*>|\[[^\]]*\]/g, '').trim();
+    // Sin sonido, al menos se lee.
+    if (!salida) return void (escrito && this.alDecir?.(quien, escrito, CALLADA + escrito.length * 0.05));
     const { contexto, tope, eco } = salida;
     // Con miedo, la voz sube y tiembla.
     const miedo = quien.miedo ?? 0;
@@ -392,6 +400,7 @@ export class Voces {
         suena.labios = this.leerLabios(quien, audio, de, tono, contexto);
         apuntar({ frases: 1 });
         quien.habla = this.queda = dura / tono;
+        if (escrito) this.alDecir?.(quien, escrito, dura / tono);
       })
       .catch(() => {});
   }

@@ -14,6 +14,7 @@ import { montarRobot, PLACAS, type Robot } from './robot';
 import { Sigilo, type Presa } from './sigilo';
 import { Soldado } from './soldado';
 import * as sonido from './sonido';
+import type { Plan } from './escuadra-tipos';
 import { Tiros } from './tiros';
 
 const RADIO = 0.34;
@@ -29,10 +30,18 @@ const BALA = { dano: 1.5, abre: 0.035, sigue: 5, lejos: 18 };
 /** El golpe con el arma y el puñetazo: desde dónde se lanzan, hasta dónde dan, cuándo y lo que quitan. */
 const CULATA = { desde: 1.7, da: 1.75, en: 0.43, dano: 12, empuje: 4.5, espera: 2.2 };
 const PUNO = { desde: 1.6, en: 1.85, empieza: 1.25, dano: 9, empuje: 3.5 };
-/** Peleando en grupo: a qué distancia lo rodean, los ángulos desde el primero, cada cuánto se recolocan, cuántos disparan a la vez y lo que esperan entre uno y otro. */
-const GRUPO = { radio: 7, angulos: [0, 2.2, -2.2], recoloca: 2.6, aLaVez: 2, entre: 0.9, avisa: 0.5 };
+/** Peleando en grupo: cada cuánto se recolocan, cuántos disparan a la vez y lo que esperan entre uno y otro. */
+const GRUPO = { recoloca: 2.6, aLaVez: 2, entre: 0.9, avisa: 0.5 };
 /** Si él se va así de lejos de la pérgola y ninguno lo ve en este rato, vuelven a su ronda. */
 const VUELVEN = { lejos: 38, tras: 14 };
+/** Cada estrategia: dónde se pone el que lleva la parte activa y dónde los otros dos (distancia al jugador y ángulo desde el primero). */
+const CERCOS: Partial<Record<Plan, { activo: [number, number]; otros: [number, number][] }>> = {
+  pinza: { activo: [7, 0], otros: [[7, 2.2], [7, -2.2]] },
+  emboscada: { activo: [9, 0], otros: [[5, 2.8], [6, -2.6]] },
+  cubrir: { activo: [0, 0], otros: [[10, 0.9], [10, -0.9]] },
+  presionar: { activo: [0, 0], otros: [[3, 2.1], [3, -2.1]] },
+  reagrupar: { activo: [11, 0], otros: [[11, 0.3], [11, -0.3]] },
+};
 /** Vencido: lo que quedan las piezas en el suelo y lo que tardan en hundirse. */
 const QUEDAN = { segundos: 9, hunde: 2.5 };
 /** Más lejos que esto del jugador, ni se dibujan. */
@@ -54,7 +63,8 @@ const dura = (n: NombreGesto) => (GESTOS_ROBOT[n] as Gesto).dura;
 
 export class Patrullero extends Enemigo {
   soldado?: Soldado;
-  private tullido?: Tullido;
+  /** Lo que le han arrancado que le cambia la forma de pelear. */
+  tullido?: Tullido;
   /** Lo que le queda sin poder hacer nada, encajando un golpe. */
   private encaja = 0;
   private sacude = 0;
@@ -68,8 +78,9 @@ export class Patrullero extends Enemigo {
   private rodea = 1;
   /** Dónde apunta: el pecho del jugador, con retraso. */
   private readonly mira = new THREE.Vector3();
-  /** Su sitio en el cerco. */
+  /** Su sitio en el cerco, y si no dispara hasta llegar a él. */
   sitio?: { x: number; z: number };
+  aguarda = false;
   alHerir?: (dano: number, empuje: number, quien: Patrullero) => void;
   alDisparo?: (boca: THREE.Vector3, rumbo: THREE.Vector3) => void;
   alChispa?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, cuantas: number) => void;
@@ -484,7 +495,12 @@ export class Patrullero extends Enemigo {
   /** Puede abrir fuego: entero, a tiro y viéndolo. */
   get listoParaTirar() {
     const p = this.grupo.position;
-    return this.estado === 'pie' && this.sabe && this.ve && !this.tullido && this.pausaTiro <= 0 && p.distanceTo(this.jugador) < BALA.lejos && p.distanceTo(this.jugador) > CULATA.desde && seVen(p, this.jugador);
+    return this.estado === 'pie' && this.sabe && this.ve && !this.tullido && this.pausaTiro <= 0 && !(this.aguarda && this.sitio && Math.hypot(this.sitio.x - p.x, this.sitio.z - p.z) > 1.5) && p.distanceTo(this.jugador) < BALA.lejos && p.distanceTo(this.jugador) > CULATA.desde && seVen(p, this.jugador);
+  }
+
+  /** Da una orden señalando, si está parado. */
+  senalar() {
+    if (this.velocidad.lengthSq() < 0.5) this.avisar();
   }
 
   disparar() {
@@ -544,6 +560,9 @@ export class Patrulla {
   private relevo = 0;
   private perdido = 0;
   private aviso?: number;
+  /** La estrategia que llevan, y cuál de ellos hace la parte activa: lo decide su cabeza (escuadra.ts). */
+  plan: Plan = 'pinza';
+  private avanza = 0;
   private readonly plaza = enCalle(146, 0);
 
   constructor(bloques: readonly Bloque[]) {
@@ -573,7 +592,16 @@ export class Patrulla {
     this.alerta = false;
     this.aviso = undefined;
     this.recoloca = this.relevo = this.perdido = 0;
+    this.plan = 'pinza';
+    this.avanza = 0;
     for (const p of this.todos) p.formar();
+  }
+
+  ordenar(plan: Plan, avanza: number) {
+    if (plan === this.plan && avanza === this.avanza) return;
+    this.plan = plan;
+    this.avanza = avanza;
+    this.recoloca = 0;
   }
 
   private descubrir(quien: Patrullero) {
@@ -607,19 +635,27 @@ export class Patrulla {
     if ((this.recoloca -= dt) <= 0) {
       this.recoloca = GRUPO.recoloca;
       const lejos = (p: Patrullero) => p.grupo.position.distanceTo(jugador);
-      const orden = [...saben].sort((a, b) => lejos(a) - lejos(b));
-      const base = Math.atan2(orden[0].grupo.position.x - jugador.x, orden[0].grupo.position.z - jugador.z);
-      const huecos = orden.map((_, i) => {
-        const a = base + GRUPO.angulos[i % GRUPO.angulos.length] + (Math.random() - 0.5) * 0.5;
-        const sitio = { x: jugador.x, z: jugador.z };
-        llevar(sitio, Math.sin(a) * GRUPO.radio, Math.cos(a) * GRUPO.radio, RADIO + 0.3);
-        return sitio;
-      });
-      // A cada uno, el que le quede más a mano.
-      const libres = [...orden];
-      for (const h of huecos) {
-        libres.sort((a, b) => Math.hypot(a.grupo.position.x - h.x, a.grupo.position.z - h.z) - Math.hypot(b.grupo.position.x - h.x, b.grupo.position.z - h.z));
-        libres.shift()!.sitio = h;
+      const { activo, otros } = CERCOS[this.plan] ?? CERCOS.pinza!;
+      const elegido = this.todos[this.avanza];
+      const primero = saben.includes(elegido) ? elegido : [...saben].sort((a, b) => lejos(a) - lejos(b))[0];
+      const base = Math.atan2(primero.grupo.position.x - jugador.x, primero.grupo.position.z - jugador.z);
+      const sitio = ([radio, angulo]: [number, number]) => {
+        const a = base + angulo + (Math.random() - 0.5) * 0.4;
+        const s = { x: jugador.x, z: jugador.z };
+        llevar(s, Math.sin(a) * radio, Math.cos(a) * radio, RADIO + 0.3);
+        return s;
+      };
+      primero.sitio = sitio(activo);
+      primero.aguarda = false;
+      const libres = saben.filter((p) => p !== primero);
+      // A cada uno, el hueco que le quede más a mano.
+      for (const h of otros.map(sitio)) {
+        const lejosDe = (p: Patrullero) => Math.hypot(p.grupo.position.x - h.x, p.grupo.position.z - h.z);
+        libres.sort((a, b) => lejosDe(a) - lejosDe(b));
+        const p = libres.shift();
+        if (!p) break;
+        p.sitio = h;
+        p.aguarda = this.plan === 'emboscada';
       }
     }
     const tirando = vivos.filter((p) => p.estado === 'ataca' && p.soldado?.gesto === 'dispara').length;

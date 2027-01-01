@@ -1,10 +1,11 @@
 import type { Writable } from 'node:stream';
 import { leerClave } from './claves.ts';
+import { mandar } from './escuadra.ts';
 import { codigo } from './fallo.ts';
 import { PeticionMala } from './mando.ts';
 import { pensar } from './mente.ts';
 
-// Lo que piensa y dice Xemini, en internet: una Lambda que entrega cada cosa en cuanto la tiene (ver infra/servidor.ts).
+// Lo que piensan y dicen Xemini y los soldados robot, en internet: una Lambda que entrega cada cosa en cuanto la tiene (ver infra/servidor.ts).
 
 interface Peticion {
   requestContext: { http: { method: string } };
@@ -20,7 +21,7 @@ declare const awslambda: {
 };
 
 const LETRAS_MAXIMAS = 30_000;
-const { ORIGEN, CLAVE, CLAVE_ELEVEN } = process.env as Record<string, string>;
+const { ORIGEN, CLAVE, CLAVE_ELEVEN, CLAVE_CHIRP } = process.env as Record<string, string>;
 
 export const handler = awslambda.streamifyResponse(async ({ requestContext, headers, body = '', isBase64Encoded }, salida) => {
   let abierta: Writable | undefined;
@@ -30,9 +31,11 @@ export const handler = awslambda.streamifyResponse(async ({ requestContext, head
     if (requestContext.http.method !== 'POST') throw new PeticionMala('Se espera un encargo');
     const texto = isBase64Encoded ? Buffer.from(body, 'base64').toString() : body;
     if (texto.length > LETRAS_MAXIMAS) throw new PeticionMala('Demasiado largo');
-    // Sin la de ElevenLabs piensa igual, pero no habla: el juego pone las grabadas.
-    const [haiku, eleven] = await Promise.all([leerClave(CLAVE), leerClave(CLAVE_ELEVEN).catch(() => '')]);
-    for await (const entrega of pensar(JSON.parse(texto), { haiku, google: '', chirp: '', eleven }, new AbortController().signal)) {
+    // Sin la de la voz piensan igual, pero no hablan.
+    const datos = JSON.parse(texto) as { escuadra?: boolean };
+    const piensa = datos.escuadra ? mandar : pensar;
+    const [haiku, eleven, chirp] = await Promise.all([leerClave(CLAVE), datos.escuadra ? '' : leerClave(CLAVE_ELEVEN).catch(() => ''), datos.escuadra ? leerClave(CLAVE_CHIRP).catch(() => '') : '']);
+    for await (const entrega of piensa(datos, { haiku, google: '', chirp, eleven }, new AbortController().signal)) {
       if ('gasto' in entrega && entrega.fallo) console.warn(entrega.fallo.slice(0, 300));
       (abierta ?? abrir(200)).write(`${JSON.stringify(entrega)}\n`);
     }

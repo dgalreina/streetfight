@@ -85,6 +85,10 @@ export class Soldado {
   ritmo = 1;
   /** Si se queda en el sitio al andar (para verlo en el taller). */
   clavado = false;
+  /** Lo fuerte que suena su voz ahora, de 0 a 1, y hacia dónde vuelve la cabeza para hablarle a otro (radianes). */
+  voz = 0;
+  vuelve = 0;
+  private cuello = 0;
   alTirar?: (boca: THREE.Vector3, rumbo: THREE.Vector3) => void;
   alChispa?: (sitio: THREE.Vector3, rumbo: THREE.Vector3, k: number) => void;
   /** Lo que se ve ahora y lo que se veía al cambiar de gesto. */
@@ -155,6 +159,7 @@ export class Soldado {
     const g: Gesto = GESTOS_ROBOT[this.gesto];
     this.tiempo += d;
     this.pasa += d;
+    this.cuello = lerp(this.cuello, this.vuelve, 1 - Math.exp(-8 * dt));
     if (this.tiempo >= g.dura && !g.bucle && g.sigue) {
       const de = this.tiempo - g.dura;
       this.postura = muestra(g, g.dura);
@@ -241,7 +246,7 @@ export class Soldado {
   private posar() {
     const r = this.robot;
     const p = this.postura;
-    r.encender(p.luz[1], p.luz[0] * 1.5);
+    r.encender(p.luz[1] * (1 + 2 * this.voz), p.luz[0] * 1.5 * (1 + this.voz)); // Al hablar le laten las luces.
     this.haz.userData.haz = p.luz[2];
     this.halo.userData.haz = p.luz[0];
     this.haz.visible = p.luz[2] > 0.01;
@@ -257,7 +262,8 @@ export class Soldado {
     this.poner('cintura', cin);
     const pec = gira([p.pec[0] - coz * 0.55, p.pec[1], p.pec[2]], q[2]).premultiply(cin);
     this.poner('pecho', pec);
-    const cab = gira(p.cab, q[3]);
+    const libre = this.gesto === 'guardia' || this.gesto === 'patrulla' || this.gesto === 'corre';
+    const cab = gira([p.cab[0] + 0.06 * this.voz, p.cab[1] + this.cuello * (libre ? 1 : 0), p.cab[2]], q[3]);
     this.poner('cuello', q[4].copy(pec).slerp(cab, 0.45));
     this.poner('cabeza', cab);
 

@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Plugin } from 'vite';
 import { codigo } from './fallo.ts';
+import { mandar } from './escuadra.ts';
 import { decidir, PeticionMala } from './mando.ts';
 import { pensar } from './mente.ts';
 import { registro } from './registros.ts';
@@ -68,6 +69,24 @@ export function mandoLocal(claves: Claves): Plugin {
         respuesta.on('close', () => corte.abort());
         try {
           const datos = await leer(peticion);
+          // Los soldados robot: misma dirección, otra cabeza.
+          if ((datos as { escuadra?: boolean }).escuadra) {
+            if (++encargos > TOPE_FRASES) {
+              respuesta.statusCode = 503;
+              return void respuesta.end();
+            }
+            const desde = performance.now();
+            for await (const entrega of mandar(datos, peticion.url?.includes('muda') ? { ...claves, chirp: '' } : claves, corte.signal)) {
+              if (!respuesta.headersSent) respuesta.setHeader('Content-Type', 'application/x-ndjson');
+              respuesta.write(`${JSON.stringify(entrega)}\n`);
+              if ('decide' in entrega) logger.info(`Soldados, ${((performance.now() - desde) / 1000).toFixed(1)} s: ${entrega.decide.plan} ${entrega.decide.charla.map((l) => `${l.quien}: «${l.dice}»`).join(' ')}`);
+              else if ('gasto' in entrega) {
+                gastado += entrega.gasto.dolares;
+                logger.info(`  ${entrega.gasto.chirp} letras de voz (van ${gastado.toFixed(4)} $)${entrega.fallo ? ` - ha fallado: ${entrega.fallo.slice(0, 200)}` : ''}`);
+              }
+            }
+            return void respuesta.end();
+          }
           // Con `?muda`, para las pruebas, piensa pero no gasta voz.
           const muda = peticion.url?.includes('muda');
           const sirve = claves.eleven;

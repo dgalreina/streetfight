@@ -16,8 +16,7 @@ const escribir = (texto: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-async function pedir(texto: string, personaje: number, clave: string, corte: AbortSignal): Promise<string> {
-  const { voz, ritmo } = locutor(personaje);
+export async function pedir(texto: string, { voz, ritmo }: { voz: string; ritmo: number }, clave: string, corte: AbortSignal): Promise<string> {
   for (let intento = 1; ; intento++) {
     const tope = AbortSignal.timeout(ESPERA);
     try {
@@ -76,7 +75,7 @@ export async function recitar(textos: readonly string[], personaje: number, clav
     textos.map(async (texto) => {
       const escrito = escribir(texto);
       if (!escrito) return '';
-      const audio = await pedir(escrito, personaje, clave, corte);
+      const audio = await pedir(escrito, locutor(personaje), clave, corte);
       gastado += escrito.length;
       return texto.includes('<laugh>') ? reir(audio, personaje, texto.trimStart().startsWith('<laugh>')) : audio;
     }),

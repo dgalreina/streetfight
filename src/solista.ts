@@ -316,7 +316,7 @@ export class Solista {
       this.caido += dt;
       if (!this.lista && (!this.mente.pensando || this.caido > TARDA.llega)) this.grabada();
       if (this.lista) {
-        this.voces.soltar(this.ella, this.lista.audio, Math.max(0, 0.75 - this.caido));
+        this.voces.soltar(this.ella, this.lista.audio, Math.max(0, 0.75 - this.caido), false, this.lista.dice);
         this.lista = undefined;
         this.saludo = true;
       } else if (!this.mente.pensando || this.caido > TARDA.llega) this.saludo = true;
@@ -352,7 +352,7 @@ export class Solista {
   }
 
   private soltar() {
-    this.voces.soltar(this.ella, this.lista!.audio, TOMA_AIRE);
+    this.voces.soltar(this.ella, this.lista!.audio, TOMA_AIRE, false, this.lista!.dice);
     this.lista = undefined;
     this.silencio = 0;
     this.ella.pensando = false;
@@ -409,7 +409,7 @@ export class Solista {
       const adios = this.adios?.audio ? this.adios : this.ella.muereHablando ? this.grabadas.otra('muerte') : undefined;
       if (adios?.audio) {
         // Primero, el golpe: en silencio. Ella habla al volver el tiempo a su paso.
-        this.voces.soltar(this.ella, adios.audio, GOLPE_FINAL, true);
+        this.voces.soltar(this.ella, adios.audio, GOLPE_FINAL, true, adios.dice);
         this.peleas.at(-1)!.dijo = adios.dice;
         this.guardar();
       }

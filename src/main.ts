@@ -9,6 +9,8 @@ import { moverTormenta, relampago, relampaguear } from './ciudad/tormenta';
 import { Combate, GOLPE_FINAL, IMPACTO_FINAL } from './combate';
 import { Disparos } from './disparos';
 import { Efectos } from './efectos';
+import { Escuadra } from './escuadra';
+import { Subtitulos } from './subtitulos';
 import { Cuadrilla } from './cuadrilla';
 import { Estilo } from './estilo';
 import { Fijado } from './fijar';
@@ -59,6 +61,7 @@ const { latigadora } = cuadrilla;
 escena.add(latigadora.figura, latigadora.deshacer);
 
 const { patrulla } = cuadrilla;
+const subtitulos = new Subtitulos();
 
 const solidos = [...bloques, ...enemigos.map((e) => e.cuerpo)];
 const jugador = new Jugador(solidos, enemigos);
@@ -82,10 +85,13 @@ function empezar(sinElla = false) {
   combate.reiniciar();
   rompibles?.reiniciar();
   camara.cortar();
+  escuadra.olvidar();
+  subtitulos.olvidar();
   cuadrilla.reiniciar(jugador.grupo.position, sinElla);
   vencida = false;
   sola = 0;
 }
+const escuadra = new Escuadra(patrulla, jugador, subtitulos);
 const musica = new Musica();
 /** Vencida ella, silencio mientras muere; y los segundos que lleva ya deshecha, hasta que vuelve la de pasear. */
 let vencida = false;
@@ -182,6 +188,11 @@ latigadora.alBajar = () => {
   if (camara.enPlano(latigadora.centro)) camara.desenfocar();
 };
 latigadora.alCallar = () => cuadrilla.voces.acallar(latigadora);
+// Lo que dice ella, también escrito.
+cuadrilla.voces.alDecir = (quien, texto, dura) => {
+  if (quien === latigadora) subtitulos.poner(latigadora, 'Xemini', texto, dura, () => latigadora.centro.clone().setY(latigadora.grupo.position.y + 2));
+};
+cuadrilla.voces.alCallarse = (quien) => quien === latigadora && latigadora.vida > 0 && subtitulos.quitar(latigadora);
 latigadora.rival = jugador;
 latigadora.alPararAprendido = (que) => ella.aprendido(que);
 latigadora.alAtacar = () => {
@@ -417,6 +428,7 @@ renderer.setAnimationLoop(() => {
   estilo.actualizar(paso);
   latigadora.brillar(pasoEnemigos);
   patrulla.dibujar(camara.camara, pasoEnemigos);
+  escuadra.actualizar(camara.camara, dt);
   moverTormenta(dt, golpeFinal > 0);
   renderer.toneMappingExposure = EXPOSICION * (1 + 0.9 * relampago.value);
   const quedaba = golpeFinal;
@@ -447,6 +459,7 @@ renderer.setAnimationLoop(() => {
   efectoEsquiva.actualizar(camara.camara, dt, jugador.grupo.position);
   marcador.empujar(combate.choque.rival && combate.choque.largo ? combate.choque.fuerza : jugador.estado === 'atado' ? latigadora.forcejeo : undefined);
   marcador.actualizar();
+  subtitulos.dibujar(camara.camara, dt, camara.enPlano(latigadora.centro));
   dibujar();
 });
 // Con un par de fotogramas ya dibujados, se abre.
