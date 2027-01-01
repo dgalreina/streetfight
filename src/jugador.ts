@@ -427,6 +427,19 @@ export class Jugador implements Luchador {
     if (this.vida > 0) this.vida = Math.min(VIDA, this.vida + cuanto);
   }
 
+  /** Una bala: quita un poco sin cortar lo que esté haciendo. Dice si le ha dado. */
+  rozadura(dano: number) {
+    if (!this.golpeable) return false;
+    if (this.vida <= dano) {
+      const direccion = new THREE.Vector3(0, 0, -1).applyQuaternion(this.grupo.quaternion);
+      this.golpear({ direccion, corte: direccion, empuje: 3, dano, derriba: true });
+    } else {
+      this.vida -= dano;
+      this.temblor = 0.4;
+    }
+    return true;
+  }
+
   golpear({ direccion, corte, empuje, dano, derriba }: Golpe): undefined {
     this.vida = Math.max(0, this.vida - dano);
     const cae = derriba || this.vida === 0;

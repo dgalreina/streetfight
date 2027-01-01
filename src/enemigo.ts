@@ -154,7 +154,7 @@ export class Enemigo implements Luchador, Hablante {
   /** De 0 a 1, lo harto que está de buscar. */
   nervios = 0;
   /** Segundos que lleva sin saber dónde está el jugador. */
-  private aCiegas = 0;
+  protected aCiegas = 0;
   private frente = 0;
   /** Lo que le ha mandado el cabecilla. Se le olvida si lo hieren. */
   orden?: Orden;
@@ -1001,7 +1001,7 @@ export class Enemigo implements Luchador, Hablante {
     this.grupo.rotation.y = actual + Math.atan2(Math.sin(rumbo - actual), Math.cos(rumbo - actual)) * (1 - Math.exp(-prisa * dt));
   }
 
-  private ocupar() {
+  protected ocupar() {
     const { x, y, z } = this.grupo.position;
     const alto = this.enPie || this.estado === 'roto' || this.estado === 'grita' || this.estado === 'choque' || this.estado === 'salta' || this.estado === 'levanta' ? y + 1.8 : -1;
     Object.assign(this.cuerpo, { x0: x - RADIO, x1: x + RADIO, z0: z - RADIO, z1: z + RADIO, y0: alto > 0 ? y : -2, y1: alto });

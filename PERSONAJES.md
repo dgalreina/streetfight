@@ -77,7 +77,7 @@ Lo que hubo que corregir, para no repetirlo:
 - **Memoria del iPhone**: texturas de 2048 (en el móvil van a la mitad) y los materiales, compartidos entre enemigos siempre que se pueda.
 
 ## El soldado robot
-El enemigo que irá en grupo (1-1-2027, por aprobar; aún fuera de la partida: se ve en `taller.html?robot`, y con `&ligera`, `&noche` o `?robot=5`). Copia
+El enemigo que va en grupo (1-1-2027, por aprobar; tres patrullan la pérgola, con `src/patrulla.ts`; sueltos se ven en `robot.html` y en `taller.html?robot`, con `&ligera`, `&noche` o `?robot=5`). Copia
 referencias/enemigos/robot_b_maquina.png, que eligió él: negro y blanco, redondeado, un solo ojo, luces azules y metralleta. Pidió que se rompa a espadazos.
 
 - **Cómo se hace**: `blender -b --python blender/robot.py -- --texturas CARPETA --glb public/modelos/robot.glb`, y otra vez con `--ligero` para

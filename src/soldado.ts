@@ -1,6 +1,6 @@
 /**
  * El soldado robot en movimiento: pone el cuerpo de src/robot.ts en las posturas de src/gestos-robot.ts. Manos y pies se dan por su sitio y los brazos
- * y las patas se doblan solos hasta ellos; lo que ya le falta no se mueve. Aún no está en la partida: se ve en taller.html?robot.
+ * y las patas se doblan solos hasta ellos; lo que ya le falta no se mueve. En la partida lo mueve patrulla.ts; suelto, se ve en robot.html.
  */
 import * as THREE from 'three/webgpu';
 import { cameraPosition, normalWorld, positionLocal, positionWorld, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
@@ -183,7 +183,7 @@ export class Soldado {
     this.posar();
     this.alumbrar(suelo);
     for (const s of (g.sucesos ?? []) as Suceso[]) if (s.t <= this.tiempo && s.t > this.tiempo - d && d) this.pasar(s);
-    this.robot.caer(d, suelo);
+    this.robot.caer(dt, suelo); // Lo suelto cae a su paso, vaya el soldado como vaya.
   }
 
   /** Lo que pasa a mitad de un gesto: se le rompe algo, dispara o le salta una chispa. */

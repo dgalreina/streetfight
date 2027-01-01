@@ -21,6 +21,8 @@ import { Fuego } from './fuego';
 import { Jugador, RUIDO } from './jugador';
 import { EfectoMagia } from './magia';
 import { Marcador } from './marcador';
+import { Patrullero } from './patrulla';
+import { ROBOT } from './robot';
 import { Medidas } from './medidas';
 import { Musica } from './musica';
 import { abrirCon, cerrarModelos } from './modelos';
@@ -56,6 +58,8 @@ for (const { grupo } of enemigos) escena.add(grupo);
 const { latigadora } = cuadrilla;
 escena.add(latigadora.figura, latigadora.deshacer);
 
+const { patrulla } = cuadrilla;
+
 const solidos = [...bloques, ...enemigos.map((e) => e.cuerpo)];
 const jugador = new Jugador(solidos, enemigos);
 jugador.grupo.rotation.y = Math.PI;
@@ -66,8 +70,8 @@ const camara = new CamaraOrbital(solidos);
 camara.camara.layers.enable(SIN_REFLEJO);
 const efectos = new Efectos(escena, enemigos);
 const estilo = new Estilo();
-/** Vuelve a empezar. */
-function empezar() {
+/** Vuelve a empezar. `sinElla`: ver cuadrilla.ts. */
+function empezar(sinElla = false) {
   jugador.reiniciar();
   sofi.reiniciar();
   estilo.reiniciar();
@@ -78,7 +82,7 @@ function empezar() {
   combate.reiniciar();
   rompibles?.reiniciar();
   camara.cortar();
-  cuadrilla.reiniciar(jugador.grupo.position);
+  cuadrilla.reiniciar(jugador.grupo.position, sinElla);
   vencida = false;
   sola = 0;
 }
@@ -89,11 +93,13 @@ let sola = 0;
 const SILENCIO = 0.5;
 /** Y los que la cámara se queda viendo subir sus estelas. */
 const ESTELAS = 1.1;
-const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar());
+const marcador = new Marcador(jugador, cuadrilla, estilo, () => empezar(vencida));
 const disparos = new Disparos(escena, bloques, jugador, enemigos);
 const combate = new Combate(jugador, enemigos, efectos, estilo, disparos);
 const ella = new Solista(latigadora, jugador, sofi, cuadrilla.voces);
 combate.alPasar = (suceso, quien) => {
+  // Los soldados no hablan, y ella no está para verlo.
+  if (quien instanceof Patrullero) return;
   if (quien && (suceso === 'duele' || suceso === 'compi')) cuadrilla.voces.golpear(quien, quien.estado === 'sujeto');
   if (suceso === 'acierta') latigadora.cortarSerie();
   ella.ocurre(suceso);
@@ -113,6 +119,7 @@ sofi.alMorder = (quien, dano, direccion, cara, sitio) => combate.morder(quien, d
 const ladridos = new Ladridos(sofi.grupo);
 sofi.alSonar = (cual) => ladridos.soltar(cual);
 combate.alMorder = (quien) => {
+  if (quien instanceof Patrullero) return;
   cuadrilla.voces.golpear(quien);
   ella.morder();
 };
@@ -218,11 +225,16 @@ for (const e of enemigos) {
 }
 combate.alAtacar = (tajo) => cuadrilla.verVenir(tajo, jugador.grupo.position);
 cuadrilla.mando.alAprender = () => marcador.anunciar('¡Ya se saben ese golpe!', 'Cambia, o acaba con el jefe', 1600);
-combate.alTocar = (quien) => sigilo.sentir(quien, jugador.grupo.position);
-combate.alSorprender = () => {
+combate.alTocar = (quien) => (quien instanceof Patrullero ? patrulla.sigilo : sigilo).sentir(quien, jugador.grupo.position);
+combate.alSorprender = (quien) => {
   marcador.anunciar('¡Por sorpresa!', '', 900);
-  ella.ver('te ha pillado por sorpresa, sin que lo vieras');
+  if (!(quien instanceof Patrullero)) ella.ver('te ha pillado por sorpresa, sin que lo vieras');
 };
+for (const p of patrulla.todos) {
+  p.alHerir = (dano, empuje, quien) => combate.herir(quien, dano, empuje);
+  p.alChispa = (sitio, rumbo, cuantas) => efectos.rozar(sitio, rumbo, cuantas);
+}
+patrulla.alImpactar = (sitio, rumbo) => efectos.rozar(sitio, rumbo, 7);
 const magia = new EfectoMagia(escena, () => jugador.viaje);
 /** De dónde sale el teletransporte. */
 const partida = new THREE.Vector3();
@@ -230,12 +242,14 @@ jugador.alSalir = () => {
   magia.salir();
   partida.copy(jugador.grupo.position);
   sigilo.sonar(partida, RUIDO.magia);
+  patrulla.sigilo.sonar(partida, RUIDO.magia);
   sonido.magiaSale();
 };
 jugador.alLlegar = () => {
   magia.llegar();
   const loVeia = latigadora.sabe;
   sigilo.saltar(partida, jugador.grupo.position, jugador);
+  patrulla.sigilo.saltar(partida, jugador.grupo.position, jugador);
   cuadrilla.mando.desconcertar();
   cuadrilla.mando.anotar('teletransporte');
   ella.ver('se ha teletransportado con magia');
@@ -247,6 +261,7 @@ fuego.alChispear = (sitio, rumbo, cuantas) => efectos.humear(sitio, rumbo, cuant
 jugador.alLanzar = (sitio, rumbo, carga, blanco) => {
   fuego.lanzar(sitio, rumbo, carga, blanco);
   sigilo.sonar(jugador.grupo.position, RUIDO.magia);
+  patrulla.sigilo.sonar(jugador.grupo.position, RUIDO.magia);
   sonido.fuegoSale(carga);
   latigadora.verFuego(jugador.grupo.position);
   cuadrilla.mando.anotar('fuego');
@@ -259,6 +274,7 @@ jugador.alCargar = (lleno) => {
 fuego.alEstallar = (sitio, rumbo, carga, tocado) => {
   combate.estallar(sitio, rumbo, carga, tocado);
   sigilo.sonar(sitio, RUIDO.fuego);
+  patrulla.sigilo.sonar(sitio, RUIDO.fuego);
 };
 const palma = new THREE.Vector3();
 const fijado = new Fijado(jugador.grupo, enemigos);
@@ -273,17 +289,22 @@ ajustarTamano();
 
 const medidas = new Medidas(renderer, ella.mente);
 const ajustes = new Ajustes(medidas, musica);
-ajustes.alEmpezar = empezar;
+ajustes.alEmpezar = () => empezar();
 ajustes.alVestir = (puesta) => jugador.ponerCamiseta(puesta);
 
 const suCuerpo = latigadora.cargar(`${import.meta.env.BASE_URL}modelos/chica.glb`);
 suCuerpo.catch(() => {}); // Se mira más abajo.
+const susCuerpos = patrulla.cargar(`${import.meta.env.BASE_URL}${ROBOT}`);
+susCuerpos.catch(() => {});
 await jugador.listo.catch((error) => fallar(error, true));
 jugador.ponerCamiseta(ajustes.camiseta);
 // Sin su cuerpo se juega igual: se queda con el esquema.
 await sofi.lista.catch((error) => console.error('Sofi:', error));
 // Sin la chica, se pasea.
 await suCuerpo.catch((error) => console.error('La chica:', error));
+// Sin los soldados también se juega.
+await susCuerpos.catch((error) => console.error('Los soldados:', error));
+escena.add(...patrulla.figuras);
 cuadrilla.reiniciar(jugador.grupo.position);
 cerrarModelos();
 paso('personaje');
@@ -367,7 +388,7 @@ renderer.setAnimationLoop(() => {
   }
   if (ajustes.abierto || portada.abierta) return dibujar();
   if (vencida && latigadora.estado === 'fuera') sola += dt;
-  musica.poner(jugador.vida <= 0 || (vencida && sola < SILENCIO) ? 'nada' : !vencida && latigadora.peleando && !camara.enPlano(latigadora.centro) ? 'pelea' : 'paseo', latigadora.habla > 0);
+  musica.poner(jugador.vida <= 0 || (vencida && sola < SILENCIO) ? 'nada' : (!vencida && latigadora.peleando && !camara.enPlano(latigadora.centro)) || patrulla.peleando ? 'pelea' : 'paseo', latigadora.habla > 0);
   // Su nombre, el consejo y su barra: cuando acaba de presentarse y la cámara vuelve a él.
   if (!latigadora.rotulada && !vencida && latigadora.peleando && !camara.enPlano(latigadora.centro)) {
     latigadora.rotulada = true;
@@ -395,6 +416,7 @@ renderer.setAnimationLoop(() => {
   seguir(jugador.grupo.position, camara.camara);
   estilo.actualizar(paso);
   latigadora.brillar(pasoEnemigos);
+  patrulla.dibujar(camara.camara, pasoEnemigos);
   moverTormenta(dt, golpeFinal > 0);
   renderer.toneMappingExposure = EXPOSICION * (1 + 0.9 * relampago.value);
   const quedaba = golpeFinal;

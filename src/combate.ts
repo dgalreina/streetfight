@@ -10,6 +10,7 @@ import type { Enemigo } from './enemigo';
 import type { Estilo } from './estilo';
 import type { Jugador } from './jugador';
 import { Latigadora } from './latigadora';
+import { Patrullero } from './patrulla';
 import { radioOnda } from './fuego';
 import type { Suceso } from './solista';
 import type { Sofi } from './sofi';
@@ -283,7 +284,7 @@ export class Combate {
   /** Avisa de una esquiva perfecta. */
   alEsquivarPerfecto?: (sigue: THREE.Vector3, dura: number) => void;
   /** Pilla a uno por sorpresa. */
-  alSorprender?: () => void;
+  alSorprender?: (quien: Enemigo) => void;
   /** Le han dado a un enemigo: ya sabe dónde está el jugador. */
   alTocar?: (quien: Enemigo) => void;
   /** Avisa de lo que da que hablar; `quien` es el enemigo al que le ha pasado. */
@@ -310,7 +311,7 @@ export class Combate {
   ) {
     this.miEstela = efectos.nuevaEstela();
     this.delJugador = new Filo(jugador, enemigos, this.miEstela);
-    this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], e instanceof Latigadora ? undefined : efectos.nuevaEstela()));
+    this.deEnemigos = enemigos.map((e) => new Filo(e, [jugador], e instanceof Latigadora || e instanceof Patrullero ? undefined : efectos.nuevaEstela()));
     enemigos.forEach((enemigo) => {
       enemigo.alCaer = sonido.caida;
       enemigo.alCortar = sonido.tajo;
@@ -589,6 +590,25 @@ export class Combate {
     this.alPasar?.('acierta', quien);
   }
 
+  /** Un soldado le da: una bala, que no lo corta, o un golpe con el arma, que sí. */
+  herir(quien: Patrullero, dano: number, empuje: number) {
+    const { jugador } = this;
+    if (!empuje) {
+      if (!jugador.rozadura(dano)) return;
+      vibrarMando(0.4, 90);
+      this.efectos.herir();
+      this.estilo.recibir();
+      return;
+    }
+    if (!jugador.golpeable) return;
+    const direccion = jugador.grupo.position.clone().sub(quien.grupo.position).setY(0).normalize();
+    jugador.golpear({ direccion, corte: direccion, empuje, dano, derriba: false });
+    this.efectos.impacto(jugador.grupo.position.clone().setY(jugador.grupo.position.y + 1.1), direccion, false);
+    this.efectos.temblar(0.06);
+    this.pausa = 0.06;
+    this.lamentar(false);
+  }
+
   /** El golpe ha dado en el escudo. */
   private parar(respuesta: 'parado' | 'abierto') {
     const abierto = respuesta === 'abierto';
@@ -602,7 +622,9 @@ export class Combate {
     if (rival.vida > 0) return this.alPasar?.('duele', rival as Enemigo);
     this.alPasar?.('compi', rival as Enemigo);
     this.estilo.sumar(VENCER);
-    if (this.enemigos.every((e) => e.vida === 0)) {
+    // El último de los suyos: los soldados de la pérgola no son del grupo de ella.
+    const soldado = rival instanceof Patrullero;
+    if (this.enemigos.every((e) => e.vida === 0 || e instanceof Patrullero !== soldado)) {
       this.frenar('ultimo');
       this.alEnfocar?.('ultimo', rival);
     }
@@ -678,7 +700,7 @@ export class Combate {
 
     if (sorpresa) {
       this.estilo.sumar(SORPRESA.puntos);
-      this.alSorprender?.();
+      this.alSorprender?.(rival as Enemigo);
     }
     const mortal = rival.vida === 0;
     const fuerte = tajo.derriba || mortal || sorpresa;

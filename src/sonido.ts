@@ -354,6 +354,37 @@ export function romper(cual: 'cajas' | 'jarron' | 'farol') {
   if (agudo) for (const f of [410, 655]) nota('triangle', f * v, f * v * 0.97, 0.12, 0.4);
 }
 
+/** El tiro de un soldado: un golpe de gas seco y el cuerpo del arma. */
+export function tiro(cerca: number) {
+  if (cerca <= 0) return;
+  soplo('highpass', 2600, 700, 0.8, 0.45 * cerca, 0.001, 0.07);
+  soplo('lowpass', 900, 160, 0.9, 0.55 * cerca, 0.002, 0.11);
+  nota('triangle', 150, 55, 0.35 * cerca, 0.08);
+}
+
+/** La espada contra el blindaje. */
+export function metal(fuerte: boolean) {
+  soplo('bandpass', 3400, 1900, 2.5, fuerte ? 0.6 : 0.35, 0.001, 0.12);
+  nota('square', 620 * (0.9 + Math.random() * 0.2), 380, 0.08, fuerte ? 0.16 : 0.08);
+}
+
+/** Algo se le rompe por dentro. */
+export function averia() {
+  soplo('bandpass', 2200, 300, 3, 0.5, 0.005, 0.45);
+  nota('sawtooth', 240, 60, 0.12, 0.4);
+}
+
+/** Se queda sin corriente. */
+export function apagado() {
+  soplo('lowpass', 1400, 90, 1.5, 0.5, 0.02, 0.9);
+  nota('sawtooth', 130, 30, 0.12, 0.8);
+}
+
+/** Los motores, al clavarse. */
+export function servo() {
+  soplo('bandpass', 700, 1500, 6, 0.35, 0.03, 0.3);
+}
+
 export function disparo() {
   nota('sawtooth', 700, 180, 0.14, 0.25);
   soplo('bandpass', 1800, 500, 1.5, 0.35, 0.01, 0.25);

@@ -14,8 +14,9 @@ Como mucho, dos a la vez, y los que miden tiempos, de uno en uno. Nunca mientras
 | Memoria al cargar | `npx vite build --outDir DIST`, `npx vite preview --outDir DIST --port 5294`, y `node pruebas/mem.mjs CARPETA PUERTO http://localhost:5294/` |
 | Qué tarda al construir la ciudad | `node pruebas/perf.mjs CARPETA PUERTO` |
 | Gestos de Xemini, en tira o en vídeo | `node pruebas/taller.mjs CARPETA PUERTO 'latigazo:30:4' tira` (gesto:grados:lejos; `video` para MP4) |
+| Los soldados en la partida: la alarma y la pelea en grupo | `node pruebas/patrulla.mjs CARPETA PUERTO`: se planta delante de uno y hace una foto por segundo, con el estado de cada uno |
 | El soldado robot, entero o roto | `node pruebas/robot.mjs CARPETA PUERTO 'frente:0:10,roto:25:6:2.6:.55:trozos:5' "&ligera"` (nombre:grados:lejos:alto:centro:qué se le hace:segundos); con `MIDE=1`, triángulos, programas y tiempos |
-| El soldado robot en la ciudad, junto a él y con la cámara del juego | `node pruebas/robot_ciudad.mjs CARPETA PUERTO 'foto:1.5:0.55:12' "&alta"` (nombre:delante:lado:giro:postura:metro de la calle); en vertical y, sin `&alta`, la del móvil; `CUANTOS=5`, `MIDE=1`. No entra en la partida |
+| El soldado robot en la ciudad, junto a él y con la cámara del juego | `node pruebas/robot_ciudad.mjs CARPETA PUERTO 'foto:1.5:0.55:12' "&alta"` (nombre:delante:lado:giro:postura:metro de la calle); en vertical y, sin `&alta`, la del móvil; `CUANTOS=5`, `MIDE=1`. Lo cuelga en la escena desde la prueba |
 | Los movimientos del soldado robot | `node pruebas/robot_anim.mjs CARPETA PUERTO 'patrulla:55:5:1.3:.95:13'` (gesto:grados:lejos:alto:centro:cada cuántos fotogramas:desde:hasta): tira con el momento de cada uno; con `MIDE=1`, si algo atraviesa el suelo, si patina y si las manos llegan |
 | Lo mismo en vídeo, en la ciudad y con su nombre escrito | `node pruebas/robot_video.mjs CARPETA PUERTO [0,3,7] ["&ligera"]`: un vídeo y una tira por plano, y el vídeo entero; con `FOTO=1`, solo unas fotos para encuadrar |
 | Aparece, cae y uno se queda solo | `node pruebas/solo.mjs CARPETA PUERTO`; `cae.mjs`, si cae él |
