@@ -13,6 +13,15 @@
   </head>
   <body>
     <div id="menu"></div>
-    <script type="module" src="/src/taller.ts"></script>
+    <!-- Lo que pide src/carga.ts, que viene con los modelos; aquí no se enseña. -->
+    <div id="carga" hidden>
+      <progress id="barra" max="1" value="0"></progress>
+      <i id="tanto"></i><i id="detalle"></i><i id="reloj"></i><i id="ahora"></i><i id="avisos"></i><i id="registro"></i><i id="mensaje"></i><i id="tecnico"></i>
+      <b id="otra-vez"></b><b id="reintentar"></b><b id="sin-el"></b><b id="fallo"></b>
+    </div>
+    <script type="module">
+      // Con ?robot, el soldado robot; si no, Xemini.
+      await (new URLSearchParams(location.search).has('robot') ? import('/src/taller-robot.ts') : import('/src/taller.ts'));
+    </script>
   </body>
 </html>

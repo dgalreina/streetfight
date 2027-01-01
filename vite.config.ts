@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => {
     // Para el tanto por ciento de la pantalla de carga.
     define: { __PESO__: statSync('public/modelos/protagonista.glb').size, __VERSION__: JSON.stringify(version()) },
     plugins: [mandoLocal({ haiku, google, chirp, eleven })],
+    // robot.html: el soldado robot y sus movimientos, para verlo en el móvil antes de meterlo en la partida.
+    build: { rollupOptions: { input: ['index.html', 'robot.html'] } },
     server: { port: 5287, strictPort: true },
     preview: { port: 5294, strictPort: true },
   };

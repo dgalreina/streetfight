@@ -76,6 +76,37 @@ Lo que hubo que corregir, para no repetirlo:
 - **Quejidos**: de la misma voz con la que habla, de tono parecido y pocos.
 - **Memoria del iPhone**: texturas de 2048 (en el móvil van a la mitad) y los materiales, compartidos entre enemigos siempre que se pueda.
 
+## El soldado robot
+El enemigo que irá en grupo (1-1-2027, por aprobar; aún fuera de la partida: se ve en `taller.html?robot`, y con `&ligera`, `&noche` o `?robot=5`). Copia
+referencias/enemigos/robot_b_maquina.png, que eligió él: negro y blanco, redondeado, un solo ojo, luces azules y metralleta. Pidió que se rompa a espadazos.
+
+- **Cómo se hace**: `blender -b --python blender/robot.py -- --texturas CARPETA --glb public/modelos/robot.glb`, y otra vez con `--ligero` para
+  `robot_ligero.glb`. Los puntos están tomados de la lámina ampliada (1 punto = 1,947 mm) y se compara con cámara a 10 m (`--fotos`). Sin `--texturas`, rápido y liso.
+- **Una malla, 74 huesos, cada pieza pegada entera a uno solo**: cada robot se dibuja de una vez, y romper una pieza es soltar su hueso. Nada se dobla.
+- **Cifras**: 172.276 triángulos en PC y 52.355 en el móvil; tres texturas compartidas (2048 y 1024); dos programas (dibujo y sombra), sean uno o cinco.
+- **Blanco, brazos y luces** (retoques del revisor, 1-1-2027): el blanco es algo frío porque las farolas de la ciudad lo vuelven crema; en el PC va barnizado (`clearcoat`) y en el móvil no.
+  Las carcasas de brazos y antebrazos, con ranuras, varillas y anillas de acero, las hace `funda`. El halo de las luces va pintado en la textura y el ámbar se enciende por su color: ni programas ni coste.
+- **Romper** (`src/robot.ts`): `romper(pieza, va, gira)`, `tiene(pieza)`, `caer(dt, suelo)`, `recomponer()`. Hay que añadir `robot.sueltos` a la escena.
+  Lo que cuelga de una pieza cortada se va con ella; si cae el brazo derecho, también la metralleta.
+- **Moverse** (1-1-2027, por aprobar): `src/soldado.ts` (`new Soldado(modelo)`, `hacer(gesto)`, `actualizar(dt, suelo)`, `alTirar`, `alChispa`) lo coloca en las posturas de `src/gestos-robot.ts`.
+  Un gesto son claves por partes (cadera, tronco, cabeza, arma, mano libre, pies, luces), todo en los ejes del robot: las manos y los pies van a su sitio y los brazos y las patas se doblan solos.
+  Entre claves va como un motor (`motor`: arranca y frena en seco) y tiembla al parar (`TIEMBLA`); la cabeza tiene sus claves, siempre antes que el cuerpo. Andar y correr se calculan (`pisada`), y `rapidez` es
+  lo que avanza sin patinar. `sucesos`: lo que se rompe, dispara o chispea a mitad. `avance`: lo que se ha movido al acabar, que se pasa a su sitio. `falta`: la pieza que tiene que haber perdido ya. `pasa`: claves por las que pasa sin frenar (el barrido del culatazo, `barrer`).
+- **Sus disparos** (`src/tiros.ts`): fogonazo de dos fotogramas y balas trazadoras, blanco azulado (el fuego naranja es del protagonista), en una sola malla para todos. El haz del ojo es un cono que cuelga de él. La mancha que deja en el suelo (`MANCHA`) y el halo del ojo (`HALO`), en soldado.ts, son dos cuadrados sin luces de verdad: dicen hacia dónde mira.
+
+| Qué | Nombres (`_i`, su izquierda; `_d`, su derecha) |
+|---|---|
+| Placas que saltan, de una | `placa_pecho`, `placa_pelvis`, `placa_sacro`, `placa_casco` |
+| Placas que saltan, por pares | `placa_espalda_`, `placa_costado_`, `placa_vientre_`, `placa_hombro_`, `placa_antebrazo_`, `placa_mano_`, `placa_muslo_`, `placa_corva_`, `placa_rodilla_`, `placa_espinilla_`, `placa_cana_`, `placa_empeine_` |
+| Lo que se corta | `cabeza`, `brazo_`, `antebrazo_`, `muslo_`, `pierna_`, y `metralleta`, que se suelta |
+| Muñones | `roto_<lo cortado>_dentro`, en el cuerpo, y `roto_<lo cortado>_fuera`, en lo que cae (con `_i` o `_d` al final). Siempre están, a tamaño cero; `romper` los enseña |
+| Articulaciones | `pelvis`, `cintura`, `pecho`, `cuello`, `cabeza`, `hombro_`, `brazo_`, `antebrazo_`, `mano_`, `dedos_`, `yemas_`, `muslo_`, `pierna_`, `cana_`, `pie_`, `punta_` |
+| Puntos sin nada | `ojo` (de ahí saldrá el haz), `boca_arma`, `guardamanos` (donde va la mano izquierda) |
+
+- **Con las animaciones de siempre**: tronco y brazos casan con `src/muneco.ts` (antebrazo de 0,336 m en vez de 0,26). Las patas tienen un tramo más,
+  la caña (`cana_`, del corvejón al tobillo): muslo 0,42, espinilla 0,459 y caña 0,30, con la cadera a 1,16 m en vez de 1,02. `pisar(lado, tobillo, rumbo, punta)`
+  la tumba sola, así que basta dar cadera y tobillo, como en los demás. Al andar habrá que alargar la zancada en proporción.
+
 ## Resumen
 Todo sale de scripts de Python que ejecuta Blender sin ventana: no se retoca nada a
 mano, así que cualquier cambio se repite con una orden. El orden es: cuerpo → ropa →

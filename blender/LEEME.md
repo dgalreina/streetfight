@@ -3,6 +3,9 @@
 `chica.py`, `casco.py`, `traje.py`, `desplegar_chica.py`, `pintar_chica.py`, `texturar_chica.py`, `pesar_brazos.py` y `boca_chica.py` hacen a Xemini; en
 qué orden, en `../PERSONAJES.md`.
 
+`robot.py` hace al soldado robot y su metralleta, con `robot_formas.py` (herramientas y materiales), `robot_taller.py` (fotos desde la cámara de la lámina) y
+`robot_pintar.py` (despliega, calcula cantos y sombras, pinta y exporta); cómo se lanza y cómo se llaman sus piezas, en `../PERSONAJES.md`.
+
 `texturas_ciudad.py` saca de las láminas las texturas de la ciudad (`src/ciudad`).
 
 `sofi.py` hace a Sofi, con `sofi/`: `mechones.png` lo dibuja `pelo_sofi.py` y `reposo.json` es la postura quieta de `src/perro.ts`.

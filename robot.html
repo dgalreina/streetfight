@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1" />
+    <title>Soldado robot</title>
+    <style>
+      #carga[hidden] { display: none; }
+      html, body { width: 100%; height: 100%; }
+      body { margin: 0; overflow: hidden; background: #b9b8bd; font: 14px system-ui; }
+      #menu { position: fixed; left: 12px; bottom: 12px; right: 12px; display: flex; gap: 6px; flex-wrap: wrap; max-height: 30vh; overflow-y: auto; }
+      button { border: 0; border-radius: 8px; padding: 8px 12px; background: #0008; color: #fff; font: inherit; }
+      button.puesto { background: #1c5fff; }
+    </style>
+  </head>
+  <body>
+    <div id="menu"></div>
+    <!-- Lo que pide src/carga.ts, que viene con los modelos; aquí no se enseña. -->
+    <div id="carga" hidden>
+      <progress id="barra" max="1" value="0"></progress>
+      <i id="tanto"></i><i id="detalle"></i><i id="reloj"></i><i id="ahora"></i><i id="avisos"></i><i id="registro"></i><i id="mensaje"></i><i id="tecnico"></i>
+      <b id="otra-vez"></b><b id="reintentar"></b><b id="sin-el"></b><b id="fallo"></b>
+    </div>
+    <script type="module" src="/src/taller-robot.ts"></script>
+  </body>
+</html>
