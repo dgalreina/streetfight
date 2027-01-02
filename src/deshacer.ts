@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, cameraWorldMatrix, cross, exp, float, fract, fwidth, length, materialEmissive, max, mix, mx_noise_float, normalView, normalize,
-  positionGeometry, positionViewDirection, positionWorld, select, sin, smoothstep, uniform, vec2, vec3, vec4,
+  positionGeometry, positionViewDirection, positionWorld, select, sin, smoothstep, time, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
@@ -23,30 +23,40 @@ const eje = uniform(new THREE.Vector2());
 const AZUL = vec3(0.03, 0.34, 1.5);
 const CLARO = vec3(0.45, 0.95, 1.6);
 
-const alto = positionWorld.y.sub(datos.x).div(datos.y);
 /** Cuánto manda la altura, y cuánto el dibujo irregular por el que se rompe. */
 const [ALTURA, AZAR] = [0.7, 0.3];
 
 /** `sitio`: un punto fijo del cuerpo, para que el dibujo vaya pegado a él al moverse. */
-const falta = (sitio: Node<'vec3'>) => {
+const falta = (sitio: Node<'vec3'>, de: Node<'vec4'>) => {
   const grano = mx_noise_float(sitio.mul(11)).mul(0.55).add(mx_noise_float(sitio.mul(37)).mul(0.45)).mul(0.62).add(0.5);
-  return alto.mul(ALTURA).add(grano.mul(AZAR)).sub(datos.z.mul(1.12).sub(0.06));
+  return positionWorld.y.sub(de.x).div(de.y).mul(ALTURA).add(grano.mul(AZAR)).sub(de.z.mul(1.12).sub(0.06));
 };
 
-/** Que ese material se pueda deshacer. Mientras no se enciende, no cuesta nada: se salta la cuenta entera. */
-export function deshacible<T extends THREE.MeshStandardMaterial>(material: T, sitio: Node<'vec3'> = positionGeometry) {
+/** Cómo va a los `t` segundos de empezar a encenderse: lo que llevan esos `datos` (el suelo, el alto, lo deshecho y lo encendido). */
+export function avance(de: THREE.Vector4, t: number, suelo: number, mide: number) {
+  const { clamp } = THREE.MathUtils;
+  return de.set(suelo, mide, clamp((t - ENCIENDE) / DESHACE, 0, 1), clamp(t / ENCIENDE, 0.001, 1));
+}
+
+/**
+ * Que ese material se pueda deshacer. Mientras no se enciende, no cuesta nada: se salta la cuenta entera. `de`, quién dice cómo va (el de
+ * Xemini, si no se da); lo que el material ya brillara, se queda.
+ */
+export function deshacible<T extends THREE.Material>(material: T, sitio: Node<'vec3'> = positionGeometry, de: Node<'vec4'> = datos) {
+  const alto = positionWorld.y.sub(de.x).div(de.y);
+  const brilla = (material as T & { emissiveNode?: Node<'vec3'> | null }).emissiveNode ?? materialEmissive;
   const maskNode = Fn(() => {
     const queda = float(1).toVar();
-    If(datos.z.greaterThan(0), () => {
-      queda.assign(falta(sitio));
+    If(de.z.greaterThan(0), () => {
+      queda.assign(falta(sitio, de));
     });
     return queda.greaterThan(0);
   })();
   const emissiveNode = Fn(() => {
-    const luz = vec3(materialEmissive).toVar();
-    If(datos.w.greaterThan(0), () => {
+    const luz = vec3(brilla).toVar();
+    If(de.w.greaterThan(0), () => {
       // La luz sube desde el suelo, con un frente más vivo.
-      const frente = datos.w.mul(1.5).sub(alto);
+      const frente = de.w.mul(1.5).sub(alto);
       const llega = smoothstep(0, 0.16, frente);
       const ola = smoothstep(0, 0.03, frente).mul(smoothstep(0.2, 0.02, frente).pow(2));
       // Líneas finas que se curvan como las de un mapa, por las que corren pulsos hacia arriba.
@@ -55,13 +65,13 @@ export function deshacible<T extends THREE.MeshStandardMaterial>(material: T, si
       const ancho = max(fwidth(onda).mul(0.8), 0.02).toVar();
       // De lejos no se juntan en una mancha: se apagan.
       const linea = smoothstep(ancho.mul(1.3), ancho.mul(0.1), raya).mul(smoothstep(0.42, 0.12, ancho));
-      const pulso = smoothstep(0.1, 1, sin(sitio.y.mul(6).sub(ahora.mul(7)).add(mx_noise_float(sitio.mul(3.2)).mul(5))));
+      const pulso = smoothstep(0.1, 1, sin(sitio.y.mul(6).sub(time.mul(7)).add(mx_noise_float(sitio.mul(3.2)).mul(5))));
       const borde = float(1).sub(abs(normalView.dot(positionViewDirection))).clamp(0, 1).pow(2.4);
       luz.addAssign(AZUL.mul(linea.mul(pulso.mul(2.6).add(0.4)).add(borde.mul(0.95)).add(0.01)).mul(llega));
       luz.addAssign(CLARO.mul(linea.mul(pulso).mul(llega).mul(0.7).add(ola.mul(linea.mul(1.2).add(0.14)))));
       // Por donde se rompe, al rojo blanco pero en azul: primero un resplandor ancho y luego un filo.
-      If(datos.z.greaterThan(0), () => {
-        const queda = falta(sitio).toVar();
+      If(de.z.greaterThan(0), () => {
+        const queda = falta(sitio, de).toVar();
         luz.addAssign(AZUL.mul(smoothstep(0.26, 0, queda).pow(2).mul(1.6)));
         luz.addAssign(CLARO.mul(smoothstep(0.05, 0, queda).pow(1.5).mul(4.5)));
       });
@@ -197,9 +207,9 @@ export class Deshacer extends THREE.Group {
 
   /** `t`, segundos desde que empieza a encenderse; `mide`, su alto tal como está. */
   poner(t: number, sitio: THREE.Vector3, mide: number) {
-    const { clamp, smoothstep: suave } = THREE.MathUtils;
+    const { smoothstep: suave } = THREE.MathUtils;
     if (datos.value.w === 0) this.acabada = false;
-    datos.value.set(sitio.y, mide, clamp((t - ENCIENDE) / DESHACE, 0, 1), clamp(t / ENCIENDE, 0.001, 1));
+    avance(datos.value, t, sitio.y, mide);
     eje.value.set(sitio.x, sitio.z);
     this.charco.position.copy(sitio).y += 0.03;
     this.brillo.value = suave(t, 0, ENCIENDE) * (1 - suave(t, ENCIENDE + DESHACE * 0.45, DURA)) * (0.42 + 0.06 * Math.sin(t * 21));

@@ -2,9 +2,12 @@
 import { ahora, euros, eurosVoz, total } from './gasto';
 import type { Medidas } from './medidas';
 import type { Musica } from './musica';
+import { pausar } from './sonido';
 
 /** Sin camiseta, se guarda en el aparato. */
 const SIN_CAMISETA = 'streetfight-sin-camiseta';
+/** Sin Xemini, para ir derecho a los soldados (lo pidió el 02-01-2027); también se guarda. */
+const SIN_XEMINI = 'streetfight-sin-xemini';
 
 const numero = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
 
@@ -26,6 +29,9 @@ export class Ajustes {
   /** Lleva la camiseta puesta; y avisa al quitarla o ponerla. */
   camiseta = localStorage.getItem(SIN_CAMISETA) === null;
   alVestir?: (puesta: boolean) => void;
+  /** Ella no sale; y avisa al cambiarlo. */
+  sinXemini = localStorage.getItem(SIN_XEMINI) !== null;
+  alQuitarla?: (sin: boolean) => void;
 
   constructor(
     private readonly medidas: Medidas,
@@ -37,7 +43,7 @@ export class Ajustes {
     this.boton.setAttribute('aria-label', 'Ajustes');
     this.boton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>';
     this.fondo.className = 'ajustes';
-    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir musica" tabindex="-1">Música<span></span></button><button type="button" class="medir camiseta" tabindex="-1" role="switch">Camiseta<i></i></button><button type="button" class="medir otra" tabindex="-1">Volver a empezar<span>›</span></button><section></section></div>';
+    this.fondo.innerHTML = '<div role="dialog" aria-label="Ajustes"><header><strong>Ajustes</strong><button type="button" tabindex="-1" aria-label="Cerrar">✕</button></header><button type="button" class="medir" tabindex="-1" role="switch">Medir<i></i></button><button type="button" class="medir musica" tabindex="-1">Música<span></span></button><button type="button" class="medir camiseta" tabindex="-1" role="switch">Camiseta<i></i></button><button type="button" class="medir xemini" tabindex="-1" role="switch">Sin Xemini<i></i></button><button type="button" class="medir otra" tabindex="-1">Volver a empezar<span>›</span></button><section></section></div>';
     document.body.append(this.boton, this.fondo);
     // Se usa el puntero y no el clic, que en el móvil está anulado para que no se amplíe la página.
     this.boton.addEventListener('pointerup', () => this.abrir());
@@ -45,6 +51,12 @@ export class Ajustes {
       if ((target as Element).closest('.otra')) {
         this.cerrar();
         this.alEmpezar?.();
+      } else if ((target as Element).closest('.xemini')) {
+        this.sinXemini = !this.sinXemini;
+        if (this.sinXemini) localStorage.setItem(SIN_XEMINI, '1');
+        else localStorage.removeItem(SIN_XEMINI);
+        this.cerrar();
+        this.alQuitarla?.(this.sinXemini);
       } else if ((target as Element).closest('.musica')) {
         this.musica.cambiar();
         this.pintar();
@@ -78,18 +90,21 @@ export class Ajustes {
   abrir() {
     this.pintar();
     this.fondo.classList.add('visible');
+    pausar(true);
     // Puede llegar alguna respuesta que estuviera en camino.
     this.reloj = window.setInterval(() => this.pintar(), 1000);
   }
 
   cerrar() {
     this.fondo.classList.remove('visible');
+    pausar(false);
     clearInterval(this.reloj);
   }
 
   private pintar() {
     this.fondo.querySelector('.medir')!.setAttribute('aria-checked', String(this.medidas.puestas));
     this.fondo.querySelector('.camiseta')!.setAttribute('aria-checked', String(this.camiseta));
+    this.fondo.querySelector('.xemini')!.setAttribute('aria-checked', String(this.sinXemini));
     this.fondo.querySelector('.musica > span')!.textContent = this.musica.volumen;
     this.fondo.querySelector('section')!.innerHTML = `
       <table>

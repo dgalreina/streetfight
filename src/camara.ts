@@ -133,7 +133,7 @@ export const TOMAS = {
   // El golpe que la vence: primero, encima del impacto, casi parado; luego, desde el suelo y girando, los dos contra el relámpago.
   impacto: { entra: 0, dura: 9, sale: 0, distancia: 1.75, lado: 1.15, inclinacion: 0, altura: 1.22, entre: 0.8, abre: 34, ladea: 0.12, orbita: 0.25 },
   final: { entra: 0, dura: 9, sale: 0, distancia: 3.1, lado: 1.35, inclinacion: -0.2, altura: 1.0, entre: 0.5, abre: 42, ladea: -0.06, orbita: 0.55, izquierda: true },
-  deshace: { entra: 0.45, dura: 4, sale: 0.8, distancia: 3.3, lado: 1, inclinacion: -0.02, altura: 1.1, sube: 0.95, entre: 0.8, abre: 46, orbita: 0.13, izquierda: true, vertical: { minimo: 4.3, abre: 17, lado: 0.75, entre: 0.6 } },
+  deshace: { entra: 0.45, dura: 4, sale: 0.8, distancia: 3.3, lado: 1, inclinacion: -0.02, altura: 1.1, sube: 0.95, entre: 1, abre: 44, orbita: 0.13, izquierda: true, vertical: { minimo: 3.4, abre: 12, lado: 1.4, entre: 1 } },
   victoria: { entra: 0.75, dura: 9, sale: 0.8, distancia: 1.7, lado: 0.12, inclinacion: -0.02, altura: 1.52, entre: 0, abre: 36, vertical: { minimo: 2.35, abre: 13 } },
   choque: { entra: 0, dura: 9, sale: 0.35, distancia: 3.4, lado: 1.2, inclinacion: -0.02, altura: 0.98, entre: 0.5, abre: 42, ladea: 0.08 },
 } satisfies { [nombre: string]: Toma };

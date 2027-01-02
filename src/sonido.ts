@@ -8,6 +8,14 @@ let ruido: AudioBuffer;
 let tope: AudioNode;
 let eco: AudioNode;
 let lluvia: GainNode | undefined;
+let parado = false;
+
+/** Con el juego parado, en los ajustes, no suena nada: música, lluvia y voces se quedan donde iban (lo pidió el 02-01-2027). */
+export function pausar(si: boolean) {
+  parado = si;
+  if (si) void audio?.suspend().catch(() => {});
+  else encender();
+}
 
 function despertar(gesto: Event) {
   // Poner el dedo no cuenta como toque hasta que se levanta: encenderlo ahí lo deja mudo en el iPhone.
@@ -35,7 +43,7 @@ export function encender() {
     llover(audio);
     cargar(audio);
   }
-  if (audio.state !== 'running') void audio.resume().catch(() => {});
+  if (audio.state !== 'running' && !parado) void audio.resume().catch(() => {});
 }
 for (const gesto of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(gesto, despertar, { capture: true });
 

@@ -3,8 +3,8 @@
  * no están en la escena: cada fotograma se ponen donde está la pieza del muñeco que siguen.
  */
 import * as THREE from 'three/webgpu';
-import { materialRoughness, mix, normalViewGeometry, positionGeometry, positionViewDirection, smoothstep, vertexColor } from 'three/tsl';
-import { doblarPierna, doblarTorso, plegar } from './arrugas';
+import { cameraProjectionMatrix, materialRoughness, mix, normalViewGeometry, positionGeometry, positionView, positionViewDirection, smoothstep, uniform, vec4, vertexColor } from 'three/tsl';
+import { doblarPierna, doblarTorso, juntar, normales, plegar } from './arrugas';
 import { anotar, bajar, empezarA } from './carga';
 import { compartir } from './compartir';
 import { type Animo, arrugar, esconderAxila, Expresion, gesticular, type Musculo, type Pliegue } from './expresion';
@@ -173,6 +173,87 @@ export function avivar(original: THREE.MeshStandardMaterial): Material {
   return material;
 }
 
+/** Mientras sube o baja el brazo derecho, lo que la piel del tronco cede ante la camiseta y la correa (metros). */
+const cede = uniform(0);
+const CEDE = 0.035;
+
+/**
+ * Al levantar el brazo la piel resbala por debajo de la tela, y a medio camino la cruzaba: se dibuja como si estuviera algo más lejos, sin moverla de su
+ * sitio. Cede la piel y no se adelanta la tela, que taparía la espada y el cinturón. Solo el tronco: ni los brazos ni el cuello.
+ */
+function bajoLaTela(material: THREE.MeshStandardNodeMaterial) {
+  const { x, y } = positionGeometry;
+  const tronco = smoothstep(0.3, 0.2, x.abs()).mul(smoothstep(1.56, 1.5, y));
+  const aqui = cameraProjectionMatrix.mul(vec4(positionView, 1));
+  const detras = cameraProjectionMatrix.mul(vec4(positionView.xy, positionView.z.sub(cede.mul(tronco)), 1));
+  material.vertexNode = vec4(aqui.xy, detras.z.div(detras.w).mul(aqui.w), aqui.w);
+}
+
+/**
+ * Los huesos del brazo derecho que llevan tela, celebrando y respecto al pecho: sitio y giro. Con ellos y su forma esculpida, la camiseta queda con el
+ * arco de la celebración, quieta sobre las costillas. Si cambia esa postura (VICTORIA, en muneco.ts), hay que volver a sacarlos del juego.
+ */
+const TELA_QUIETA: Record<string, number[]> = {
+  hombro_d: [-0.045, 0.215, 0, -0.001, 0.025, -0.04, 0.9989],
+  brazoM_d: [-0.2218, 0.2342, 0.0088, -0.2899, 0.0893, -0.5788, 0.757],
+  brazoS_d: [-0.2218, 0.2342, 0.0088, 0.52, -0.1498, 0.684, -0.4892],
+  brazoT_d: [-0.2218, 0.2342, 0.0088, 0.4633, -0.1887, 0.7236, -0.4755],
+  brazoU_d: [-0.2218, 0.2342, 0.0088, 0.4378, -0.2051, 0.7393, -0.4687],
+};
+
+/** Las pasadas con que se alisa esa tela: por delante y en la sisa, ninguna; por detrás, donde la de la celebración hace un pliegue, todas. */
+const ALISA_TELA = 60;
+
+/**
+ * La camiseta de la celebración, pasada a una forma que va pegada al pecho: con el brazo derecho de la tela en reposo, queda igual que celebrando,
+ * mueva él el suyo como lo mueva. Va detrás de las demás formas.
+ */
+function aquietar(g: THREE.BufferGeometry, nombres: string[], inversas: THREE.Matrix4[]) {
+  const { position, skinIndex, skinWeight } = g.attributes as Record<string, THREE.BufferAttribute>;
+  const gloria = g.morphAttributes.position![(g.userData.gestos as number) - 1];
+  const delPecho = inversas[nombres.indexOf('pecho')].clone().invert();
+  const lleva = nombres.map((n, i) => (TELA_QUIETA[n] ? delPecho.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3().fromArray(TELA_QUIETA[n]), new THREE.Quaternion().fromArray(TELA_QUIETA[n], 3).normalize(), IGUAL)).multiply(inversas[i]) : undefined));
+  const iguales = juntar(position);
+  const d = new Float32Array(position.count * 3);
+  const [p, v, w] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).add(v.fromBufferAttribute(gloria, i));
+    v.copy(p);
+    for (let j = 0; j < 4; j++) {
+      const hueso = lleva[skinIndex.getComponent(i, j)];
+      if (hueso) v.addScaledVector(w.copy(p).applyMatrix4(hueso).sub(p), skinWeight.getComponent(i, j));
+    }
+    v.sub(w.fromBufferAttribute(position, i)).toArray(d, i * 3);
+  }
+  // Por la espalda se alisa lo que se mueve, no la tela.
+  const vecinos = new Map<number, Set<number>>();
+  const caras = g.index!.array;
+  for (let f = 0; f < caras.length; f += 3)
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [iguales[caras[f + k]], iguales[caras[f + ((k + 1) % 3)]]];
+      if (!vecinos.has(a)) vecinos.set(a, new Set());
+      if (!vecinos.has(b)) vecinos.set(b, new Set());
+      vecinos.get(a)!.add(b);
+      vecinos.get(b)!.add(a);
+    }
+  const { smoothstep } = THREE.MathUtils;
+  const detras = [...vecinos].map(([i, suyos]) => ({ i, suyos: [...suyos], cuanto: smoothstep(-position.getZ(i), 0.0, 0.05) })).filter((x) => x.cuanto > 0);
+  for (let pasada = 0; pasada < ALISA_TELA; pasada++) {
+    const antes = d.slice();
+    for (const { i, suyos, cuanto } of detras)
+      for (let k = 0; k < 3; k++) {
+        let suma = 0;
+        for (const j of suyos) suma += antes[j * 3 + k];
+        d[i * 3 + k] += 0.5 * cuanto * (suma / suyos.length - antes[i * 3 + k]);
+      }
+  }
+  for (let i = 0; i < position.count; i++) for (let k = 0; k < 3; k++) d[i * 3 + k] = d[iguales[i] * 3 + k];
+  const recta = normales(position.array, undefined, caras, iguales);
+  g.morphAttributes.position!.push(new THREE.BufferAttribute(d, 3));
+  g.morphAttributes.normal?.push(new THREE.BufferAttribute(normales(position.array, d, caras, iguales).map((n, i) => n - recta[i]), 3));
+  g.userData.quieta = g.morphAttributes.position!.length - 1;
+}
+
 /** Lo que no da sombra, porque no se vería: lo de dentro de la boca y los ojos, el vello y las canas, que ya van entre la barba. */
 const SIN_SOMBRA = /^(boca|encias|dientes|lengua|ojo|pestañas|vello.*)$/;
 
@@ -197,23 +278,42 @@ export class Cuerpo extends THREE.Group {
   private readonly expresion: Expresion;
   private readonly cabeza: THREE.Object3D;
   private readonly mueve: (() => void)[] = [];
+  private readonly quietos: { hueso: THREE.Bone; suyo: THREE.Bone; quieto: THREE.Matrix4 }[];
 
   constructor({ mallas, nombres, inversas, nudillos, punteras }: Modelo, private readonly piezas: Piezas) {
     super();
     this.huesos = nombres.map((name) => Object.assign(new THREE.Bone(), { name, matrixAutoUpdate: false, matrixWorldAutoUpdate: false }));
     const esqueleto = new THREE.Skeleton(this.huesos, inversas);
+    // La tela tiene su propio brazo derecho, que puede quedarse quieto mientras el de verdad sube.
+    this.quietos = this.huesos
+      .filter((h) => h.name in TELA_QUIETA)
+      .map((hueso) => ({
+        hueso,
+        suyo: Object.assign(new THREE.Bone(), { name: hueso.name, matrixAutoUpdate: false, matrixWorldAutoUpdate: false }),
+        quieto: inversas[nombres.indexOf('pecho')].clone().multiply(inversas[nombres.indexOf(hueso.name)].clone().invert()),
+      }));
+    const deTela = new THREE.Skeleton(this.huesos.map((h) => this.quietos.find((x) => x.hueso === h)?.suyo ?? h), inversas);
     const vistos = new Map<THREE.Material, Material>();
     for (const m of mallas) {
       const original = m.material as THREE.MeshStandardMaterial;
-      if (!vistos.has(original)) vistos.set(original, avivar(original));
-      const malla = new THREE.SkinnedMesh(m.geometry, vistos.get(original));
+      const esTela = m.name === 'camiseta' || m.name === 'correa';
+      if (!vistos.has(original)) {
+        vistos.set(original, avivar(original));
+        if (/^piel-cuerpo|^vello/.test(original.name)) bajoLaTela(vistos.get(original) as THREE.MeshStandardNodeMaterial);
+      }
+      const malla = new THREE.SkinnedMesh(m.geometry, vistos.get(original)!);
       malla.name = m.name;
       malla.castShadow = !SIN_SOMBRA.test(original.name) && m.name !== 'barba-canas';
       malla.receiveShadow = true;
       malla.frustumCulled = false;
       if (!gesticular(malla)) plegar(malla);
+      else if (esTela) {
+        // El modelo se abre una vez y puede servir para varios: la forma se añade solo la primera.
+        if (malla.geometry.userData.quieta === undefined) aquietar(malla.geometry, nombres, inversas);
+        malla.morphTargetInfluences = malla.geometry.morphAttributes.position!.map(() => 0);
+      }
       apartar(malla.geometry);
-      malla.bind(esqueleto, new THREE.Matrix4());
+      malla.bind(esTela ? deTela : esqueleto, new THREE.Matrix4());
       this.add(malla);
     }
     this.materiales.push(...vistos.values());
@@ -363,6 +463,10 @@ export class Cuerpo extends THREE.Group {
     }
   }
 
+  /** Cuánto deja la camiseta de seguir al brazo derecho, de 0 a 1: se queda sobre las costillas como celebrando, y es la piel la que sube. */
+  tela = 0;
+  /** Lo que hay de `victoria` por celebrar, y no por guardar o sacar la espada. */
+  celebra = 0;
   /** Cuánto está en la postura de victoria, de 0 a 1. */
   victoria = 0;
   /** Y cuánto tiene arriba el pulgar de la izquierda. */
@@ -391,7 +495,8 @@ export class Cuerpo extends THREE.Group {
       pon('pecho', sube(cruza + 0.5 * Math.max(sitio.z, 0), 0.05, 0.75) * 0.8 + empeño * 0.5);
     });
     this.fuerza.vientre = clamp(empeño + sube(Math.abs(this.piezas.cintura.rotation.x) + Math.abs(this.piezas.cintura.rotation.y), 0.25, 0.8) * 0.5, 0, 1);
-    this.expresion.tensar(dt, this.fuerza, this.pliegues, THREE.MathUtils.smoothstep(this.victoria, 0.4, 1), this.pulgar);
+    cede.value = CEDE * Math.max(sube(this.victoria, 0.1, 0.4) * (1 - sube(this.victoria, 0.92, 1)), sube(this.tela, 0, 0.1));
+    this.expresion.tensar(dt, this.fuerza, this.pliegues, THREE.MathUtils.smoothstep(this.victoria, 0.4, 1), this.pulgar, THREE.MathUtils.smoothstep(this.celebra, 0.4, 1), this.tela);
   }
 
   /** La cara que pone, lo que le falta el aire y con cuánta fuerza pega (de 0 a 1), y a dónde mira. */
@@ -405,6 +510,11 @@ export class Cuerpo extends THREE.Group {
     super.updateMatrixWorld(fuerza);
     for (const mover of this.mueve) mover();
     if (this.vacia > 0.001) this.arrimar();
+    const pecho = this.piezas.pecho.matrixWorld;
+    for (const { hueso, suyo, quieto } of this.quietos) {
+      const [a, b] = [hueso.matrixWorld.elements, local.multiplyMatrices(pecho, quieto).elements];
+      for (let k = 0; k < 16; k++) suyo.matrixWorld.elements[k] = THREE.MathUtils.lerp(a[k], b[k], this.tela);
+    }
   }
 
   /** Puntos repartidos por lo que puede tocar el suelo: cabeza, tronco, vaqueros y botas. Las manos, no: se apoyan solas. */

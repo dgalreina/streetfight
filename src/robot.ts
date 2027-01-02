@@ -3,8 +3,9 @@
  * cada una se dibuja de una vez: las piezas son huesos, y soltar una es soltar su hueso. Qué nombres hay, en PERSONAJES.md.
  * Aún no está en la partida: se ve en taller.html?robot.
  */
+import { avance, deshacible } from './deshacer';
 import * as THREE from 'three/webgpu';
-import { attribute, smoothstep, texture, uint, uniform, varying, vec3 } from 'three/tsl';
+import { attribute, smoothstep, texture, uint, uniform, varying, vec3, positionGeometry } from 'three/tsl';
 import { ligera } from './ciudad/calidad';
 import { abrirModelo } from './modelos';
 
@@ -89,6 +90,8 @@ export async function montarRobot(datos: ArrayBuffer, abrir: typeof abrirModelo 
   const azul = smoothstep(0.1, 1, color.b.sub(color.r));
   const ambar = smoothstep(0.75, 0.92, color.r.sub(color.b));
   material.emissiveNode = color.rgb.sub(vec3(color.b.mul(TIÑE), 0, 0)).mul(azul).mul(fuerza).add(color.rgb.mul(ambar).mul(AMBAR));
+  // Muerto, se deshace como Xemini, pero sin motas; cada uno a su ritmo, con sus piezas, que son la misma malla.
+  deshacible(material, positionGeometry, uniform(new THREE.Vector4(0, 1, 0, 0)).onObjectUpdate(({ object }) => (object?.userData.deshace as THREE.Vector4 | undefined) ?? ENTERO));
   const alReves = nombres.map((n) => reposo.get(n)!.matriz.clone().invert());
   const { position, skinIndex } = geometria.attributes;
   const puntos = new Map<string, THREE.Vector3[]>(nombres.map((n) => [n, []]));
@@ -125,6 +128,10 @@ interface Suelta {
   quieta: number;
 }
 
+/** Sin deshacer; y lo que levanta del suelo, más o menos, lo que queda de un robot caído. */
+const ENTERO = new THREE.Vector4(0, 1, 0, 0);
+const CAIDO = 0.6;
+
 export class Robot extends THREE.Group {
   readonly malla: THREE.SkinnedMesh;
   /** Lo que se le ha roto. Va suelto en la escena, no dentro de él. */
@@ -147,8 +154,14 @@ export class Robot extends THREE.Group {
     this.largo = { muslo: entre('muslo_i', 'pierna_i'), pierna: entre('pierna_i', 'cana_i'), cana: entre('cana_i', 'pie_i'), recta: entre('muslo_i', 'pie_i') };
   }
 
+  /** Lo que queda de él y sus piezas en el suelo se va en líneas de luz: `t`, los segundos que lleva. */
+  deshacer(t: number, suelo: number) {
+    avance((this.malla.userData.deshace ??= new THREE.Vector4()) as THREE.Vector4, t, suelo, CAIDO);
+  }
+
   /** Entero y en la postura de la lámina. */
   recomponer() {
+    delete this.malla.userData.deshace;
     this.vuelan.length = 0;
     for (const [n, { padre, matriz }] of this.modelo.reposo) {
       const h = this.huesos.get(n)!;
@@ -185,7 +198,11 @@ export class Robot extends THREE.Group {
     });
     const centro = todos.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(todos.length);
     const picos = salientes(todos).map((p) => p.clone().sub(centro));
-    const inercia = todos.reduce((a, p) => a + p.distanceToSquared(centro), 0) / todos.length / 2;
+    const inercia = this.scale.x ** 2 * todos.reduce((a, p) => a + p.distanceToSquared(centro), 0) / todos.length / 2;
+    // Con el robot agrandado, lo que se mide en el hueso hay que agrandarlo igual.
+    const k = this.scale.x;
+    centro.multiplyScalar(k);
+    for (const p of picos) p.multiplyScalar(k);
     this.vuelan.push({ hueso, va: va.clone(), gira: gira.clone(), centro, picos, inercia, ocupa: pieza.startsWith('placa') ? 0 : Math.sqrt(inercia), quieta: 0 });
     return true;
   }

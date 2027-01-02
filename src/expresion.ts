@@ -201,7 +201,7 @@ export class Expresion {
   }
 
   /** Lo que hace fuerza cada músculo, de 0 a 1. */
-  tensar(dt: number, fuerza: Record<Musculo, number>, pliegues: Record<Pliegue, number>, victoria = 0, pulgar = 0) {
+  tensar(dt: number, fuerza: Record<Musculo, number>, pliegues: Record<Pliegue, number>, deLaPiel = 0, pulgar = 0, deLaTela = 0, quieta = 0) {
     for (const k of [...CADA_BRAZO, ...CADA_PECHO]) {
       const antes = this.tension[k] ?? 0;
       this.tension[k] = THREE.MathUtils.damp(antes, fuerza[k], fuerza[k] > antes ? TENSA : AFLOJA, dt);
@@ -209,10 +209,15 @@ export class Expresion {
     const vestido = this.tronco.some((m) => m.name === 'camiseta' && m.visible);
     for (const m of this.tronco) {
       const suyos = MUSCULOS(m.name);
+      // La camiseta y la correa pueden ir por su cuenta, con su forma quieta (`aquietar`, en cuerpo.ts): entonces nada del brazo derecho las mueve.
+      const esTela = m.geometry.userData.quieta as number | undefined;
+      const suelta = esTela === undefined ? 1 : 1 - quieta;
+      const victoria = esTela === undefined ? deLaPiel : deLaTela * suelta;
+      if (esTela !== undefined) m.morphTargetInfluences![esTela] = quieta;
       // Celebrando, todos van ya esculpidos en la postura, menos los del brazo izquierdo y el vientre.
-      suyos.forEach((k, i) => (m.morphTargetInfluences![i + 1] = ABULTA * (vestido && k.startsWith('pecho') ? PECHO_VESTIDO : 1) * this.tension[k]! * (/^(dobla|estira|hombro)_i|vientre/.test(k) ? 1 : 1 - victoria)));
+      suyos.forEach((k, i) => (m.morphTargetInfluences![i + 1] = ABULTA * (vestido && k.startsWith('pecho') ? PECHO_VESTIDO : 1) * this.tension[k]! * (/^(dobla|estira|hombro)_i|vientre/.test(k) ? 1 : (1 - victoria) * suelta)));
       // Las dos posturas de victoria ya traen los suyos.
-      CADA_PLIEGUE.forEach((k, i) => (m.morphTargetInfluences![suyos.length + 1 + i] = pliegues[k] * (1 - (k.endsWith('_i') ? pulgar : victoria))));
+      CADA_PLIEGUE.forEach((k, i) => (m.morphTargetInfluences![suyos.length + 1 + i] = pliegues[k] * (k.endsWith('_i') ? 1 - pulgar : (1 - victoria) * suelta)));
       if (/body/.test(m.name)) alzados.value.set(Math.max(pliegues.axila_i, 0), Math.max(pliegues.axila_d, victoria));
       const [primera, ultima] = [suyos.length + CADA_PLIEGUE.length + 1, (m.geometry.userData.gestos as number) - 1];
       if (primera < ultima) m.morphTargetInfluences![primera] = pulgar;

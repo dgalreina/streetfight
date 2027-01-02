@@ -301,7 +301,18 @@ ajustarTamano();
 const medidas = new Medidas(renderer, ella.mente);
 const ajustes = new Ajustes(medidas, musica);
 ajustes.alEmpezar = () => empezar();
-ajustes.alVestir = (puesta) => jugador.ponerCamiseta(puesta);
+/** Parado en los ajustes no se vuelve a dibujar (la lluvia seguiría cayendo), salvo si cambia algo. */
+let repintar = false;
+window.addEventListener('resize', () => (repintar = true));
+ajustes.alVestir = (puesta) => {
+  jugador.ponerCamiseta(puesta);
+  repintar = true;
+};
+cuadrilla.sinXemini = ajustes.sinXemini;
+ajustes.alQuitarla = (sin) => {
+  cuadrilla.sinXemini = sin;
+  empezar();
+};
 
 const suCuerpo = latigadora.cargar(`${import.meta.env.BASE_URL}modelos/chica.glb`);
 suCuerpo.catch(() => {}); // Se mira más abajo.
@@ -397,7 +408,11 @@ renderer.setAnimationLoop(() => {
     efectos.actualizar(camara.camara, 0);
     marcador.actualizar();
   }
-  if (ajustes.abierto || portada.abierta) return dibujar();
+  if (ajustes.abierto) {
+    if (repintar) dibujar();
+    return void (repintar = false);
+  }
+  if (portada.abierta) return dibujar();
   if (vencida && latigadora.estado === 'fuera') sola += dt;
   musica.poner(jugador.vida <= 0 || (vencida && sola < SILENCIO) ? 'nada' : (!vencida && latigadora.peleando && !camara.enPlano(latigadora.centro)) || patrulla.peleando ? 'pelea' : 'paseo', latigadora.habla > 0);
   // Su nombre, el consejo y su barra: cuando acaba de presentarse y la cámara vuelve a él.
@@ -412,6 +427,8 @@ renderer.setAnimationLoop(() => {
   if (toque) fijado.tocar(toque, camara.camara);
   fijado.actualizar();
   jugador.fijado = fijado.objetivo;
+  // Hasta que la cámara vuelve a él.
+  jugador.atento = latigadora.presentandose || (!latigadora.rotulada && !vencida && camara.enPlano(latigadora.centro));
   jugador.actualizar(camara.giro, paso);
   document.body.classList.toggle('agachado', jugador.agachado);
   sofi.actualizar(paso);

@@ -11,7 +11,7 @@ import { altavoz } from './sonido';
 import type { Subtitulos } from './subtitulos';
 import { colocar } from './voces';
 
-const NOMBRES = ['Uno', 'Dos', 'Tres'];
+const NOMBRES = ['Alfa', 'Beta', 'Gamma'];
 /** La misma voz en los tres, cada uno con su tono. */
 const TONOS = [0.95, 1.01, 1.08];
 /** A cuántos metros se les oye, y más lejos ni piensan, que cuesta dinero. */
@@ -228,7 +228,7 @@ export class Escuadra {
       if (this.modo === 'pelea' && f.quien === 0 && Math.random() < 0.35) quien.senalar();
     }
     this.hablando(f.quien, 0.3, hacia);
-    this.subtitulos.poner(this, NOMBRES[f.quien], f.texto, dura, () => quien.grupo.position.clone().setY(quien.grupo.position.y + 2));
+    this.subtitulos.poner(this, NOMBRES[f.quien], f.texto, dura, () => quien.grupo.position.clone().setY(quien.grupo.position.y + 2.25));
   }
 
   /** Lo que saben ahora mismo, contado. */

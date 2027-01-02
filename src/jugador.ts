@@ -478,9 +478,12 @@ export class Jugador implements Luchador {
     if (this.tajo?.pivote) this.soltar();
   }
 
+  /** Alguien se está presentando: mira, sin moverse (lo pidió el 02-01-2027). */
+  atento = false;
+
   /** No obedece a los botones. */
   private get quieto() {
-    return this.rematando || this.posa > 0;
+    return this.rematando || this.posa > 0 || this.atento;
   }
 
   reiniciar() {
@@ -1097,6 +1100,8 @@ export class Jugador implements Luchador {
     const avance = this.velocidad.x * Math.sin(this.grupo.rotation.y) + this.velocidad.z * Math.cos(this.grupo.rotation.y);
     const derribado = this.estado === 'vuelo' || this.estado === 'suelo';
     this.enCalma = this.tajo || this.hayPeligro() ? 0 : this.enCalma + dt;
+    // Agachado se está escondiendo: no la saca porque se acerquen, y si la llevaba, la guarda (lo pidió el 02-01-2027). Así Sofi tampoco sale.
+    if (this.agachado && !this.tajo) this.enCalma = Math.max(this.enCalma, PELIGRO.calma);
     if (!this.tajo && this.enCalma > ACABADO && this.enemigos.length && this.enemigos.every((e) => e.vida <= 0)) this.enCalma = Math.max(this.enCalma, PELIGRO.calma);
     this.llegado += dt;
     if (!libre || this.tajo || lanza || this.carga > 0 || !this.enSuelo || (this.pedida.lengthSq() > 0 && this.llegado > MAGIA.mueve)) this.llegado = Infinity;

@@ -95,13 +95,16 @@ export class Cuadrilla {
     this.voces.buscar = (voz) => this.suyos.find((e) => e.voz === voz && e.vida > 0 && !e.orden?.agacha && !e.orden?.calla);
   }
 
+  /** Ella no sale nunca: se ha quitado en los ajustes. */
+  sinXemini = false;
+
   /** Desde el principio. `sinElla`, si ya la había vencido y han sido los soldados los que lo han tumbado. */
   reiniciar(jugador: Vector3, sinElla = false) {
     this.sentido = 1;
     this.vaPor = recorrido(jugador);
     this.desandado = 0;
     // Si a ella no se la ha podido bajar, no viene nadie.
-    this.pasear(jugador, this.latigadora.lista && !sinElla ? (this.estrenada ? PASEO.otraVez : PASEO.estreno) : Infinity);
+    this.pasear(jugador, this.latigadora.lista && !sinElla && !this.sinXemini ? (this.estrenada ? PASEO.otraVez : PASEO.estreno) : Infinity);
     this.estrenada = true;
     this.patrulla.reiniciar();
   }

@@ -12,7 +12,9 @@ import { Enemigo } from './enemigo';
 import { GESTOS_ROBOT, type Gesto, type NombreGesto } from './gestos-robot';
 import { montarRobot, PLACAS, type Robot } from './robot';
 import { Sigilo, type Presa } from './sigilo';
-import { Soldado } from './soldado';
+import { Soldado, TALLA } from './soldado';
+import { DURA } from './deshacer';
+import { deshace as deshaceSuena } from './sonido';
 import * as sonido from './sonido';
 import type { Plan } from './escuadra-tipos';
 import { Tiros } from './tiros';
@@ -23,7 +25,7 @@ const VIDA = 70;
 const FUERTE = 22;
 const TULLE = 0.7;
 /** Lo que andan y corren de verdad sus gestos, en metros por segundo. */
-const ANDA = { patrulla: 1.15, corre: 4.3, cojea: 0.42, arrastra: 0.5 };
+const ANDA = { patrulla: 1.15 * TALLA, corre: 4.3 * TALLA, cojea: 0.42 * TALLA, arrastra: 0.5 * TALLA };
 const VA = { patrulla: 1.15, acude: 3.6, busca: 2.4, cojo: 0.9, rastrero: 0.55 };
 /** Las balas: lo que quita cada una, lo que se abren (radianes), lo deprisa que le siguen la puntería y desde qué lejos disparan. */
 const BALA = { dano: 1.5, abre: 0.035, sigue: 5, lejos: 18 };
@@ -42,8 +44,8 @@ const CERCOS: Partial<Record<Plan, { activo: [number, number]; otros: [number, n
   presionar: { activo: [0, 0], otros: [[3, 2.1], [3, -2.1]] },
   reagrupar: { activo: [11, 0], otros: [[11, 0.3], [11, -0.3]] },
 };
-/** Vencido: lo que quedan las piezas en el suelo y lo que tardan en hundirse. */
-const QUEDAN = { segundos: 9, hunde: 2.5 };
+/** Vencido: lo que quedan las piezas en el suelo antes de deshacerse. */
+const QUEDAN = 4;
 /** Más lejos que esto del jugador, ni se dibujan. */
 const SE_VEN = 75;
 /** Sus rondas por la plaza de la pérgola: metros de calle y metros a un lado del centro. */
@@ -92,6 +94,8 @@ export class Patrullero extends Enemigo {
   ) {
     super(bloques);
     this.muneco.grupo.removeFromParent();
+    // Con esto crece también lo que se le puede dar (combate.ts).
+    this.grupo.scale.setScalar(TALLA);
     this.sabe = false;
   }
 
@@ -126,7 +130,6 @@ export class Patrullero extends Enemigo {
     if (!soldado) return this.retirar();
     soldado.robot.position.copy(this.grupo.position);
     soldado.robot.rotation.y = this.grupo.rotation.y;
-    soldado.robot.sueltos.position.set(0, 0, 0);
     soldado.robot.visible = soldado.robot.sueltos.visible = true;
     soldado.reponer();
   }
@@ -342,11 +345,11 @@ export class Patrullero extends Enemigo {
     if (this.estado === 'suelo') {
       this.muerto += dt;
       this.frenar(5, dt);
-      const hunde = this.muerto - QUEDAN.segundos;
-      if (hunde > 0) {
-        s.robot.sueltos.position.y -= dt * 0.35;
-        s.robot.position.y -= dt * 0.35;
-        if (hunde > QUEDAN.hunde) return this.retirar();
+      const deshace = this.muerto - QUEDAN;
+      if (deshace > 0) {
+        if (deshace - dt <= 0) deshaceSuena(0.4);
+        s.robot.deshacer(deshace, position.y);
+        if (deshace > DURA) return this.retirar();
       }
     } else if (this.estado === 'roto') {
       this.frenar(5, dt);

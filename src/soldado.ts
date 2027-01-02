@@ -10,6 +10,8 @@ import { Robot } from './robot';
 type Modelo = ConstructorParameters<typeof Robot>[0];
 const { clamp, lerp } = THREE.MathUtils;
 
+/** Más altos que la lámina, para que impongan (lo pidió el 02-01-2027). */
+export const TALLA = 1.12;
 /** Lo que tarda en pasar de un gesto a otro. */
 const PASA = 0.2;
 /** El retroceso de cada tiro: lo que se va atrás y arriba, y el muelle que lo devuelve. */
@@ -106,6 +108,7 @@ export class Soldado {
 
   constructor(modelo: Modelo) {
     this.robot = new Robot(modelo);
+    this.robot.scale.setScalar(TALLA);
     this.reposo = new Map([...modelo.reposo].map(([n, { matriz }]) => [n, { sitio: new THREE.Vector3().setFromMatrixPosition(matriz), giro: new THREE.Quaternion().setFromRotationMatrix(matriz) }]));
     const arma = this.robot.huesos.get('metralleta')!;
     this.enMano = { sitio: arma.position.clone(), giro: arma.quaternion.clone() };
@@ -134,7 +137,7 @@ export class Soldado {
       // Ya está donde acabó: su sitio se corre y la postura, al revés.
       const [x, z] = g.avance;
       const r = this.robot;
-      r.position.add(v[0].set(x, 0, z).applyQuaternion(r.quaternion));
+      r.position.add(v[0].set(x, 0, z).multiply(r.scale).applyQuaternion(r.quaternion));
       const p = (this.antes = { ...this.antes });
       p.pel = [p.pel[0] - x, p.pel[1], p.pel[2] - z];
       for (const k of ['pi', 'pd'] as const) p[k] = [p[k][0] - x, p[k][1] - z, ...p[k].slice(2)];
@@ -179,7 +182,7 @@ export class Soldado {
       }
     } else this.antes = undefined;
     this.postura = nueva;
-    if (g.rapidez && !this.clavado) this.robot.position.add(v[0].set(0, 0, g.rapidez * d * Math.min(1, k)).applyQuaternion(this.robot.quaternion));
+    if (g.rapidez && !this.clavado) this.robot.position.add(v[0].set(0, 0, g.rapidez * d * Math.min(1, k) * TALLA).applyQuaternion(this.robot.quaternion));
     const c = this.coz;
     for (let n = 0; n < 4; n++) {
       c.v += (-COZ.muelle * c.x - COZ.frena * c.v) * (d / 4);

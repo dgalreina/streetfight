@@ -325,6 +325,11 @@ export class Latigadora extends Enemigo {
     return this.vida < this.vidaMaxima || (this.presentada && callada);
   }
 
+  /** Se está presentando: la cámara está con ella. */
+  get presentandose() {
+    return this.apuntando !== undefined && !this.peleando;
+  }
+
   /** Con qué está atacando. */
   get conQue() {
     return this.ataque;
